@@ -9,7 +9,14 @@ const CAR_TYPES = {
   hatch:  { L: 4.1, W: 1.78, wb: 2.55, r: 0.31, body: [[-2.05, 0.3], [2.05, 0.3], [2.08, 0.6], [1.95, 0.8], [0.95, 0.92], [-1.95, 0.95], [-2.07, 0.6]], cabin: [[0.9, 0.9], [0.15, 1.4], [-1.7, 1.42], [-1.98, 0.95]], roof: [-1.66, 0.12, 1.42] },
   pickup: { L: 5.6, W: 2.0, wb: 3.4, r: 0.4, body: [[-2.8, 0.45], [2.8, 0.45], [2.83, 0.85], [2.7, 1.12], [1.5, 1.2], [-2.8, 1.2], [-2.82, 0.85]], cabin: [[1.45, 1.17], [0.85, 1.86], [-0.5, 1.88], [-0.62, 1.2]], roof: [-0.48, 0.82, 1.88] },
   van:    { L: 5.2, W: 2.0, wb: 3.2, r: 0.36, body: [[-2.6, 0.38], [2.6, 0.38], [2.62, 0.9], [2.3, 1.25], [1.6, 1.4], [-2.6, 1.42], [-2.62, 0.9]], cabin: [[1.55, 1.38], [1.0, 2.08], [-2.55, 2.12], [-2.6, 1.4]], roof: [-2.5, 0.95, 2.12] },
+  // the expensive ones (the dealership, economy.js): a long luxury saloon, a sports coupé with a long hood and a
+  // fastback, and a low mid-engined wedge
+  lux:    { L: 5.25, W: 1.95, wb: 3.2, r: 0.36, body: [[-2.62, 0.34], [2.62, 0.34], [2.66, 0.66], [2.5, 0.86], [1.25, 0.99], [-1.7, 1.02], [-2.55, 0.96], [-2.66, 0.62]], cabin: [[1.2, 0.97], [0.3, 1.48], [-1.1, 1.48], [-1.85, 1.0]], roof: [-1.05, 0.25, 1.48] },
+  coupe:  { L: 4.55, W: 1.92, wb: 2.7, r: 0.35, body: [[-2.27, 0.3], [2.27, 0.3], [2.3, 0.55], [2.15, 0.72], [0.7, 0.88], [-1.5, 0.92], [-2.22, 0.86], [-2.3, 0.55]], cabin: [[0.65, 0.86], [-0.2, 1.26], [-0.85, 1.27], [-1.75, 0.9]], roof: [-0.8, -0.25, 1.27] },
+  super:  { L: 4.6, W: 2.02, wb: 2.7, r: 0.34, body: [[-2.3, 0.28], [2.3, 0.26], [2.33, 0.42], [2.1, 0.6], [0.9, 0.78], [-1.9, 0.9], [-2.3, 0.82], [-2.33, 0.5]], cabin: [[0.85, 0.76], [0.05, 1.12], [-0.55, 1.13], [-1.6, 0.9]], roof: [-0.5, 0.0, 1.13] },
 };
+const TWO_DOOR = { hatch: 1, pickup: 1, coupe: 1, super: 1 };
+for (const k in CAR_TYPES) CAR_TYPES[k].type = k;
 const geoCache = {};
 // Smooth shading for a non-indexed mesh: average the face normals of every triangle that shares a corner position
 function smoothNormals(g) {
@@ -53,7 +60,7 @@ function carGeo(type) {
   const quad = (a, b, c, d, ca, cb, cc, cd) => { tri(a, b, c, ca, cb, cc); tri(a, c, d, ca, cc, cd); };
   // the doors: seams down the side between the wheel arches (two doors a side, or one on a hatch / pickup)
   const cabF = T.cabin[0][0], cabR = T.cabin[T.cabin.length - 1][0];
-  const seams = type === 'hatch' || type === 'pickup' ? [cabF - 0.02, cabR + 0.12] : type === 'van' ? [cabF - 0.02, cabF - 1.1] : [cabF - 0.02, (cabF + cabR) / 2 - 0.05, cabR + 0.1];
+  const seams = TWO_DOOR[type] ? [cabF - 0.02, cabR + 0.12] : type === 'van' ? [cabF - 0.02, cabF - 1.1] : [cabF - 0.02, (cabF + cabR) / 2 - 0.05, cabR + 0.1];
   const beltAt = (z) => { const s = profileSpan(BODY, z); return s ? s[1] : 0; };
   // body colour at a point: dark wheel arches, black sills and lower bumper lips (cladding on SUVs and pickups), door
   // seams, the pickup's bed liner, paint elsewhere
@@ -103,7 +110,7 @@ function carGeo(type) {
   // the painted roof and the sides are glass, with a black B-pillar between the doors
   const cz = CAB.map((p) => p[0]), cz0 = Math.min(...cz), cz1 = Math.max(...cz);
   let Hmax = 0; for (let k = 0; k <= 40; k++) { const z = cz0 + (cz1 - cz0) * k / 40, sp = profileSpan(CAB, z), bs = profileSpan(BODY, z); if (sp && bs) Hmax = Math.max(Hmax, sp[1] - bs[1]); }
-  const bZ = type === 'hatch' || type === 'pickup' ? null : (cabF + cabR) / 2 - 0.05;
+  const bZ = TWO_DOOR[type] ? null : (cabF + cabR) / 2 - 0.05;
   let gPrev = null, cPrev = null;
   for (let k = 0; k <= 48; k++) {
     const z = cz0 + 0.01 + (cz1 - cz0 - 0.02) * k / 48, sp = profileSpan(CAB, z), bs = profileSpan(BODY, z); if (!sp || !bs) continue;
@@ -171,7 +178,7 @@ function carGeo(type) {
     const twz = surfZ(hw * 0.86, ry, -1) + 0.12;
     lbox(0.04, 0.08, 0.2, s * (halfW(twz, ry) + 0.008), ry, twz, [1, 0.08, 0.06]);
   }
-  if (type === 'sedan' || type === 'hatch') lbox(T.W * 0.36, 0.03, 0.05, 0, ry + 0.02, surfZ(0.3, ry + 0.02, -1) + 0.012, [0.7, 0.05, 0.04]);     // the light bar between
+  if (type === 'sedan' || type === 'hatch' || type === 'lux' || type === 'coupe' || type === 'super') lbox(T.W * 0.36, 0.03, 0.05, 0, ry + 0.02, surfZ(0.3, ry + 0.02, -1) + 0.012, [0.7, 0.05, 0.04]);     // the light bar between
   const lamps = new THREE.BufferGeometry(); lamps.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lamps.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
   return (geoCache[type] = { shell, wheels, lamps, T });
 }
@@ -248,19 +255,19 @@ function buildUnitPools() {
     const paintIdx = i % carPaint.length, isTaxi = C.taxi && C.cars[paintIdx] === '#f2c230';
     const type = isTaxi ? 'sedan' : types[i % types.length];
     const mdl = buildCarModel(type, carPaint[paintIdx], { taxi: isTaxi });
-    mdl.g.visible = false; scene.add(mdl.g);
+    mdl.g.visible = false; mdl.g.userData.tilt = true; scene.add(mdl.g);
     units.push({ g: mdl.g, body: mdl.body, T: mdl.T, kind: 'car', on: false });
   }
   for (let i = 0; i < 8; i++) {
     const mdl = buildCarModel(i % 3 === 2 ? 'suv' : 'sedan', copMats.body, { cop: copMats });
-    mdl.g.visible = false; scene.add(mdl.g);
+    mdl.g.visible = false; mdl.g.userData.tilt = true; scene.add(mdl.g);
     units.push({ g: mdl.g, body: mdl.body, T: mdl.T, kind: 'cop', on: false, lights: mdl.lights });
   }
   for (let i = 0; i < 4; i++) {
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
     const L = new THREE.Mesh(motoGeo.lightL, carMats.red), R = new THREE.Mesh(motoGeo.lightR, carMats.blue);
     body.add(new THREE.Mesh(motoGeo.wheels, carMats.tire), new THREE.Mesh(motoGeo.body, copMats.body), new THREE.Mesh(motoGeo.rider, carMats.uniform), new THREE.Mesh(motoGeo.head, carMats.helmet), L, R);
-    g.visible = false; scene.add(g);
+    g.visible = false; g.userData.tilt = true; scene.add(g);
     units.push({ g, body, T: { L: 1.9, W: 0.8 }, kind: 'moto', on: false, lights: [L, R] });
   }
   if (!heli) heli = buildHeli();
@@ -397,7 +404,11 @@ function activate(u, near) {
   }
   return false;
 }
-function deactivate(u) { if (u.player) return; u.on = false; u.g.visible = false; u.chasing = false; u.parked = false; }
+function deactivate(u) {
+  if (u.player) return; u.on = false; u.g.visible = false; u.chasing = false; u.parked = false;
+  // (a fresh car next time this one's reused for traffic: no keys left in it, no alarm, not locked)
+  u.keysIn = u.needsWire = false; u.alarmT = 0; u.lockedT = 0; u.wireT = 0;
+}
 
 // Free driving (cops closing in): steer straight at you, but never through buildings
 function driveFree(u, d, targetV) {

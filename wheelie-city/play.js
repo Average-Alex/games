@@ -87,7 +87,7 @@ async function loadCity(key) {
   if (MAP && MAP.key !== key) MAP = null;
   try {
     // streets, photo textures, skies and the terrain round the city all load together
-    const [m] = await Promise.all([loadMap(key, mapStatus), loadTextures(), loadSkies(key), loadTerrain(key)]);
+    const [m] = await Promise.all([loadMap(key, mapStatus), loadTextures(), loadSkies(key), loadTerrain(key), loadHeights(key)]);
     if (loadingKey !== key) return;
     C = CITIES[key];
     setupCity();
@@ -109,6 +109,7 @@ const LOAD_MS = {};      // how long each setup step took (for finding load-time
 function setupCity() {
   const step = (name, f) => { const t = performance.now(); f(); LOAD_MS[name] = Math.round(performance.now() - t); };
   step('sky', setupSky);
+  step('heights', prepHeights);           // the hills under the streets (terrain.js)
   step('materials', setupMapMaterials);
   step('world', setupWorld);
   step('weather', () => applyWeather(0, true));
@@ -213,7 +214,7 @@ function startRide() {
   bails = 3; banked = 0; longest = 0; topSpeed = 0; nearMisses = 0; maxStarsRun = 0;
   renderBails();
   updateTiles(S.x, S.z, true);
-  for (const u of units) if (u.kind === 'car' && units.filter((x) => x.on && x.kind === 'car').length < C.traffic * 0.7) activate(u, true);
+  for (const u of units) if (u.kind === 'car' && !u.own && units.filter((x) => x.on && x.kind === 'car').length < C.traffic * 0.7) activate(u, true);
   let patrols = 0; for (const u of units) if (u.kind === 'cop' && patrols < 2 && activate(u, false)) patrols++;
   $('#where').innerHTML = '';
   $('#feed').innerHTML = '';
@@ -250,7 +251,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyM') toggleMute();
     // on foot (foot.js) the keys are its own: F rides, E robs or enters shops, 1-3 weapons, R reloads
     if (FOOT.on) footKey(e.code);
-    else if (e.code === 'KeyT' || (FOOT.menu && e.code === 'Escape')) { if (FOOT.menu) closeStoreMenu(); else openMarket(); }   // the online market, from the bike too
+    else if (e.code === 'KeyT' || (FOOT.menu && e.code === 'Escape')) { if (FOOT.menu) closeStoreMenu(); else if (typeof openPhone === 'function') openPhone(); else openMarket(); }   // your phone, from the bike too
     else {
       if (e.code === 'KeyR' && !S.crashed) { respawn(); popup('Reset'); }
       // E / F at a station walks you in; on the train E gets off, F rides back, V changes the view; F elsewhere hops off
@@ -419,6 +420,8 @@ function step(d) {
   const engBrake = B.type === 'gas' ? 0.8 * (S.rpm / B.engine.redline) * (1 - S.thr) * (S.v > 1 ? 1 : 0) : 0.3 * (1 - S.thr) * (S.v > 1 ? 1 : 0);
   const brakeDecel = brake * (S.theta > 0.05 ? 5.5 : 9) * clamp(grip, 0.4, 1.1);
   let a = burning ? -6 : motor - B.drag * S.v * S.v - (S.v > 0.1 ? sf.roll : 0) - brakeDecel - engBrake;
+  // the hill: up it slows you, down it speeds you up (terrain.js)
+  if (!burning) a -= 9.8 * groundSlope(S.x, S.z, S.psi);
   if (S.v <= 0 && a < 0) a = 0;
   S.v = Math.max(0, S.v + a * d);
   S.susp += ((-a * 0.012) - S.susp) * Math.min(1, d * 8);
@@ -726,7 +729,7 @@ FX.blood.floor = new Float32Array(900); FX.blood.landed = new Uint8Array(900);
 FX.splats = (() => {
   const N = 600, mat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
   const im = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2), mat, N);
-  im.count = 0; im.frustumCulled = false; im.renderOrder = 1; scene.add(im);
+  im.count = 0; im.frustumCulled = false; im.renderOrder = 1; im.userData.baked = true; scene.add(im);
   return { im, N, next: 0, born: new Float32Array(N), size: new Float32Array(N), m4: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), p: new THREE.Vector3(), c: new THREE.Color(), tick: 0 };
 })();
 // blood dries up and is gone after a while: splats shrink away after BLOOD_LIFE seconds, pools fade
@@ -759,7 +762,7 @@ function bloodSplat(x, y, z, size) {
   S2.born[i] = performance.now() / 1000; S2.size[i] = size;
   S2.q.setFromAxisAngle(THREE.Object3D.DefaultUp, Math.random() * TAU);
   S2.s.set(size * (0.7 + Math.random() * 0.6), 1, size * (0.7 + Math.random() * 0.6));
-  S2.im.setMatrixAt(i, S2.m4.compose(S2.p.set(x, y + 0.025, z), S2.q, S2.s));
+  S2.im.setMatrixAt(i, S2.m4.compose(S2.p.set(x, y + 0.025 + (y > -400 ? GH(x, z) : 0), z), S2.q, S2.s));
   S2.im.setColorAt(i, S2.c.setRGB(0.28 + Math.random() * 0.12, 0.01, 0.015));
   S2.im.instanceMatrix.needsUpdate = true; S2.im.instanceColor.needsUpdate = true;
 }
@@ -796,7 +799,7 @@ function updateHurtVeil(d) {
 FX.pools = [];
 FX.skids = (() => {
   const N = 700, im = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.42).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0b0b0c', transparent: true, opacity: 0.55, depthWrite: false }), N);
-  im.count = 0; im.frustumCulled = false; scene.add(im);
+  im.count = 0; im.frustumCulled = false; im.userData.baked = true; scene.add(im);
   return { im, N, next: 0 };
 })();
 // Tyre smoke: soft puffs that grow, rise, drift and thin out
@@ -869,7 +872,7 @@ function spawnSplash(x, z, n) {
 }
 function addSkid(x, z, psi, y) {
   const F = FX.skids, m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(Yv, psi);
-  m4.compose(new THREE.Vector3(x, y + 0.012, z), q, new THREE.Vector3(1, 1, 1));
+  m4.compose(new THREE.Vector3(x, y + 0.012 + GH(x, z), z), q, new THREE.Vector3(1, 1, 1));
   F.im.setMatrixAt(F.next, m4); F.next = (F.next + 1) % F.N; F.im.count = Math.min(F.N, F.im.count + 1); F.im.instanceMatrix.needsUpdate = true;
 }
 function updateFX(d) {
@@ -1096,7 +1099,7 @@ function updateUnits(d) {
     u.rock = (u.rock || 0) * Math.exp(-d * 2.5);
     u.body.rotation.z = Math.sin(simTime * 18) * u.rock; u.body.rotation.x = Math.sin(simTime * 13) * u.rock * 0.5;
   }
-  if (cars < C.traffic * (quality === 'low' ? 0.7 : quality === 'ultra' ? 1.4 : 1) && Math.random() < d * 3) { const u = units.find((x) => !x.on && x.kind === 'car'); if (u) activate(u, false); }
+  if (cars < C.traffic * (quality === 'low' ? 0.7 : quality === 'ultra' ? 1.4 : 1) && Math.random() < d * 3) { const u = units.find((x) => !x.on && x.kind === 'car' && !x.own); if (u) activate(u, false); }
   if (heli.on) {
     const tx = S.x + Math.sin(S.psi) * S.v * 1.2, tz = S.z + Math.cos(S.psi) * S.v * 1.2;
     const dx = tx - heli.x, dz = tz - heli.z, dd = Math.hypot(dx, dz) || 1;
@@ -1409,6 +1412,7 @@ function drawMinimap() {
     }
     if (heli && heli.on) { const [px, py] = P(heli.x, heli.z); mapCtx.strokeStyle = fl ? '#ff2236' : '#2b6bff'; mapCtx.lineWidth = 2; mapCtx.beginPath(); mapCtx.moveTo(px - 5, py); mapCtx.lineTo(px + 5, py); mapCtx.moveTo(px, py - 5); mapCtx.lineTo(px, py + 5); mapCtx.stroke(); }
     drawRouteMini(mapCtx, P);
+    if (typeof drawOwnBlips === 'function') drawOwnBlips(mapCtx, P);      // your homes, cars, aircraft, the job (economy.js)
   });
 }
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

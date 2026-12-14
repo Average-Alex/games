@@ -107,7 +107,7 @@ function buildTrains() {
       if (c === 0 || c === L.cars - 1) { const nose = new THREE.Mesh(geo.nose, trainMats.shell); nose.position.z = (c === 0 ? 1 : -1) * (CAR_LEN / 2 + 0.03); if (c !== 0) nose.rotation.y = Math.PI; cg.add(nose); }
       g.add(cg); cars.push(cg);
     }
-    g.visible = false; scene.add(g);
+    g.visible = false; g.userData.liftKids = true; g.userData.tilt = true; scene.add(g);      // (each car onto the hills where it is: terrain.js)
     trains.push({ g, cars, on: false, line: -1, s: 0, dir: 1, v: 0, dwell: 0, nextSt: null, mine: false, hold: false });
   }
 }
@@ -554,7 +554,7 @@ function fillCar(cg, mySeat) {
   cg.add(carPeople);
 }
 function fillPlatform(F) {
-  disposePeople(platPeople); platPeople = new THREE.Group();
+  disposePeople(platPeople); platPeople = new THREE.Group(); platPeople.userData.liftKids = true;
   const n = 4 + Math.floor(Math.random() * 5);
   for (let k = 0; k < n; k++) {
     const u = (Math.random() - 0.5) * 60, v = 2.9 + Math.random() * 1.6;

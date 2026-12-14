@@ -63,7 +63,7 @@ fhStyle.textContent = `
   #storeMenu button:hover:not(:disabled) { background: #33364a; } #storeMenu button:disabled { opacity: .4; cursor: default; }
   #storeMenu button.rob { background: #5a1424; border-color: #8a1c36; }`;
 document.head.appendChild(fhStyle);
-const FOOT_KEYS = 'WASD move · Shift sprint · mouse look · click attack (hold for automatics) · right-click aim · 1 fists · 2 knife · 3 pistols · 4 automatics · 5 shotgun · R reload · T market · E rob / enter / take · F ride / car · N map · Esc pause';
+const FOOT_KEYS = 'WASD move · Shift sprint · mouse look · click attack (hold for automatics) · right-click aim · 1 fists · 2 knife · 3 pistols · 4 automatics · 5 shotgun · R reload · T phone (jobs, homes, cars, bank) · E rob / enter / take / hold to hotwire · F ride / car · N map · Esc pause';
 let bikeKeysText = null;
 function updateFootHud(prompt) {
   footHud.classList.toggle('on', FOOT.on);
@@ -165,11 +165,11 @@ function footKey(code) {
     const bikeD = Math.hypot(FOOT.x - FOOT.park.x, FOOT.z - FOOT.park.z), ride = rideableNear(), car = carToTake();
     if (bikeD < 2.6) hopOn();
     else if (ride) takeRideable(ride);
-    else if (car) takeCar(car);
+    else if (car) { if (!(typeof tryCarDoor === 'function' && tryCarDoor(car))) takeCar(car); }
     else popup('Nothing to ride here: walk back to your bike');
     return true;
   }
-  if (code === 'KeyT') { openMarket(); return true; }                 // (the online market works from the driver's seat too)
+  if (code === 'KeyT') { typeof openPhone === 'function' ? openPhone() : openMarket(); return true; }    // your phone (economy.js): works from the driver's seat too
   if (FOOT.car || FOOT.air) return code === 'KeyE' || code.startsWith('Digit');   // (no fighting from the driver's seat)
   // on a roof: E takes the elevator back down (levels.js)
   if (FOOT.roof && code === 'KeyE' && !aircraftNear() && FOOT.roof.tower) { roofToElevator(); return true; }
@@ -211,13 +211,16 @@ function footBlocked(x, z) {
   if (FOOT.store) return storeBlocked(x, z);
   // on a roof: free to walk about, but not off the edge
   if (FOOT.roof) { const b = FOOT.roof.bi; return [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, c]) => !insideBuilding(b, x + a, z + c, 0)); }
-  return buildingAt(x, z, FOOT_R) >= 0 || !!hitAt(x, z, FOOT_R - 0.15) || landAt(x, z) === 1 && !roadQuery(x, z, 6).in;
+  return (buildingAt(x, z, FOOT_R) >= 0 && !onRoadway(x, z)) || !!hitAt(x, z, FOOT_R - 0.15) || landAt(x, z) === 1 && !roadQuery(x, z, 6).in;
 }
 function footStep(d) {
   const F = FOOT, fig = F.fig;
   F.atkCd = Math.max(0, F.atkCd - d); F.hurtCd = Math.max(0, F.hurtCd - d); F.flashT = Math.max(0, F.flashT - d);
   fig.flash.visible = F.flashT > 0;
+  // busy with something that takes a moment (smashing a car window: fight.js)
+  if (F.busy && F.downT <= 0 && typeof fightFootStep === 'function' && fightFootStep(d)) { syncPlayerState(); return; }
   if (F.downT > 0) {
+    F.busy = null;
     // knocked down / wasted
     F.downT -= d; fig.mixer.update(d);
     if (F.downT <= 0) footRecover();
@@ -322,7 +325,9 @@ function busyAnim(name) { const fig = FOOT.fig; if (fig.actions[name]) { fig.cur
 // Everyone you can hit: people on the street, and the people in the room you're in
 function targets() {
   const cops = FCOPS.filter((p) => !!p.inRoom === !!FOOT.store);
-  return FOOT.store ? (cops.length ? ROOM.people.concat(cops) : ROOM.people) : cops.length ? peds.concat(cops) : peds;
+  // (never children: they can't be hit, robbed or shot)
+  const list = FOOT.store ? (cops.length ? ROOM.people.concat(cops) : ROOM.people) : cops.length ? peds.concat(cops) : peds;
+  return list.some((p) => p.kid) ? list.filter((p) => !p.kid) : list;
 }
 function personPos(p) { return FOOT.store ? new THREE.Vector3(p.x, STORE_Y + 1.15, p.z) : new THREE.Vector3(p.x, (p.g.position.y || 0) + 1.15, p.z); }
 function hitPerson(p, dmg, how) {
@@ -398,6 +403,9 @@ function buildingInFront() {
   const bi = buildingAt(FOOT.x + fx * 1.1, FOOT.z + fz * 1.1, 0.1);
   if (bi < 0) return null;
   const m = MAP, key = m.tkey(FOOT.x, FOOT.z);
+  // a home of your own (economy.js)
+  const mine = typeof ownedHomeAt === 'function' && ownedHomeAt(bi);
+  if (mine) return { type: 'myhome', name: mine.name, bi, prop: mine };
   const k = m.bKind[bi], bb = bi * 4, area = (m.bBox[bb + 2] - m.bBox[bb]) * (m.bBox[bb + 3] - m.bBox[bb + 1]), H = m.bH[bi], bnm = m.bName[bi] ? m.names[m.bName[bi]] : '';
   // a mall: a concourse with shops off it (levels.js)
   // (a big commercial building with several shops in it, or one that's called a mall or centre; not a bank's HQ)
@@ -481,7 +489,9 @@ function openFacadeDoor(b) {
 }
 // a hold-up: hands up, hands over the cash, then runs
 function robPerson(p) {
-  const amt = 10 + Math.floor(Math.random() * (FOOT.weapon === 'fists' ? 50 : 120));
+  // on the street, not everyone hands it over (fight.js)
+  if (!FOOT.store && typeof resistRobbery === 'function' && resistRobbery(p)) return;
+  const amt =10 + Math.floor(Math.random() * (FOOT.weapon === 'fists' ? 50 : 120));
   p.robbed = true; p.idle = 2.2; p.watch = [FOOT.x, FOOT.z]; p.pose = 'film';
   if (p.model) { p.model.cur = null; personPlay(p.model, 'Interact', 0.1); }
   say(p, pick(Math.random, ['Ok ok! Take it!', "Don't hurt me!", 'Here, just take it', 'Please!']), false);
@@ -585,10 +595,10 @@ function roomShell(seed, floorCol, wallCol, opts = {}) {
 }
 // someone in the room: anim is what they do (idle, sitting, dancing), y lifts them (onto a chair, say)
 function addRoomPerson(seed, x, z, yaw, role, anim = 'Idle_Loop', y = 0) {
-  const m = makePed(mulberry(seed));
-  const g = new THREE.Group(); g.add(m.root); g.position.set(x, STORE_Y + y, z); g.rotation.y = yaw; scene.add(g);
+  const m = makePed(mulberry(seed), { kids: role === 'family' });
+  const g = new THREE.Group(); g.add(m.root); g.position.set(x, STORE_Y + y, z); g.rotation.y = yaw; g.scale.setScalar(m.size); scene.add(g);
   personPlay(m, anim, 0.1);
-  const p = { on: true, x, z, yaw, hp: 100, dead: false, robbed: false, cower: false, role, model: m, g, body: g, idleAnim: anim };
+  const p = { on: true, x, z, yaw, hp: 100, dead: false, robbed: false, cower: false, role, model: m, g, body: g, idleAnim: anim, kid: m.kid };
   ROOM.people.push(p);
   return p;
 }
@@ -676,6 +686,7 @@ function mirrorRoom() {
   if (ROOM.vault) ROOM.vault.x = -ROOM.vault.x;
 }
 function roomHurt(p, dmg, how) {
+  if (p.kid) return;
   p.hp -= dmg;
   bloodHit(p, STORE_Y, FOOT.x, FOOT.z, how);
   if (p.hp <= 0) {
@@ -684,6 +695,7 @@ function roomHurt(p, dmg, how) {
     return;
   }
   p.model.cur = null; personPlay(p.model, how === 'shot' ? 'Hit_Chest' : 'Hit_Head', 0.06);
+  if (typeof roomFightBack === 'function' && roomFightBack(p, how)) return;     // someone tough hits back (fight.js)
   say(p, pick(Math.random, PED_HURT), false);
   p.cower = true;
 }
@@ -694,7 +706,7 @@ function roomPanic() {
 function enterRoom(b) {
   clearRoom();
   // malls and high-rises (levels.js) have more inside: shops off a concourse; a lobby, elevators, floors of apartments
-  if (b.type === 'mall') buildMall(b); else if (b.type === 'tower') buildLobby(b); else if (b.type === 'store') buildStoreRoom(b); else if (typeof buildHouse === 'function') buildHouse(b, b.tier ?? 1); else buildHomeRoom(b);
+  if (b.type === 'myhome') buildMyHome(b.prop); else if (b.type === 'mall') buildMall(b); else if (b.type === 'tower') buildLobby(b); else if (b.type === 'store') buildStoreRoom(b); else if (typeof buildHouse === 'function') buildHouse(b, b.tier ?? 1); else buildHomeRoom(b);
   if (b.type !== 'mall' && mulberry(b.bi * 97 + 13)() < 0.5) mirrorRoom();          // half the buildings have the layout the other way round
   ROOM.door.z = ROOM.box.z0 + 0.4;
   const fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);
@@ -704,6 +716,7 @@ function enterRoom(b) {
   if (b.type === 'store') popup(ROOM.kind === 'store' ? `${b.name} · E at the counter, E at a shelf to pocket something` : `${b.name} · walk up to things: the key to press shows over them`, '');
   else if (b.type === 'mall') popup(`${b.name} · walk up to a shop to go in`, '');
   else if (b.type === 'tower') popup(`${b.name} · take the elevator up (E)`, '');
+  else if (b.type === 'myhome') myHomeArrive(b);
   else homeArrive(b.name);
 }
 function homeArrive(name) {
@@ -711,6 +724,7 @@ function homeArrive(name) {
   sfx.glass && sfx.glass(0.5);
   // the family screams; someone calls the police unless you deal with them fast
   for (const p of ROOM.people) { if (p.role === 'guard') continue; p.cower = true; say(p, pick(Math.random, ['Who are you?!', 'Get out of our house!', 'Please, take anything!', "I'm calling 911!"]), false); }
+  if (typeof homeDefends === 'function') homeDefends();          // someone may stand their ground (fight.js)
   // a mansion has an alarm: it goes straight to the police, and security comes for you
   if (ROOM.wealth === 3) { ROOM.alarm = true; popup('The alarm is going off · security is armed', 'cop'); roomCrime(); return; }
   ROOM.called = 8;
@@ -722,6 +736,7 @@ function leaveStore() {
   FOOT.x = D.x; FOOT.z = D.z; FOOT.yaw = D.yaw; FOOT.camYaw = D.yaw;
   clearRoom();
   camSnap = true;
+  if (typeof afterLeave === 'function') afterLeave();          // (a car out of your garage, waiting: economy.js)
 }
 function storeBlocked(x, z) {
   const b = ROOM.box;
@@ -782,9 +797,9 @@ const storeInteract = roomInteract;
 // ---------------------------------------------------------------- the online market (T, anywhere)
 // Order on your phone; it's delivered straight into your inventory.
 function openMarket() {
-  if (FOOT.store) { openStoreMenu(); return; }
   FOOT.menu = true;
   storeMenu.innerHTML = `<h3>📱 Market</h3><p>Delivered instantly · you have $${Math.round(cash).toLocaleString()}</p>`;
+  if (typeof openPhone === 'function') { storeMenu.className = 'phone'; const b = document.createElement('button'); b.type = 'button'; b.className = 'ph-back'; b.innerHTML = '<span>‹ Phone</span><span></span>'; b.onclick = () => openPhone(); storeMenu.prepend(b); }
   const btn = (label, right, dis, fn) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<span>${label}</span><span>${right}</span>`; b.disabled = dis; b.onclick = fn; storeMenu.appendChild(b); };
   const buy = (price, fn, what) => { if (cash < price) return; addCash(-price); fn(); saveGuns(); sfx.cash && sfx.cash(); popup(`${what} delivered`, 'good'); openMarket(); };
   for (const [k, w] of Object.entries(WEAPONS)) {
@@ -802,12 +817,14 @@ function openMarket() {
   storeMenu.hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
 }
-function closeStoreMenu() { FOOT.menu = false; storeMenu.hidden = true; lockPointer(); last = performance.now(); }
+function closeStoreMenu() { FOOT.menu = false; storeMenu.hidden = true; storeMenu.className = ''; lockPointer(); last = performance.now(); }
 function robStore() {
   const gun = Object.keys(WEAPONS).find((k) => isGun(k) && FOOT.has[k]), amt = (gun ? 300 : 150) + Math.floor(Math.random() * 600);
-  robbedTills.add(FOOT.store.bi);
   FOOT.weapon = isGun(FOOT.weapon) ? FOOT.weapon : gun || 'knife';
   const cashier = ROOM.people.find((q) => q.role === 'cashier');
+  // the shopkeeper may have a shotgun under the counter (fight.js)
+  if (cashier && typeof clerkFightsBack === 'function' && clerkFightsBack(cashier)) { closeStoreMenu(); return; }
+  robbedTills.add(FOOT.store.bi);
   if (cashier && !cashier.dead) { cashier.cower = true; cashier.model.cur = null; personPlay(cashier.model, 'Interact', 0.1); say(cashier, pick(Math.random, ["Don't shoot!", 'Take it, take it!', 'OK! OK!']), false); }
   addCash(amt); sfx.cash && sfx.cash();
   popup(`Robbed the store +$${amt.toLocaleString()}`, 'good'); popup('The alarm is going off', 'cop');
@@ -819,7 +836,11 @@ function updateRoom(d) {
   if (!FOOT.store) return;
   for (const p of ROOM.people) {
     const m = p.model, busy = m.cur && /Hit|Death|Interact/.test(m.cur) && m.actions[m.cur].isRunning();
-    const guarding = p.role === 'guard' && ROOM.alarm && !p.dead;
+    // fighting you with their fists (fight.js); someone walking about the shop (shops.js)
+    if (p.brawl && !p.dead && typeof roomBrawl === 'function') { roomBrawl(p, d); m.mixer.update(d); continue; }
+    if (p.wander && !p.dead && !p.cower && typeof shopperStep === 'function') { shopperStep(p, d); m.mixer.update(d); continue; }
+    // a guard once the alarm's gone off, or anyone indoors who's pulled a gun on you
+    const guarding = ((p.role === 'guard' && ROOM.alarm) || p.shootBack) && !p.dead;
     if (!p.dead && !busy) personPlay(m, guarding ? 'Pistol_Aim_Neutral' : p.cower ? 'Crouch_Idle_Loop' in m.actions ? 'Crouch_Idle_Loop' : 'Idle_Talking_Loop' : p.idleAnim || 'Idle_Loop', 0.3);
     if (!p.dead && (p.cower || guarding)) {
       // someone seated stands up (drops to the floor) when it kicks off
@@ -833,8 +854,8 @@ function updateRoom(d) {
         p.shotT = 0.8 + Math.random() * 0.6;
         m.cur = null; personPlay(m, 'Pistol_Shoot', 0.05); sfx.gun && sfx.gun();
         const dist = Math.hypot(FOOT.x - p.x, FOOT.z - p.z);
-        if (Math.random() < clamp(0.75 - dist * 0.04, 0.25, 0.7)) footHurt(11 + Math.random() * 6, 'Shot by the guard');
-        if (Math.random() < 0.3) say(p, pick(Math.random, ['Drop the weapon!', 'Security! Get down!', 'Freeze!']), false);
+        if (Math.random() < clamp(0.75 - dist * 0.04, 0.25, 0.7)) footHurt(11 + Math.random() * 6, p.shotBy || 'Shot by the guard');
+        if (Math.random() < 0.3) say(p, pick(Math.random, p.shootBack ? ['Get OUT!', 'Back off!', 'I warned you!', 'Out of here!'] : ['Drop the weapon!', 'Security! Get down!', 'Freeze!']), false);
       }
     }
     m.mixer.update(d);
@@ -907,7 +928,8 @@ kbStyle.textContent = `
 document.head.appendChild(kbStyle);
 const _kb = new THREE.Vector3();
 function setKeyBubble(key, label, pos) {
-  if (!key || !pos) { keyBubble.style.display = 'none'; return; }
+  if ((!key && !label) || !pos) { keyBubble.style.display = 'none'; return; }
+  keyBubble.firstChild.style.display = key ? '' : 'none';           // (no key: just a label, for something under way)
   _kb.copy(pos).project(camera);
   if (_kb.z > 1 || Math.abs(_kb.x) > 1.1 || Math.abs(_kb.y) > 1.1) { keyBubble.style.display = 'none'; return; }
   const host = keyBubble.parentElement, w = host.clientWidth, h = host.clientHeight;
@@ -917,6 +939,8 @@ function setKeyBubble(key, label, pos) {
 }
 function footFrame(dt = 1 / 60) {
   updateRideables(dt); updateFacadeDoors(dt);
+  if (typeof fightFrame === 'function') fightFrame(dt);
+  if (typeof jobsFrame === 'function') jobsFrame(dt);
   bleedStep(peds, dt, (p) => p.g.position.y || 0);
   if (FOOT.store) bleedStep(ROOM.people, dt, () => STORE_Y);
   updateFootCops(dt);
@@ -937,11 +961,16 @@ function footFrame(dt = 1 / 60) {
       else if (l) kb = ['E', `Take ${l.name} ($${l.value})`, V(l.x, STORE_Y + 1.5, l.z)];
       else if (nearShelf()) kb = ['E', 'Pocket something', V(FOOT.x + Math.sin(FOOT.yaw) * 0.8, STORE_Y + 1.5, FOOT.z + Math.cos(FOOT.yaw) * 0.8)];
     }
+  } else if (FOOT.busy) {
+    kb = ['', FOOT.busy.label, V(FOOT.busy.x, 2.2, FOOT.busy.z)];
   } else if (FOOT.car) {
-    if (Math.abs(DRIVE.v) < 6) kb = ['F', 'Get out', V(FOOT.car.x, 2.4, FOOT.car.z)];
+    const u = FOOT.car;
+    if (u.needsWire) kb = ['E', `Hold E: hotwire ${Math.round((u.wireT || 0) / (u.wireNeed || 4) * 100)}%`, V(u.x, 2.4, u.z)];
+    else if (Math.abs(DRIVE.v) < 6) kb = ['F', 'Get out', V(u.x, 2.4, u.z)];
   } else if (FOOT.air) {
     const a = FOOT.air;
-    if (a.ground && Math.hypot(a.vx || 0, a.vz || 0) < 2) kb = ['F', 'Get out', V(a.x, a.y + 3.4, a.z)];
+    if (a.needsStart) kb = ['E', `Hold E: ${a.kind === 'heli' ? 'start the turbine' : 'start the engine'} ${Math.round((a.startT || 0) / (a.kind === 'heli' ? 3.2 : 3.8) * 100)}%`, V(a.x, a.y + 3.4, a.z)];
+    else if (a.ground && Math.hypot(a.vx || 0, a.vz || 0) < 2) kb = ['F', 'Get out', V(a.x, a.y + 3.4, a.z)];
   } else if (!FOOT.menu && (FOOT.roof || aircraftNear())) {
     // up on a roof, or by an aircraft
     const ac = aircraftNear();
@@ -953,8 +982,8 @@ function footFrame(dt = 1 / 60) {
     if (bikeD < 2.6) kb = ['F', 'Ride', V(FOOT.park.x, 1.6, FOOT.park.z)];
     else if (ride) kb = ['F', `Take the ${BIKES[ride.key].name}`, V(ride.x, 1.5, ride.z)];
     else if (p) kb = ['E', 'Rob', V(p.x, (p.g.position.y || 0) + 2.15, p.z)];
-    else if (car) kb = ['F', car.parked ? 'Get in' : car.kind === 'cop' ? 'Steal the police car' : 'Hijack', V(car.x, 2.3, car.z)];
-    else if (b) kb = ['E', b.type === 'home' ? `Break into the ${b.name.toLowerCase()}` : b.type === 'shops' ? `${b.shops.length} shops: pick one` : `Enter ${b.name}`, V(FOOT.x + fx * 1.0, FOOT.y + 1.9, FOOT.z + fz * 1.0)];
+    else if (car) kb = ['F', typeof carPrompt === 'function' ? carPrompt(car) : car.parked ? 'Get in' : car.kind === 'cop' ? 'Steal the police car' : 'Hijack', V(car.x, 2.3, car.z)];
+    else if (b) kb = ['E', b.type === 'myhome' ? 'Go home' : b.type === 'home' ? `Break into the ${b.name.toLowerCase()}` : b.type === 'shops' ? `${b.shops.length} shops: pick one` : `Enter ${b.name}`, V(FOOT.x + fx * 1.0, FOOT.y + 1.9, FOOT.z + fz * 1.0)];
   }
   updateFootHud('');
   if (kb) setKeyBubble(kb[0], kb[1], kb[2]); else setKeyBubble();

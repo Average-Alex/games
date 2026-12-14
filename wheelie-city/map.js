@@ -359,10 +359,14 @@ function buildingAt(x, z, pad = 0) {
   for (let k = st[c]; k < st[c + 1]; k++) if (insideBuilding(it[k], x, z, pad)) return it[k];
   return -1;
 }
+// On a road's own surface? A bridge drawn over the buildings beneath it, a road through a tunnel or under a covered
+// passage, a lane that cuts a footprint's corner: the building is in the map there, but there's no wall to ride into.
+const RQP = { ...RQ };
+function onRoadway(x, z) { const q = roadQuery(x, z, 14, null, RQP); return q.e >= 0 && q.in; }
 // What would you hit here? buildings, poles, trees, pillars
 function hitAt(x, z, pad) {
   if (!MAP) return null;
-  if (buildingAt(x, z, pad) >= 0) return 'Hit a wall';
+  if (buildingAt(x, z, pad) >= 0 && !onRoadway(x, z)) return 'Hit a wall';
   const t = tiles.get(MAP.tkey(x, z));
   if (t && t.obs) for (const o of t.obs) {
     if (o.length === 4) { const dx = o[0] - x, dz = o[1] - z, r = o[2] + pad; if (dx * dx + dz * dz < r * r) return o[3]; }
@@ -684,9 +688,11 @@ function buildBase(t) {
     }
     const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
     const mat = addGroundDetail(new THREE.MeshLambertMaterial({ map: tex })); disp.push(tex, mat);
+    // (a few cm down on the hills: roads and sidewalks bend over a crest with room to spare)
+    const GY = typeof HGT !== 'undefined' && HGT.h ? -0.04 : 0;
     const gb = new GeoBuf(false, true), U0 = ((X0 - m.gx0) / m.res - c0) / S, V0 = ((Z0 - m.gz0) / m.res - r0) / S, dU = TILE / m.res / S;
-    gb.v(X0, 0, Z0, 0, 1, 0, null, U0, V0); gb.v(X0 + TILE, 0, Z0 + TILE, 0, 1, 0, null, U0 + dU, V0 + dU); gb.v(X0 + TILE, 0, Z0, 0, 1, 0, null, U0 + dU, V0);
-    gb.v(X0, 0, Z0, 0, 1, 0, null, U0, V0); gb.v(X0, 0, Z0 + TILE, 0, 1, 0, null, U0, V0 + dU); gb.v(X0 + TILE, 0, Z0 + TILE, 0, 1, 0, null, U0 + dU, V0 + dU);
+    gb.v(X0, GY, Z0, 0, 1, 0, null, U0, V0); gb.v(X0 + TILE, GY, Z0 + TILE, 0, 1, 0, null, U0 + dU, V0 + dU); gb.v(X0 + TILE, GY, Z0, 0, 1, 0, null, U0 + dU, V0);
+    gb.v(X0, GY, Z0, 0, 1, 0, null, U0, V0); gb.v(X0, GY, Z0 + TILE, 0, 1, 0, null, U0, V0 + dU); gb.v(X0 + TILE, GY, Z0 + TILE, 0, 1, 0, null, U0 + dU, V0 + dU);
     addMesh(gb.build(), mat);
     // Water surface: marching squares over the water mask (smooth shorelines)
     const wb = new GeoBuf(), n = TILE / m.res;
@@ -1073,6 +1079,7 @@ function buildBase(t) {
 
   near.userData.mergeRoot = true;
   mergeStatic(g, disp);
+  bakeGroup(g, disp);           // onto the hills (terrain.js)
   scene.add(g);
   t.base = { g, disp, signs: signKeys, near };
   const allObs = obs.concat(lineObs);
@@ -1474,6 +1481,10 @@ function buildDetail(t) {
         if (m.stops.length && (m.tStop.get(t.key) || []).some((si) => Math.hypot(m.stops[si][0] - x, m.stops[si][1] - z) < 12)) continue;
         const type = PT[Math.floor(hash2(e, Math.round(s), 7) * 3)];
         if (TAKEN_PARKED.has(parkedKey(x, z))) continue;          // (taken earlier: it's a real car now, or gone)
+        // never parked across another street (a driveway, a side road joining mid-block, a lane at a skewed junction)
+        let across = false;
+        for (const k of [-2.3, 0, 2.3]) { const q = roadQuery(x + tx / tl * k, z + tz / tl * k, 14, drivable, RQP); if (q.e >= 0 && q.e !== e && q.in && m.eName[q.e] !== m.eName[e]) { across = true; break; } }
+        if (across) continue;
         const ob = [x - tx / tl * 1.7, z - tz / tl * 1.7, x + tx / tl * 1.7, z + tz / tl * 1.7, 'Hit a parked car', 0.85];
         parked[type].push([x, z, Math.atan2(tx / tl * side, tz / tl * side), Math.floor(hash2(e, Math.round(s), 9) * C.cars.length), ob]);
         obs.push(ob);
@@ -1492,11 +1503,12 @@ function buildDetail(t) {
       // on foot you can get into these: drive.js swaps the instance for a real car
       parkedCars.push({ x, z, a, ci, type, body, wh, k, ob, t });
     });
-    body.castShadow = true;
+    body.castShadow = true; body.userData.tilt = wh.userData.tilt = true;     // (along the slope: terrain.js)
     g.add(body, wh); disp.push(body, wh);
   }
 
   mergeStatic(g, disp);
+  bakeGroup(g, disp);
   scene.add(g);
   t.detail = { g, disp, signs: signNames, signals };
   t.obs = (t.baseObs || []).concat(obs);

@@ -4,13 +4,17 @@
 'use strict';
 
 const DRIVE = { v: 0, steer: 0, yaw: 0, hp: 100, smokeT: 0, rpm: 850, gear: 1, thr: 0 };
+// top speed (m/s) and pull for each body: everyday cars do 150-170 km/h; the dealership's best does 340
+const CAR_PERF = { hatch: { top: 44, acc: 6.2 }, sedan: { top: 47, acc: 6.8 }, suv: { top: 45, acc: 6.4 }, pickup: { top: 44, acc: 6.0 }, van: { top: 38, acc: 5.0 }, lux: { top: 70, acc: 9.5 }, coupe: { top: 82, acc: 11.5 }, super: { top: 94, acc: 14 } };
 const CAR_DRIVER_LINES = ['Hey! My car!!', 'Get out of my car!', 'Somebody stop him!', 'Are you serious?!', 'Help! Carjacking!'];
 
 // the nearest car you could get into: close to its side, not going fast
 function carToTake() {
   let best = null, bd = 3.2;
+  const now = performance.now();
   for (const u of units) {
     if (!u.on || u.kind === 'moto' || u.player || (u.v > 14 && !u.parked)) continue;
+    if (!u.parked && u.lockedT > now) continue;                    // (doors locked, getting away from you)
     const d = Math.hypot(u.x - FOOT.x, u.z - FOOT.z);
     if (d < bd + (u.T.L || 4.4) / 2 - 1) { bd = d - (u.T.L || 4.4) / 2 + 1; best = u; }
   }
@@ -28,7 +32,7 @@ function realizeParked(pc) {
   pc.body.setMatrixAt(pc.k, zero); pc.wh.setMatrixAt(pc.k, zero); pc.body.instanceMatrix.needsUpdate = true; pc.wh.instanceMatrix.needsUpdate = true;
   const oi = pc.t.obs ? pc.t.obs.indexOf(pc.ob) : -1; if (oi >= 0) pc.t.obs.splice(oi, 1);
   TAKEN_PARKED.add(parkedKey(pc.x, pc.z)); parkedCars.splice(parkedCars.indexOf(pc), 1);
-  const mdl = buildCarModel(pc.type, carPaint[pc.ci % carPaint.length]); scene.add(mdl.g);
+  const mdl = buildCarModel(pc.type, carPaint[pc.ci % carPaint.length]); mdl.g.userData.tilt = true; scene.add(mdl.g);
   mdl.g.position.set(pc.x, roadY(3), pc.z); mdl.g.rotation.set(0, pc.a, 0);
   const u = { g: mdl.g, body: mdl.body, T: mdl.T, kind: 'car', on: true, parked: true, own: true, x: pc.x, z: pc.z, yaw: pc.a, v: 0, mode: 'free', e: -1, honkCd: 0, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0 };
   units.push(u); OWN_CARS.push(u);
@@ -39,11 +43,14 @@ function realizeParked(pc) {
 function takeCar(u) {
   const F = FOOT;
   if (u.mapCar) u = realizeParked(u.mapCar);
+  // the driver may not go quietly: fight you for it, pull a gun, or lock the doors and floor it (fight.js)
+  if (!u.parked && typeof carjackResist === 'function' && carjackResist(u)) return;
   // the driver is dragged out on the street side and runs
   if (!u.parked) {
-    const p = peds.find((q) => !q.on);
+    const p = peds.find((q) => !q.on && !q.kid);
     const lx = Math.cos(u.yaw), lz = -Math.sin(u.yaw);           // the car's left (driver's side)
     if (p) {
+      if (typeof rollTemper === 'function') rollTemper(p);
       p.on = true; p.dead = false; p.knock = null; p.hp = 100; p.robbed = true; p.e = -1; p.off = 0; p.dir = 1; p.v = 1.2; p.s = 0; p.side = 1; p.dodge = 0; p.idle = 0; p.g.visible = true;
       p.x = u.x + lx * 1.4; p.z = u.z + lz * 1.4; p.yaw = Math.atan2(lx, lz); p.g.position.set(p.x, 0.03, p.z);
       startFlee(p, u.x, u.z, 10); say(p, pick(Math.random, CAR_DRIVER_LINES), false);
@@ -54,9 +61,9 @@ function takeCar(u) {
   }
   u.player = true; u.parked = false; u.chasing = false; u.mode = 'free'; u.next = null;
   F.car = u; F.aiming = false;
-  Object.assign(DRIVE, { v: 0, steer: 0, yaw: u.yaw, hp: u.carHp ?? 100, rpm: 850, gear: 1, thr: 0 });
+  Object.assign(DRIVE, { v: 0, steer: 0, yaw: u.yaw, hp: u.carHp ?? 100, rpm: u.needsWire ? 0 : 850, gear: 1, thr: 0 });
   personPlay(F.fig, 'Driving_Loop', 0.2);
-  sfx.carStart ? sfx.carStart() : sfx.thump(0.3);
+  if (u.needsWire) sfx.thump(0.4); else sfx.carStart ? sfx.carStart() : sfx.thump(0.3);
   speedo.hidden = false;
   camSnap = true;
 }
@@ -76,19 +83,25 @@ function carCorners(u, x, z, yaw) {
   const hw = (u.T.W || 1.9) / 2 - 0.05, hl = (u.T.L || 4.4) / 2 - 0.05, s = Math.sin(yaw), c = Math.cos(yaw);
   return [[hl, 0], [hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [0, hw], [0, -hw]].map(([f, l]) => [x + s * f + c * l, z + c * f - s * l]);
 }
-function carBlocked(u, x, z, yaw) { return carCorners(u, x, z, yaw).some(([px, pz]) => buildingAt(px, pz, 0.05) >= 0 || !!hitAt(px, pz, 0.05) || (landAt(px, pz) === 1 && !roadQuery(px, pz, 8).in)); }
+function carBlocked(u, x, z, yaw) { return carCorners(u, x, z, yaw).some(([px, pz]) => !!hitAt(px, pz, 0.05) || (landAt(px, pz) === 1 && !roadQuery(px, pz, 8).in)); }
 function driveStep(d) {
   const F = FOOT, u = F.car, D = DRIVE, T = u.T;
   F.fire = false;
-  const gas = keys.has('KeyW'), brake = keys.has('KeyS'), hb = keys.has('Space');
+  // no keys: nothing happens until it's hotwired (hold E, fight.js)
+  if (u.needsWire && typeof hotwireStep === 'function') hotwireStep(u, d);
+  const dead = !!u.needsWire;
+  const gas = keys.has('KeyW') && !dead, brake = keys.has('KeyS'), hb = keys.has('Space');
   const steerIn = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-  const top = u.kind === 'cop' ? 50 : 42, wrecked = D.hp <= 0;
+  // each car pulls and tops out its own way (a supercar is a different animal from a hatchback: economy.js)
+  const P = u.perf || (u.kind === 'cop' ? { top: 50, acc: 7 } : CAR_PERF[u.T.type] || { top: 42, acc: 6.5 });
+  const top = P.top, wrecked = D.hp <= 0;
   // engine, brakes, reverse
   let a = 0;
-  if (!wrecked && gas) a = D.v < 0 ? 12 : 6.5 * (1 - D.v / top);
+  if (!wrecked && gas) a = D.v < 0 ? 12 : P.acc * (1 - D.v / top);
   if (brake) a = D.v > 0.5 ? -12 : wrecked ? 0 : -4.5 * (1 + D.v / 8);
   if (hb) a -= Math.sign(D.v) * 7;
   a -= D.v * Math.abs(D.v) * 0.0025 + Math.sign(D.v) * 0.4;
+  if (!hb && (gas || brake || Math.abs(D.v) > 0.5)) a -= 9.8 * groundSlope(u.x, u.z, D.yaw);     // the hill (terrain.js)
   D.v += a * d; if (Math.abs(D.v) < 0.05 && !gas && !brake) D.v = 0;
   D.v = clamp(D.v, -9, top);
   // revs and gear, for the engine note and the dash (an automatic: up at 6,000, down at 2,500)
@@ -96,7 +109,7 @@ function driveStep(d) {
   if (D.v < -0.3) D.gear = -1;
   else { D.gear = Math.max(1, D.gear || 1); while (D.gear < 5 && av > GEARS[D.gear]) D.gear++; while (D.gear > 1 && av < GEARS[D.gear - 1] * 0.85) D.gear--; }
   const g = Math.max(1, Math.abs(D.gear)), lo = g === 1 || D.gear < 0 ? 0 : GEARS[g - 1] * 0.75, hi = D.gear < 0 ? 9 : GEARS[g];
-  const wantRpm = wrecked ? 0 : 850 + clamp((av - lo) / Math.max(1, Math.min(hi, 45) - lo), 0, 1) * 5600 + (gas && av < 1 ? 1400 : 0);
+  const wantRpm = wrecked || dead ? 0 : 850 + clamp((av - lo) / Math.max(1, Math.min(hi, 45) - lo), 0, 1) * 5600 + (gas && av < 1 ? 1400 : 0);
   D.rpm = (D.rpm || 850) + (wantRpm - (D.rpm || 850)) * Math.min(1, d * 8);
   D.thr += ((gas || (brake && D.v <= 0.5) ? 1 : 0) - D.thr) * Math.min(1, d * 10);
   // steering: tighter at low speed; the handbrake swings the tail
@@ -130,7 +143,7 @@ function driveStep(d) {
   // people in the way
   const fx = Math.sin(D.yaw), fz = Math.cos(D.yaw);
   if (Math.abs(D.v) > 2.5) for (const p of peds) {
-    if (!p.on || p.dead) continue;
+    if (!p.on || p.dead || p.kid) continue;
     const dx = p.x - u.x, dz = p.z - u.z, along = dx * fx + dz * fz, lat = -dx * fz + dz * fx;
     if (Math.abs(along) < (T.L || 4.4) / 2 + 0.3 && Math.abs(lat) < (T.W || 1.9) / 2 + 0.25 && (p.hitCd || 0) <= 0) {
       p.hitCd = 1.5; hurtPed(p, Math.abs(D.v) * 9, u.x - fx * 3, u.z - fz * 3, 'car'); sfx.bodyHit(Math.min(1, Math.abs(D.v) / 12));
@@ -187,7 +200,8 @@ function setSpeedo(kmh, max, rev, red, gear, hp) {
   if (hp != null) { const h = Math.max(0, hp); E.dmg.style.width = h + '%'; E.dmg.style.background = h > 60 ? '#3dff8a' : h > 30 ? '#ffd24a' : '#ff4a3d'; }
 }
 function updateSpeedo() {
-  setSpeedo(Math.abs(DRIVE.v) * 3.6, 240, DRIVE.rpm / 7000, DRIVE.rpm > 6000, DRIVE.hp <= 0 ? '—' : DRIVE.gear < 0 ? 'R' : Math.abs(DRIVE.v) < 0.3 && DRIVE.thr < 0.1 ? 'N' : DRIVE.gear, DRIVE.hp);
+  const u = FOOT.car, P = u && (u.perf || CAR_PERF[u.T.type]), max = P ? Math.max(240, Math.ceil(P.top * 3.6 * 1.1 / 20) * 20) : 240;
+  setSpeedo(Math.abs(DRIVE.v) * 3.6, max, DRIVE.rpm / 7000, DRIVE.rpm > 6000, DRIVE.hp <= 0 ? '—' : DRIVE.gear < 0 ? 'R' : Math.abs(DRIVE.v) < 0.3 && DRIVE.thr < 0.1 ? 'N' : DRIVE.gear, DRIVE.hp);
 }
 // on the bike (or a scooter): the same dial, scaled to the bike's top speed; petrol bikes show revs and gear, electric
 // ones the throttle

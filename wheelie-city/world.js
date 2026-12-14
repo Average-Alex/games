@@ -133,11 +133,15 @@ function buildTerrain() {
   // the map and a little past it: one plane of sharp imagery just under the streets
   if (T.near) {
     // (split into ~250 m cells: depth interpolated across one 30 km triangle goes wrong and the plane shows through the streets)
-    const w = near.x1 - near.x0, d = near.z1 - near.z0, g = new THREE.PlaneGeometry(w, d, Math.ceil(w / 250), Math.ceil(d / 250)).rotateX(-Math.PI / 2);
+    // (on the hills: 60 m cells following the ground, 3 m under the streets so it never pokes up through a valley)
+    const hills = !!HGT.h, cell = hills ? 60 : 250;
+    const w = near.x1 - near.x0, d = near.z1 - near.z0, g = new THREE.PlaneGeometry(w, d, Math.ceil(w / cell), Math.ceil(d / cell)).rotateX(-Math.PI / 2);
     // plane uv: u along +x, v along -z after the rotation: flip so north (z1) is at the top of the image
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+    const ncx = (near.x0 + near.x1) / 2, ncz = (near.z0 + near.z1) / 2;
+    if (hills) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, GH(p.getX(i) + ncx, p.getZ(i) + ncz) - 3); g.computeVertexNormals(); g.computeBoundingSphere(); }
     const mat = groundMaterial(T.near, false); WORLD.terrainMats.push(mat);
-    const me = new THREE.Mesh(g, mat); me.position.set((near.x0 + near.x1) / 2, -0.45, (near.z0 + near.z1) / 2); me.receiveShadow = false;
+    const me = new THREE.Mesh(g, mat); me.position.set(ncx, hills ? 0 : -0.45, ncz); me.receiveShadow = false;
     WORLD.group.add(me); ground.visible = false;
   }
   // the rest of the box: hills and mountains from the height grid, flat ground and sea as one big plane underneath
@@ -172,6 +176,8 @@ function buildTerrain() {
       const i1 = Math.min(nx - 1, i + stride), j1 = Math.min(nz - 1, j + stride);
       const a = hAt(i, j), b = hAt(i1, j), c = hAt(i1, j1), d = hAt(i, j1);
       if (a < 3 && b < 3 && c < 3 && d < 3) continue;          // flat: the plane underneath covers it
+      // under the city's own hills (terrain.js) the near ground covers it
+      if (HGT.h && T.near) { const xa = M.x0 + i * step, za = M.z0 + j * step, xb = M.x0 + i1 * step, zb = M.z0 + j1 * step; if (xa > near.x0 && xb < near.x1 && za > near.z0 && zb < near.z1) continue; }
       const A = vert(i, j), B = vert(i1, j), Cc = vert(i1, j1), D = vert(i, j1);
       idx.push(A, D, B, B, D, Cc);
     }
@@ -251,6 +257,7 @@ function buildSkyline() {
     g.setAttribute('aCtr', new THREE.Float32BufferAttribute(gb.c, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(gb.col, 3));
     g.computeBoundingSphere();
+    bakeVerts(g);                   // onto the hills (terrain.js)
     const me = new THREE.Mesh(g, mats[style]); WORLD.group.add(me); WORLD.lod.push(me); me.userData.ctr = g.boundingSphere.center; me.userData.rad = g.boundingSphere.radius;
     if (gb.roof.length) {
       if (!mats._roof) mats._roof = lodMaterial(MM.roof);
@@ -260,7 +267,7 @@ function buildSkyline() {
       rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('normal', new THREE.Float32BufferAttribute(rn, 3));
       rg.setAttribute('aCtr', new THREE.Float32BufferAttribute(rc, 2)); rg.setAttribute('color', new THREE.Float32BufferAttribute(rcol, 3));
       rg.setAttribute('uv', new THREE.Float32BufferAttribute(ruv, 2));
-      rg.computeBoundingSphere();
+      bakeVerts(rg);
       const rm = new THREE.Mesh(rg, mats._roof); WORLD.group.add(rm); WORLD.lod.push(rm); rm.userData.ctr = rg.boundingSphere.center; rm.userData.rad = rg.boundingSphere.radius;
     }
   }
@@ -270,6 +277,7 @@ function setStreamBox(x0, z0, x1, z1) { WORLD.box.set(x0, z0, x1, z1); }
 function setupWorld() {
   clearWorld();
   buildLandmarks();       // first: it marks the plain map blocks the landmark models replace
+  bakeLandmarks();        // each one onto the hills, whole (terrain.js)
   buildTerrain();
   buildSkyline();
   updateTerrainLook();

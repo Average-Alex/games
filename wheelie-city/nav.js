@@ -197,7 +197,9 @@ function buildRibbon() {
   if (!pos.length) return;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  NAV.ribbon = new THREE.Mesh(g, navMat); NAV.ribbon.renderOrder = 5; NAV.ribbon.frustumCulled = false;
+  let rg = g;
+  if (typeof HGT !== 'undefined' && HGT.h) { rg = subdivideGeo(g, 8); if (rg !== g) g.dispose(); bakeVerts(rg); }   // over the hills (terrain.js)
+  NAV.ribbon = new THREE.Mesh(rg, navMat); NAV.ribbon.renderOrder = 5; NAV.ribbon.frustumCulled = false; NAV.ribbon.userData.baked = true;
   scene.add(NAV.ribbon);
 }
 
@@ -220,6 +222,8 @@ function navTick(dt) {
   // arrived?
   const dd = Math.hypot(route.dest.x - px, route.dest.z - pz);
   if (!S.crashed && (dd < 22 || (route.total - NAV.prog < 12 && best < 25))) {
+    // a job's stop (jobs.js): it decides what happens (false: not yet, keep going; it may set the next stop)
+    if (route.dest.onArrive) { const r0 = route; if (r0.dest.onArrive(r0.dest) !== false && route === r0) clearRoute(); return; }
     const bonus = Math.round(250 + route.total * 0.25);
     banked += bonus; popup(`Arrived · ${route.dest.name}`, 'place'); popup(`Delivery +${bonus.toLocaleString()}`, 'bank');
     clearRoute(); return;

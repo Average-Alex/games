@@ -347,8 +347,11 @@ function renderScene() {
     const g = GRADE[cityKey] || GRADE.van, dull = Math.max(WX.cloud * 0.6, WX.rain, WX.fog);
     u.split.value = g.split * (1 - 0.5 * dull); u.contrast.value = 1 + (g.contrast - 1) * (1 - 0.4 * dull);
   }
+  // the moving things and the camera up onto the hills for the frame (terrain.js)
+  if (typeof terrainLift === 'function') terrainLift();
   if (composer) { bloomPass.strength = C.night ? 0.9 : C.dusk ? 0.6 : 0.4 + 0.15 * WX.wet; composer.render(); }
   else renderer.render(scene, camera);
+  if (typeof terrainDrop === 'function') terrainDrop();
 }
 // Hold the frame rate: lower the render resolution when frames run long, raise it when there's headroom,
 // and as a last resort pull in the draw distance. Target ~30 fps on Ultra, ~50 fps otherwise.

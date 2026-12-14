@@ -51,6 +51,9 @@ function shopRack(put, o) {
     const y = 0.14 + l * (H - 0.25) / lv;
     if (alongZ) ixBox(depth + 0.5, 0.03, len, ledge, x, y, z, false); else ixBox(len, 0.03, depth + 0.5, ledge, x, y, z, false);
     for (const side of sides) {
+      // the price strip along the shelf's front edge
+      const se = depth / 2 + 0.27;
+      if (alongZ) put(x + side * se, y + 0.018, z, 0.012, 0.035, len - 0.04, l % 2 ? '#f4f0d8' : '#ffe14a'); else put(x, y + 0.018, z + side * se, len - 0.04, 0.035, 0.012, l % 2 ? '#f4f0d8' : '#ffe14a');
       let t = -len / 2 + 0.08;
       while (t < len / 2 - 0.1) {
         const [w, h, d, c, gap = 0.02] = item(l, side);
@@ -170,5 +173,111 @@ function buildShop(shop) {
   const signBg = P(['#14151a', cc, '#f2efe6']), signFg = signBg === '#f2efe6' ? '#14151a' : '#f2efe6';
   ixSign([shop.name], 3.8, 0.55, signBg, signFg, c.x, 2.55, z1 - 0.03);
   addRoomPerson(4242 + shop.bi, c.x, c.z + 0.25, Math.PI, 'cashier');
-  if (r() < 0.5) addRoomPerson(4250 + shop.bi, aisles[0] + 1.4, azc + (r() - 0.5) * 3, r() * TAU, 'shopper', 'Idle_Loop');
+  shopFittings(shop, th, r, P, put, aisles, azc, cc);
+  // customers: browsing the aisles, queueing at the till, coming and going through the door
+  const n = (th === 'grocery' ? 2 : 1) + (r() < 0.6 ? 1 : 0);
+  for (let i = 0; i < n; i++) addShopper(4250 + shop.bi * 3 + i, aisles[i % aisles.length] + (i % 2 ? -0.95 : 0.95), azc + (r() - 0.5) * 3);
+  ROOM.shopSeed = shop.bi; ROOM.shopperT = 8 + r() * 10;
+  ROOM.anim.push(shopTraffic);
+  sfx.ding && sfx.ding();
+}
+
+// ---------------------------------------------------------------- the details that make a shop a shop
+function shopFittings(shop, th, r, P, put, aisles, azc, cc) {
+  const { x0, x1, z0, z1 } = ROOM.box, c = ROOM.counter, H = th === 'hardware' ? 4.2 : 3.2;
+  // the checkout: a belt, the card reader, bags; behind it the wall of things people buy at the till
+  ixBox(1.6, 0.02, 0.45, '#1a1a1c', c.x - 0.7, 1.01, c.z - 0.6, false, 0.2);
+  ixBox(0.09, 0.03, 0.16, '#2a2c30', c.x + 0.15, 1.03, c.z - 0.85, false, 0.3); roomAdd(new THREE.PlaneGeometry(0.06, 0.05).rotateX(-Math.PI / 2 + 0.4), ixGlowMat('#7ac8ff'), c.x + 0.15, 1.05, c.z - 0.84);
+  ixBox(0.35, 0.3, 0.02, '#f2f2f0', c.x + 1.2, 1.15, c.z - 0.6, false, 0.5);
+  const behind = th === 'grocery' ? ['#e8e8e8', '#d8312a', '#2a6ad8', '#f2c230', '#1a1a1a'] : th === 'pharmacy' ? ['#f2f2f2', '#3ab0d8', '#e86a9a'] : null;
+  if (behind) {
+    ixBox(2.6, 1.1, 0.25, '#3a3e44', c.x, 1.55, z1 - 0.14, false);
+    for (let i = 0; i < 52; i++) put(c.x - 1.2 + (i % 13) * 0.19, 1.1 + Math.floor(i / 13) * 0.27, z1 - 0.3, 0.09, 0.14, 0.05, P(behind));
+  }
+  // the security camera domes and the monitor behind the till (it's watching you)
+  for (const [cx, cz] of [[x0 + 0.5, z0 + 0.5], [x1 - 0.5, z1 - 0.5], [c.x - 1.5, z0 + 0.5]]) { roomAdd(new THREE.SphereGeometry(0.14, 12, 8, 0, TAU, Math.PI / 2, Math.PI / 2), roomMat('#1a1a1e', 0.2), cx, H - 0.02, cz); ixBox(0.2, 0.03, 0.2, '#e8e8e8', cx, H - 0.015, cz, false, 0.5); }
+  ixBox(0.5, 0.34, 0.06, '#141518', c.x + 1.35, 2.0, z1 - 0.05, false, 0.2);
+  roomAdd(new THREE.PlaneGeometry(0.44, 0.28), ixGlowMat('#8aa0a8'), c.x + 1.35, 2.0, z1 - 0.09).rotation.y = Math.PI;
+  ROOM.cctv = true;
+  // hanging signs over the aisles
+  const names = { grocery: ['SNACKS', 'DRINKS', 'CANNED', 'BAKERY', 'HOUSEHOLD', 'DAIRY'], tech: ['PHONES', 'AUDIO', 'GAMING', 'LAPTOPS'], hardware: ['TOOLS', 'PAINT', 'GARDEN', 'ELECTRICAL', 'PLUMBING'], pharmacy: ['HEALTH', 'BEAUTY', 'BABY', 'VITAMINS'], books: ['FICTION', 'TRAVEL', 'KIDS', 'COMICS'], bikes: ['PARTS', 'HELMETS', 'APPAREL'], gift: ['GIFTS', 'CARDS', 'DECOR'] }[th] || ['AISLE'];
+  if (th !== 'bikes' && th !== 'tech' && th !== 'gift') aisles.forEach((ax, i) => { ixBox(0.02, 0.5, 0.02, '#8a8e94', ax, H - 0.25, azc, false); ixSign([`${i + 1} · ${names[i % names.length]}`], 1.5, 0.32, P(['#14151a', cc, '#2a6ad8', '#d8312a']), '#ffffff', ax, H - 0.62, azc); });
+  // promotions on the walls
+  const deals = { grocery: ['2 FOR $5', 'FRESH TODAY', 'MEAL DEAL $6.99', 'NEW FLAVOURS'], tech: ['UP TO 40% OFF', 'TRADE IN & SAVE', 'NEW: 5G PHONES'], pharmacy: ['FLU SHOTS TODAY', 'BUY 1 GET 1 50%', 'NEW SKINCARE'], hardware: ['PRO DEALS', 'SPRING SALE', 'KEYS CUT HERE'], books: ['STAFF PICKS', 'BESTSELLERS', '3 FOR 2'], bikes: ['SERVICE $49', 'E-BIKES IN STOCK', 'CLEARANCE'], gift: ['GIFT WRAP FREE', 'SALE', 'NEW IN'] }[th] || ['SALE'];
+  ixSign([P(deals)], 2.2, 0.75, P(['#d8312a', '#f2c230', '#2aa05a', '#ff3d7f']), '#ffffff', x1 - 0.04, 1.9, z0 + 2.4, -Math.PI / 2);
+  if (r() < 0.7) ixSign([P(deals)], 2.0, 0.65, P(['#2a6ad8', '#14151a', '#e86a1a']), '#ffffff', x0 + 0.04, 2.2, z0 + 1.6, Math.PI / 2);
+  // the way in: a doormat, security gates, a stack of baskets, and (in a corner store) the ATM
+  roomAdd(new THREE.PlaneGeometry(2.4, 1.3).rotateX(-Math.PI / 2), roomMat('#2a2a2e', 0.2), 0, 0.012, z0 + 0.8);
+  if (th === 'tech' || th === 'pharmacy' || th === 'gift' || th === 'books') for (const s of [-1.75, 1.75]) { ixBox(0.08, 1.5, 0.5, '#c8ccd0', s, 0.75, z0 + 1.2, true, 0.5); ixBox(0.02, 1.2, 0.4, '#3ab0d8', s, 0.8, z0 + 1.2, false, 0.6); }
+  if (th === 'grocery' || th === 'pharmacy') for (let i = 0; i < 5; i++) ixBox(0.45, 0.06, 0.32, P(['#d8312a', '#2a6ad8']), -2.4, 0.08 + i * 0.07, z0 + 0.7, i === 0);
+  if (th === 'grocery' && r() < 0.75) {
+    const ax = x1 - 0.45, az = z0 + 1.0;
+    ixBox(0.7, 1.7, 0.55, '#3a3e44', ax, 0.85, az); roomAdd(new THREE.PlaneGeometry(0.42, 0.3), ixGlowMat('#3ab0d8'), ax - 0.36, 1.3, az).rotation.y = -Math.PI / 2;
+    ixSign(['ATM'], 0.5, 0.2, '#2a6ad8', '#ffffff', ax - 0.36, 1.6, az, -Math.PI / 2);
+    addSpot(ax - 1.0, az, 'ATM: your bank account', () => (typeof bankApp === 'function' ? bankApp() : null));
+  }
+  if (r() < 0.3) { ixBox(0.3, 0.6, 0.03, '#f2c230', 2.4, 0.3, -0.5, false, 0.6); ixSign(['CAUTION', 'WET FLOOR'], 0.28, 0.3, '#f2c230', '#14151a', 2.4, 0.38, -0.53); }
+  void shop;
+}
+
+// ---------------------------------------------------------------- customers
+function addShopper(seed, x, z) {
+  const p = addRoomPerson(seed, x, z, Math.random() * TAU, 'shopper', 'Walk_Loop');
+  p.wander = { to: null, wait: Math.random() * 2, stops: 2 + Math.floor(Math.random() * 4) };
+  return p;
+}
+// somewhere to stand: a grid of open floor (worked out once the room's built, and mirrored)
+function shopWalk() {
+  if (ROOM.walk) return ROOM.walk;
+  const b = ROOM.box, out = [];
+  for (let x = b.x0 + 0.7; x < b.x1 - 0.6; x += 0.8) for (let z = b.z0 + 1.6; z < b.z1 - 0.6; z += 0.8) if (!roomBlockedAt(x, z) && !roomBlockedAt(x + 0.3, z) && !roomBlockedAt(x - 0.3, z)) out.push([x, z]);
+  return (ROOM.walk = out);
+}
+function lineClear(x0, z0, x1, z1) { const L = Math.hypot(x1 - x0, z1 - z0); for (let s = 0.3; s < L; s += 0.3) if (roomBlockedAt(x0 + (x1 - x0) * s / L, z0 + (z1 - z0) * s / L)) return false; return true; }
+function shopperStep(p, d) {
+  const m = p.model, W = p.wander;
+  if (p.g.position.y !== STORE_Y) p.g.position.y = STORE_Y;
+  if (W.wait > 0) {
+    W.wait -= d;
+    personPlay(m, W.anim || 'Idle_Loop', 0.35);
+    if (W.face != null) { p.yaw += wrapPi(W.face - p.yaw) * Math.min(1, d * 4); p.g.rotation.y = p.yaw; }
+    if (W.wait <= 0 && W.gone) { scene.remove(p.g); m.mixer.stopAllAction(); p.on = false; ROOM.people.splice(ROOM.people.indexOf(p), 1); }
+    return;
+  }
+  const c = ROOM.counter, door = { x: 0, z: ROOM.box.z0 + 0.5 };
+  if (!W.to) {
+    if (W.stops <= 0 && !W.paid) W.to = { x: c.x - 0.3, z: c.z - 1.55, act: 'pay' };
+    else if (W.stops <= 0) W.to = { x: door.x, z: door.z, act: 'leave' };
+    else {
+      const pts = shopWalk().filter((q) => Math.hypot(q[0] - p.x, q[1] - p.z) < 7 && Math.hypot(q[0] - p.x, q[1] - p.z) > 1.2 && lineClear(p.x, p.z, q[0], q[1]));
+      if (!pts.length) { W.wait = 1; W.stops--; return; }
+      const q = pts[Math.floor(Math.random() * pts.length)]; W.to = { x: q[0], z: q[1], act: 'browse' };
+    }
+  }
+  const dx = W.to.x - p.x, dz = W.to.z - p.z, L = Math.hypot(dx, dz);
+  if (L < 0.25) {
+    const act = W.to.act; W.to = null;
+    if (act === 'browse') { W.stops--; W.wait = 2 + Math.random() * 4; W.anim = Math.random() < 0.45 ? 'Interact' : 'Idle_Loop'; W.face = p.yaw + (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2; }
+    else if (act === 'pay') { W.paid = true; W.wait = 3 + Math.random() * 3; W.anim = 'Interact'; W.face = Math.atan2(c.x - p.x, (c.z - 0.6) - p.z); sfx.beep && Math.random() < 0.5 && setTimeout(() => FOOT.store && sfx.beep(), 1500); }
+    else { W.gone = true; W.wait = 0.01; }
+    return;
+  }
+  // walk there, unless you're in the way (people wait for you to move)
+  const sp = 1.15, nx = p.x + dx / L * sp * d, nz = p.z + dz / L * sp * d;
+  if (Math.hypot(FOOT.x - nx, FOOT.z - nz) < 0.75 || (W.to.act === 'browse' && roomBlockedAt(nx, nz))) { W.blocked = (W.blocked || 0) + d; personPlay(m, 'Idle_Loop', 0.3); if (W.blocked > 1.5) { W.blocked = 0; if (W.to.act === 'browse') W.to = null; if (Math.random() < 0.3) say(p, pick(Math.random, ['Excuse me', 'Sorry, just…', 'Pardon me']), false); } return; }
+  W.blocked = 0;
+  p.x = nx; p.z = nz; p.g.position.x = nx; p.g.position.z = nz;
+  const face = Math.atan2(dx, dz); p.yaw += wrapPi(face - p.yaw) * Math.min(1, d * 8); p.g.rotation.y = p.yaw;
+  personPlay(m, 'Walk_Loop', 0.25, 1.15 / 1.3);
+}
+// now and then someone comes in off the street
+function shopTraffic(d) {
+  if (ROOM.alarm || ROOM.reported || ROOM.people.some((q) => q.cower && !q.dead)) return;
+  ROOM.shopperT -= d;
+  if (ROOM.shopperT > 0) return;
+  ROOM.shopperT = 10 + Math.random() * 14;
+  if (ROOM.people.filter((q) => q.wander).length >= 4) return;
+  const p = addShopper((ROOM.shopSeed || 1) * 7 + Math.floor(Math.random() * 1e5), (Math.random() - 0.5) * 1.2, ROOM.box.z0 + 0.6);
+  p.yaw = 0; p.g.rotation.y = 0; p.wander.wait = 0;
+  sfx.ding && sfx.ding();
 }

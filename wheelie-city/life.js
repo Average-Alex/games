@@ -47,9 +47,9 @@ function buildPeds() {
   if (typeof PEOPLE !== 'undefined' && PEOPLE.ready) {
     const N = quality === 'low' ? 10 : quality === 'ultra' ? 34 : quality === 'high' ? 26 : 16;
     for (let i = 0; i < N; i++) {
-      const r = mulberry(i * 977 + 13), m = makePed(r);
+      const r = mulberry(i * 977 + 13), m = makePed(r, { kids: true });
       const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.add(m.root);
-      const sc = 0.93 + r() * 0.12; g.scale.setScalar(sc);
+      g.scale.setScalar(m.size);      // (tall, short, children: people.js)
       const dummy = () => new THREE.Object3D();
       g.visible = false; scene.add(g);
       peds.push({ g, body, model: m, legL: dummy(), legR: dummy(), armL: dummy(), armR: dummy(), on: false, x: 0, z: 0, yaw: 0, phase: r() * TAU, knock: null, dodge: 0, hitCd: 0 });
@@ -74,7 +74,10 @@ function buildPeds() {
 }
 const pedEdge = (e) => { const R = RC[MAP.eCls[e]]; return R.walk || R.path; };
 function spawnPed(p) {
+  p.kid = !!(p.model && p.model.kid);
+  if (p.kid) return spawnKid(p);
   p.hp = 100; p.bleedT = 0; p.hits = 0;          // (a fresh person each time the slot is reused)
+  if (typeof rollTemper === 'function') rollTemper(p);   // scared, tough, a knife, a gun (fight.js)
   for (let tries = 0; tries < 10; tries++) {
     const a = Math.random() * TAU, d = 30 + Math.random() * 110, x = S.x + Math.sin(a) * d, z = S.z + Math.cos(a) * d;
     const q = roadQuery(x, z, 30, pedEdge); if (q.e < 0) continue;
@@ -84,6 +87,7 @@ function spawnPed(p) {
       idle: idle ? 6 + Math.random() * 18 : 0, pose: idle ? pick(Math.random, IDLE_POSES) : 'stand', watch: null, busy: Math.random() < 0.25 ? 'phone' : '',
       dance: idle && Math.random() < (C.night ? 0.12 : 0.03), hp: 100, dead: false, flee: null, robbed: false, stagger: 0 });
     p.off = R.path ? (Math.random() - 0.5) * 1.2 : MAP.eHW[q.e] + 1.0 + Math.random() * 1.0;
+    if (p.model && p.model.age === 'old') p.v = 0.6 + Math.random() * 0.35;
     pedPlace(p);
     if (buildingAt(p.x, p.z, 0.3) >= 0 || hitAt(p.x, p.z, 0.3)) continue;
     p.g.visible = true; p.g.position.set(p.x, p.off > 1.5 ? CURB : 0.03, p.z); p.g.rotation.set(0, p.yaw, 0);
@@ -105,7 +109,8 @@ function updatePeds(d) {
     if (!p.on) continue;
     active++;
     const dist = Math.hypot(p.x - bx, p.z - bz);
-    if (dist > 180 && !p.knock) { p.on = false; p.g.visible = false; p.dead = false; p.flee = null; p.bleedT = 0; p.hits = 0; continue; }
+    if (p.parent && (!p.parent.on || p.parent.dead)) { p.parent.child = null; p.parent = null; p.on = false; p.g.visible = false; continue; }   // (a child goes with their parent)
+    if (dist > 180 && !p.knock && !p.keep) { if (p.child) { p.child.on = false; p.child.g.visible = false; p.child.parent = null; p.child = null; } p.on = false; p.g.visible = false; p.dead = false; p.flee = null; p.bleedT = 0; p.hits = 0; continue; }
     p.hitCd -= d;
     if (p.dead) {
       // down for good: lies there a while, then is gone
@@ -114,6 +119,9 @@ function updatePeds(d) {
       if (p.deadT > 30 || dist > 120) { p.on = false; p.g.visible = false; p.dead = false; p.bleedT = 0; p.hits = 0; }
       continue;
     }
+    // fighting you (fight.js), or at work by an aircraft
+    if (p.fight && !p.knock) { fightStep(p, d, dist); continue; }
+    if (p.post && !p.knock && !p.flee) { postStep(p, d, dist); continue; }
     if (p.flee && !p.knock) { fleeStep(p, d, dist); continue; }
     if (p.knock) {
       // knocked flying: tumble, land, lie there a moment, get up angry
@@ -147,8 +155,9 @@ function updatePeds(d) {
       p.dodge += clamp(away * 1.8 * p.side - p.dodge, -d * 6, d * 6);
       if (!p.yelled && dist < 5) { p.yelled = true; if (Math.random() < 0.4) say(p, pick(Math.random, PED_DODGE), false); }
     } else { p.dodge *= Math.exp(-d * 0.8); if (dist > 12) p.yelled = false; }
-    // walk the sidewalk, turning at junctions
-    if (p.idle > 0) p.idle -= d;
+    // walk the sidewalk, turning at junctions (a child keeps to their parent's side)
+    if (p.parent) kidFollow(p);
+    else if (p.idle > 0) p.idle -= d;
     else {
       p.s += p.v * p.dir * d;
       const L = MAP.eLen[p.e];
@@ -176,7 +185,7 @@ function updatePeds(d) {
     if (p.model) {
       // real animation clips: walking (brisk walkers jog), standing about, chatting on the phone, and the odd dancer
       const m = p.model;
-      if (walking) personPlay(m, p.v > 1.55 ? 'Jog_Fwd_Loop' : p.busy === 'phone' ? 'Walk_Formal_Loop' : 'Walk_Loop', 0.3, p.v > 1.55 ? p.v / 3.2 : p.v / 1.3);
+      if (walking) personPlay(m, p.v > 1.55 ? 'Jog_Fwd_Loop' : p.busy === 'phone' ? 'Walk_Formal_Loop' : 'Walk_Loop', 0.3, (p.v > 1.55 ? p.v / 3.2 : p.v / 1.3) / (m.size || 1));
       else personPlay(m, p.pose === 'phone' || p.pose === 'text' ? 'Idle_Talking_Loop' : p.dance ? 'Dance_Loop' : 'Idle_Loop', 0.4, 1);
       // animate the ones near you every frame, the far ones less often
       p.animT = (p.animT || 0) + d;
@@ -200,12 +209,12 @@ function updatePeds(d) {
     p.g.rotation.y += wrapPi(p.yaw - p.g.rotation.y) * Math.min(1, d * 8);
     if (p.idle <= 0 && p.watch) p.watch = null;
     // getting hit
-    if (!S.crashed && !S.riding && p.hitCd <= 0 && S.v > 1.5) {
+    if (!S.crashed && !S.riding && p.hitCd <= 0 && S.v > 1.5 && !p.kid) {
       const B = BIKES[bikeKey], hx = S.x + fx * B.L * 0.5, hz = S.z + fz * B.L * 0.5;
       if (Math.hypot(p.x - hx, p.z - hz) < 0.75) hitPed(p);
     }
   }
-  if (active < want && Math.random() < d * 4) { const p = peds.find((x) => !x.on); if (p) spawnPed(p); }
+  if (active < want && Math.random() < d * 4) { const p = peds.find((x) => !x.on && !x.kid) || peds.find((x) => !x.on); if (p) spawnPed(p); }
 }
 function snapPed(p) {
   const q = roadQuery(p.x, p.z, 30, pedEdge);
@@ -244,13 +253,16 @@ const PED_HURT = ['Ow!!', 'What the—', 'Help!', 'Stop!', 'Somebody help!'];
 const PED_SCREAM = ['RUN!', 'Call 911!', 'Oh my god!', 'Get down!', 'Help!!', 'He\'s got a gun!'];
 // ---- fights: people get hurt, go down, and everyone nearby runs
 function hurtPed(p, dmg, fromX, fromZ, how) {
-  if (!p.on || p.dead) return;
+  if (!p.on || p.dead || p.kid) return;
   p.hp = (p.hp ?? 100) - dmg;
   bloodHit(p, (p.g.position.y || 0), fromX, fromZ, how);
   if (p.hp <= 0) { killPed(p, fromX, fromZ); return; }
   if (p.model) { p.model.cur = null; personPlay(p.model, how === 'shot' ? 'Hit_Chest' : 'Hit_Head', 0.06); }
+  p.stagger = 0.7;
+  // they might hit back (fight.js); otherwise they run
+  if (typeof pedReacts === 'function' && pedReacts(p, how)) return;
   say(p, pick(Math.random, PED_HURT), false);
-  p.stagger = 0.7; startFlee(p, fromX, fromZ, 10);
+  startFlee(p, fromX, fromZ, 10);
 }
 // a hit: blood out of the wound away from the attacker (a heavy spray for a gun or a knife, a spatter for a punch, more
 // with every hit), a little back toward them from a gunshot, drops at their feet, and they bleed as they go
@@ -272,7 +284,8 @@ function bleedStep(list, d, gyOf) {
   }
 }
 function killPed(p, fromX, fromZ) {
-  p.dead = true; p.deadT = 0; p.flee = null; p.knock = null; p.idle = 0; p.watch = null;
+  p.dead = true; p.deadT = 0; p.flee = null; p.knock = null; p.idle = 0; p.watch = null; p.fight = null; p.post = null;
+  if (p.arms) pedArm(p, null);
   // knocked back a little, away from the hit
   const ax = p.x - fromX, az = p.z - fromZ, L = Math.hypot(ax, az) || 1;
   p.x += ax / L * 0.4; p.z += az / L * 0.4; p.yaw = Math.atan2(-ax, -az);
@@ -323,7 +336,7 @@ function updateCalls(d) {
     if (c.t <= 0) { CALLS.splice(i, 1); if (c.p) c.p.calling = false; popup('Someone called the police', 'cop'); addHeat(c.amount); }
   }
 }
-function startFlee(p, fromX, fromZ, t) { if (!p.on || p.dead) return; p.flee = { fx: fromX, fz: fromZ, t }; p.idle = 0; p.watch = null; }
+function startFlee(p, fromX, fromZ, t) { if (!p.on || p.dead || p.fight) return; p.flee = { fx: fromX, fz: fromZ, t }; p.idle = 0; p.watch = null; p.post = null; }
 function panic(x, z, r) {
   for (const q of peds) {
     if (!q.on || q.dead || q.flee || Math.hypot(q.x - x, q.z - z) > r) continue;
@@ -356,3 +369,22 @@ function fleeStep(p, d, dist) {
 }
 const PED_CURSES = ['My LEG!!', 'Are you insane?!', 'I\'m calling the cops!', 'You hit me!!', 'Get back here!'];
 
+
+// ---- children: always out with a parent, a step to their side; they run when the parent runs. Nobody can hurt them
+function spawnKid(p) {
+  const a = peds.find((q) => q.on && !q.kid && !q.child && !q.dead && !q.flee && !q.fight && !q.post && !q.knock && q.e >= 0 && Math.hypot(q.x - S.x, q.z - S.z) > 25);
+  if (!a) return false;
+  if (typeof rollTemper === 'function') rollTemper(p);
+  p.temper = 'scared';
+  Object.assign(p, { on: true, dead: false, knock: null, flee: null, robbed: true, calling: false, hp: 100, stagger: 0, dodge: 0, watch: null, busy: '', dance: false, pose: 'stand', parent: a });
+  a.child = p; a.v = Math.min(a.v, 1.25);                          // (walking at a child's pace)
+  kidFollow(p); pedPlace(p);
+  p.g.visible = true; p.g.position.set(p.x, a.g.position.y, p.z); p.g.rotation.set(0, p.yaw, 0);
+  return true;
+}
+function kidFollow(p) {
+  const a = p.parent;
+  if (a.flee && !p.flee) { a.child = null; p.parent = null; startFlee(p, a.flee.fx, a.flee.fz, a.flee.t); return; }
+  p.e = a.e; p.dir = a.dir; p.side = a.side; p.s = a.s - a.dir * 0.25; p.off = a.off + (a.off > 1.5 ? -0.55 : 0.55); p.v = a.v; p.idle = a.idle; p.dodge = a.dodge;
+  if (a.idle > 0 && a.watch) p.watch = a.watch;
+}

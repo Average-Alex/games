@@ -52,13 +52,30 @@ function prepBody(kind) {
   const H = bb.max.y - bb.min.y, cx = (bb.max.x + bb.min.x) / 2;
   const region = (fn) => (x, y) => fn((x - cx) / H, (y - bb.min.y) / H);
   const top = (sleeve) => region((x, y) => { const ax = Math.abs(x); return ax <= sleeve && y >= 0.535 && y <= (ax < 0.075 ? 0.825 : 0.87); });
+  // Build: one morph (how heavy someone is) on the body and every garment made from it. Positive puts weight on the
+  // belly (more at the front), hips, chest, thighs, upper arms and neck; negative slims the same places. Each person
+  // sets their own amount (makePed). The amount at a point of the T-posed body, in model units along the normal:
+  const g0 = (v, c, w) => Math.exp(-((v - c) * (v - c)) / (2 * w * w));
+  const fat = (px, py, nz) => {
+    const x = Math.abs((px - cx) / H), y = (py - bb.min.y) / H;
+    let w = 0;
+    if (x < 0.15) w += g0(y, 0.57, 0.07) * (0.55 + 0.95 * Math.max(0, nz)) + g0(y, 0.71, 0.05) * 0.55 + g0(y, 0.49, 0.05) * 0.85 + g0(y, 0.41, 0.07) * 0.6 + g0(y, 0.2, 0.05) * 0.22 + g0(y, 0.835, 0.02) * 0.45 + (y > 0.86 ? 0.12 : 0);
+    else if (y > 0.74 && y < 0.88) w += g0(x, 0.22, 0.07) * 0.55;      // (the arms, held out in the T-pose)
+    return w * 0.11 * unit;
+  };
+  {
+    const pos = body.geometry.attributes.position, nor = body.geometry.attributes.normal, d = new Float32Array(pos.count * 3);
+    for (let v = 0; v < pos.count; v++) { const k = fat(pos.getX(v), pos.getY(v), nor.getZ(v)); d[v * 3] = nor.getX(v) * k; d[v * 3 + 1] = nor.getY(v) * k; d[v * 3 + 2] = nor.getZ(v) * k; }
+    body.geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(d, 3)]; body.geometry.morphTargetsRelative = true;
+    body.updateMorphTargets();
+  }
   const G = {};
   // tops: t-shirt or long sleeves (hoodie); bottoms: shorts or trousers; shoes
-  G.tee = makeGarment(body, top(0.25), 0.016 * unit, 8);
-  G.longTop = makeGarment(body, top(0.405), 0.02 * unit, 8);
-  G.shorts = makeGarment(body, region((x, y) => y >= 0.33 && y <= 0.565), 0.013 * unit, 6);
-  G.trousers = makeGarment(body, region((x, y) => y >= 0.045 && y <= 0.565), 0.013 * unit, 6);
-  G.shoes = makeGarment(body, region((x, y) => y < 0.06), 0.009 * unit, 2);
+  G.tee = makeGarment(body, top(0.25), 0.016 * unit, 8, fat);
+  G.longTop = makeGarment(body, top(0.405), 0.02 * unit, 8, fat);
+  G.shorts = makeGarment(body, region((x, y) => y >= 0.33 && y <= 0.565), 0.013 * unit, 6, fat);
+  G.trousers = makeGarment(body, region((x, y) => y >= 0.045 && y <= 0.565), 0.013 * unit, 6, fat);
+  G.shoes = makeGarment(body, region((x, y) => y < 0.06), 0.009 * unit, 2, fat);
   PEOPLE.garments[kind] = G;
   PEOPLE[kind] = { scene, bodyName: body.name };
 }
@@ -68,7 +85,7 @@ function attrComp(a, v, k) {
   if (!a.normalized) return x;
   const arr = a.array; return arr instanceof Uint8Array ? x / 255 : arr instanceof Uint16Array ? x / 65535 : x;
 }
-function makeGarment(body, inside, thick, smooth) {
+function makeGarment(body, inside, thick, smooth, fat) {
   const g = body.geometry, pos = g.attributes.position, nor = g.attributes.normal, idx = g.index;
   const si = { getComponent: (v, k) => attrComp(g.attributes.skinIndex, v, k) }, sw = { getComponent: (v, k) => attrComp(g.attributes.skinWeight, v, k) };
   const n = pos.count, inG = new Uint8Array(n);
@@ -114,12 +131,14 @@ function makeGarment(body, inside, thick, smooth) {
     if (out < thick) { const k = thick - out; P[i * 3] += nx * k; P[i * 3 + 1] += ny * k; P[i * 3 + 2] += nz * k; }
   }
   // compact into a new skinned geometry
-  const map = new Int32Array(n).fill(-1), op = [], ou = [], oi = [], ow = [], tri = [];
+  const map = new Int32Array(n).fill(-1), op = [], ou = [], oi = [], ow = [], tri = [], om = [];
   const uv = g.attributes.uv;
   for (const v of tris) {
     if (map[v] < 0) {
       map[v] = op.length / 3; const id = weld[v];
       op.push(P[id * 3], P[id * 3 + 1], P[id * 3 + 2]);
+      // (the cloth follows the body's build: the same push along the same normal as the skin under it)
+      if (fat) { const L = Math.hypot(N[id * 3], N[id * 3 + 1], N[id * 3 + 2]) || 1, k = fat(P0[id * 3], P0[id * 3 + 1], N[id * 3 + 2] / L) / L; om.push(N[id * 3] * k, N[id * 3 + 1] * k, N[id * 3 + 2] * k); }
       ou.push(uv ? uv.getX(v) : 0, uv ? uv.getY(v) : 0);
       for (let k = 0; k < 4; k++) { oi.push(si.getComponent(v, k)); ow.push(sw.getComponent(v, k)); }
     }
@@ -130,13 +149,14 @@ function makeGarment(body, inside, thick, smooth) {
   out.setAttribute('uv', new THREE.Float32BufferAttribute(ou, 2));
   out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(oi, 4));
   out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(ow, 4));
+  if (fat) { out.morphAttributes.position = [new THREE.Float32BufferAttribute(om, 3)]; out.morphTargetsRelative = true; }
   out.setIndex(tri); out.computeVertexNormals(); out.computeBoundingSphere();
   return out;
 }
 
 // Shared materials (a handful per kind, so many people share a few shader programs and textures)
 // (three r128: a material only follows the skeleton with skinning on)
-function peopleMat(key, make) { if (!PEOPLE.mats[key]) { const m = make(); m.skinning = true; PEOPLE.mats[key] = m; } return PEOPLE.mats[key]; }
+function peopleMat(key, make) { if (!PEOPLE.mats[key]) { const m = make(); m.skinning = true; m.morphTargets = true; PEOPLE.mats[key] = m; } return PEOPLE.mats[key]; }
 function clothMat(hex, fabric, rough) {
   return peopleMat('cloth' + hex + fabric, () => {
     const t = fabric === 'denim' ? TEX.denim_n : fabric === 'leather' ? TEX.leather_n : TEX.jersey_n;
@@ -153,12 +173,18 @@ function hairMat(tex, hex) {
 }
 
 // One person: a clone of the body with its skeleton, the clothes and hair bound to it, and an animation mixer
-function makePed(r) {
+// opts.kids: this person may be a child (pedestrians, families at home). Everyone gets an age, a height and a build:
+// size is the scale to stand them at, build the weight morph (-0.6 slim .. 1 heavy).
+function makePed(r, opts = {}) {
   const kind = r() < 0.5 ? 'male' : 'female';
+  const age = opts.kids && r() < 0.11 ? 'kid' : r() < 0.13 ? 'old' : 'adult';
   const root = THREE.SkeletonUtils.clone(PEOPLE[kind].scene);
   let body = null; const extras = [];
   root.traverse((o) => { if (o.isSkinnedMesh) { if (o.name === PEOPLE[kind].bodyName) body = o; else extras.push(o); } });
-  const [tone, tint] = pick(r, SKIN_TONES), hairCol = pick(r, HAIR_COLS);
+  const [tone, tint] = pick(r, SKIN_TONES), hairCol = age === 'old' ? pick(r, ['#8a8a88', '#b8b8b4', '#dcdcd8', '#6a6662']) : pick(r, HAIR_COLS);
+  // height: men ~1.65-1.95 m, women ~1.55-1.80, children ~1.0-1.4; build: slim, average or heavy
+  const size = age === 'kid' ? 0.56 + r() * 0.2 : (kind === 'male' ? 0.94 : 0.89) + (r() + r() - 1) * 0.09 - (age === 'old' ? 0.03 : 0);
+  const br = r(), build = age === 'kid' ? (r() - 0.5) * 0.4 : br < 0.24 ? -0.6 + r() * 0.4 : br < 0.68 ? -0.1 + r() * 0.4 : 0.45 + r() * 0.55 + (age === 'old' ? 0.1 : 0);
   body.material = skinMat(kind, tone, tint);
   // eyes and brows / beard stubble meshes in the body file
   for (const o of extras) o.material = /eye/i.test(o.name) || (o.material && /eye/i.test(o.material.name)) ? peopleMat('eye', () => new THREE.MeshStandardMaterial({ map: PEOPLE.tex.eye, roughness: 0.25 })) : hairMat('hair' + (kind === 'male' ? 1 : 2), hairCol);
@@ -179,11 +205,16 @@ function makePed(r) {
     h.position.copy(src.position); h.quaternion.copy(src.quaternion); h.scale.copy(src.scale);
     parent.add(h);
   }
-  root.traverse((o) => { if (o.isMesh) { o.castShadow = quality === 'ultra' || quality === 'high'; o.receiveShadow = false; } });
+  root.traverse((o) => {
+    if (o.isMesh) { o.castShadow = quality === 'ultra' || quality === 'high'; o.receiveShadow = false; }
+    if (o.isSkinnedMesh && o.morphTargetInfluences && o.morphTargetInfluences.length) o.morphTargetInfluences[0] = build;
+  });
+  // a child's head is big for their body (the animations only turn the bones, so a scale here stays)
+  if (age === 'kid') { const head = root.getObjectByName('Head'); if (head) head.scale.setScalar(1 + (1 - size) * 0.55); }
   const mixer = new THREE.AnimationMixer(root), actions = {};
   for (const [k, c] of Object.entries(PEOPLE.clips)) actions[k] = mixer.clipAction(c);
   for (const k of ['Hit_Chest', 'Death01']) if (actions[k]) { actions[k].setLoop(THREE.LoopOnce); actions[k].clampWhenFinished = true; }
-  return { root, mixer, actions, cur: null };
+  return { root, mixer, actions, cur: null, age, kid: age === 'kid', size, build };
 }
 // ---------------------------------------------------------------- the rider
 // The bike's rider is a real body too. The old built rider stays as an invisible guide: its limb groups are what the

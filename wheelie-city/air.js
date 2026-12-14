@@ -78,7 +78,7 @@ function planeModel(col) {
 function airModel(rec) {
   const col = AIR_PAINTS[Math.floor(Math.abs(Math.sin(rec.x * 12.9 + rec.z * 78.2)) * 1e4) % AIR_PAINTS.length];
   const m = rec.kind === 'heli' ? heliModel(col) : planeModel(col);
-  Object.assign(rec, m); scene.add(m.g);
+  Object.assign(rec, m); m.g.userData.tilt = true; scene.add(m.g);
   m.g.position.set(rec.x, rec.y, rec.z); m.g.rotation.y = rec.yaw;
 }
 function dropModel(rec) { if (!rec.g) return; scene.remove(rec.g); rec.g = rec.body = rec.rotor = rec.tail = rec.prop = null; }
@@ -232,10 +232,16 @@ function boardAir(rec) {
   if (!rec.g) airModel(rec);
   F.air = rec; F.roof = null; F.aiming = false; F.fig.g.visible = false;
   Object.assign(rec, { vx: 0, vy: 0, vz: 0, v: 0, pitch: 0, roll: 0, thr: 0, ground: true, spin: rec.spin || 0 });
-  sfx.carStart ? sfx.carStart() : sfx.thump(0.3);
+  // someone else's aircraft has to be started first (hold E: fight.js); yours is ready to go
+  if (!rec.own && !rec.started) { rec.needsStart = true; rec.startT = 0; }
+  sfx.thump(0.4);
   speedo.hidden = false; camSnap = true;
   popup(rec.kind === 'heli' ? 'Helicopter · W/S tilt, A/D turn, Space up, Shift down · F to get out once landed' : 'Plane · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · take off at 130 km/h', 'good');
-  // somebody notices it's gone (the owner at an airfield; the building's security on a roof)
+  if (rec.needsStart) popup(rec.kind === 'heli' ? 'Hold E to start the turbine' : 'Hold E to start the engine', '');
+  if (rec.own) return;
+  // the crew standing by it react (fight.js); and somebody notices it's gone (the owner at an airfield; the
+  // building's security on a roof)
+  if (typeof crewReact === 'function') crewReact(rec);
   reportCrime(rec.x, rec.z, rec.kind === 'plane' ? 2.2 : 1.8, false, { caller: 'anyone', t: rec.site === 'roof' ? 25 : 15, outside: true });
 }
 function leaveAir() {
@@ -272,7 +278,8 @@ function airStep(d) {
   F.fire = false;
   const W = keys.has('KeyW'), Sk = keys.has('KeyS'), A = keys.has('KeyA'), Dk = keys.has('KeyD'), up = keys.has('Space'), down = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const mx = AIR.mx, my = AIR.my; AIR.mx = 0; AIR.my = 0;
-  a.spin = Math.min(1, a.spin + d / (heli ? 3.5 : 1.2));
+  if (a.needsStart) { if (typeof airStartStep === 'function') airStartStep(a, d); else a.needsStart = false; }
+  else a.spin = Math.min(1, a.spin + d / (heli ? 3.5 : 1.2));
   const prevY = a.y;
   if (heli) {
     // tilt to move, turn on the spot, collective up and down; it only lifts once the rotor's up to speed

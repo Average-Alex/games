@@ -342,6 +342,26 @@ const sfx = (() => {
       o.frequency.setValueAtTime(500, t); o.frequency.exponentialRampToValueAtTime(1400, t + 0.25); o.frequency.exponentialRampToValueAtTime(600, t + 0.5);
       const bp = filt('bandpass', 1500, 0.8); o.connect(bp); const g = env(bp, 0.25, 0.02, 0.5); g.connect(p); o.start(t); o.stop(t + 0.6);
     },
+    // a car alarm: one whoop of its rising and falling wail (call it again and again while it goes off)
+    alarm(u, k) {
+      if (!can()) return;
+      const p = panner(); setPos(p, u.x, 1, u.z); p.connect(master);
+      const o = ctx.createOscillator(); o.type = 'square'; const t = ctx.currentTime;
+      if (k % 2) { o.frequency.setValueAtTime(1500, t); o.frequency.setValueAtTime(1100, t + 0.12); o.frequency.setValueAtTime(1500, t + 0.24); o.frequency.setValueAtTime(1100, t + 0.36); }
+      else { o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(1700, t + 0.45); }
+      const bp = filt('bandpass', 1300, 0.9); o.connect(bp); const g = env(bp, 0.3, 0.01, 0.46); g.connect(p); o.start(t); o.stop(t + 0.5);
+    },
+    // hotwiring: a spark crackle and the starter turning over (it catches when done)
+    crank(ok) {
+      if (!can()) return;
+      const t = ctx.currentTime;
+      noiseHit('highpass', 3000, 1.2, 0.18, 0.001, 0.03, null, t);
+      for (let i = 0; i < 3; i++) { tone('sawtooth', 40, 32, 0.1, 0.01, 0.08, null, t + 0.05 + i * 0.1); noiseHit('bandpass', 240, 2, 0.1, 0.01, 0.07, null, t + 0.05 + i * 0.1); }
+      if (ok) tone('sawtooth', 58, 130, 0.22, 0.02, 0.4, null, t + 0.4);
+    },
+    // a shop's door chime, and a tap on your phone
+    ding() { if (!can()) return; const t = ctx.currentTime; tone('sine', 1319, null, 0.1, 0.005, 0.5, null, t); tone('sine', 1047, null, 0.1, 0.005, 0.7, null, t + 0.22); },
+    tap() { if (!can()) return; tone('sine', 2200, 1800, 0.05, 0.002, 0.03); },
     // fare gate accepting your card
     beep() { if (!can()) return; const t = ctx.currentTime; tone('sine', 1760, null, 0.16, 0.004, 0.09, null, t); tone('sine', 2350, null, 0.12, 0.004, 0.12, null, t + 0.1); },
     // doors-opening chime: three falling notes

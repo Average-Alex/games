@@ -359,6 +359,7 @@ function buildBike() {
   const chest = new THREE.Object3D(); chest.position.copy(U(0, ys + 0.5, 0.62)); upper.add(chest);
   const barCam = new THREE.Object3D(); barCam.position.copy(BAR.clone().add(V3(0, 0.12, 0.05))); body.add(barCam);
 
+  root.userData.tilt = true;          // (leans with the hill it's on: terrain.js)
   scene.add(root);
   rig = { root, body, wheels, rider, upper, head, eye, chest, barCam, dashCv, dashTex, B, paint, accent, ...limbs,
     riderHome: { p: rider.position.clone(), q: rider.quaternion.clone() }, upperHome: upper.rotation.clone(), ragdoll: null, mk };
