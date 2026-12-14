@@ -724,11 +724,11 @@ const detailTex = (() => {
   const grid = (n) => { const a = []; for (let i = 0; i < n * n; i++) a.push(r()); return (x, y) => { const fx = x * n / S, fy = y * n / S, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, at = (i, j) => a[((j % n + n) % n) * n + ((i % n + n) % n)]; const s = (t) => t * t * (3 - 2 * t); return lerp(lerp(at(x0, y0), at(x0 + 1, y0), s(tx)), lerp(at(x0, y0 + 1), at(x0 + 1, y0 + 1), s(tx)), s(ty)); }; };
   const n1 = grid(64), n2 = grid(16), n3 = grid(6);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const o = (y * S + x) * 4, fine = n1(x, y) * 0.6 + r() * 0.4;
+    const o = (y * S + x) * 4, fine = n1(x, y) * 0.88 + r() * 0.12;     // (mostly smooth: pixel noise shimmers as grain)
     img.data[o] = fine * 255; img.data[o + 1] = (n2(x, y) * 0.5 + n3(x, y) * 0.5) * 255; img.data[o + 2] = 128; img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
   return t;
 })();
 let GRASS_AVG = null;
@@ -746,7 +746,7 @@ function addGroundDetail(mat) {
       .replace('#include <map_fragment>', [
         '#include <map_fragment>',
         'float dFine = texture2D(detailMap, vDetUV * 0.45).r, dBig = texture2D(detailMap, vDetUV * 0.012).g;',
-        'vec3 noiseCol = diffuseColor.rgb * (0.88 + 0.24 * dFine) * (0.85 + 0.3 * dBig);',
+        'vec3 noiseCol = diffuseColor.rgb * (0.94 + 0.12 * dFine) * (0.85 + 0.3 * dBig);',
         'vec3 gt = texture2D(grassMap, vDetUV / 3.0).rgb; gt = gt * gt * (gt * 0.3 + 0.7);',
         'vec3 grassCol = diffuseColor.rgb * gt / max(grassAvg, vec3(0.01)) * (0.85 + 0.3 * dBig);',
         'float green = hasGrass * smoothstep(0.0, 0.03, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.9);',

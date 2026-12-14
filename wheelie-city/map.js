@@ -248,6 +248,15 @@ async function decodeMap(meta, b64) {
   // each building is built by the tile at the middle of its footprint (not its first corner): a mall 600 m long
   // otherwise only appeared once you were near one end of it
   for (let b = 0; b < nB; b++) tBld.add(tkey((m.bBox[4 * b] + m.bBox[4 * b + 2]) / 2, (m.bBox[4 * b + 1] + m.bBox[4 * b + 3]) / 2), b);
+  // (a big one, a terminal or a mall, is listed by every tile it covers too: whichever of them is loaded first draws it,
+  // so standing at its edge you see it even with its middle far off. Only drawn buildings are solid: hitAt)
+  for (let b = 0; b < nB; b++) {
+    const bb = 4 * b, x0 = m.bBox[bb], z0 = m.bBox[bb + 1], x1 = m.bBox[bb + 2], z1 = m.bBox[bb + 3];
+    if (x1 - x0 < TILE * 0.6 && z1 - z0 < TILE * 0.6) continue;
+    const home = tkey((x0 + x1) / 2, (z0 + z1) / 2);
+    for (let a = Math.floor(x0 / TILE); a <= Math.floor(x1 / TILE); a++) for (let c = Math.floor(z0 / TILE); c <= Math.floor(z1 / TILE); c++) { const k = (a + 2048) * 4096 + (c + 2048); if (k !== home) tBld.add(k, b); }
+  }
+  m.bDrawn = new Uint8Array(nB); m.bLift = new Float32Array(nB);
   for (let i = 0; i < m.T; i++) tTree.add(tkey(m.tx[i], m.tz[i]), i);
   // transit track pieces, bus stops, landmarks and stations by tile (heavy-rail viaducts are left out: they floated over streets)
   m.lines.forEach((r, ri) => { for (let i = 0; i < r.xs.length - 1; i++) tRail.add(tkey((r.xs[i] + r.xs[i + 1]) / 2, (r.zs[i] + r.zs[i + 1]) / 2), ri * 65536 + i); });
@@ -363,10 +372,23 @@ function buildingAt(x, z, pad = 0) {
 // passage, a lane that cuts a footprint's corner: the building is in the map there, but there's no wall to ride into.
 const RQP = { ...RQ };
 function onRoadway(x, z) { const q = roadQuery(x, z, 14, null, RQP); return q.e >= 0 && q.in; }
+// A building you can walk or ride into here: one that's drawn (a landmark's footprint counts), and not one lifted clear
+// of the ground over a road. (buildingAt is every footprint in the map, drawn or not.)
+function solidBuildingAt(x, z, pad = 0) {
+  const m = MAP; if (!m) return -1;
+  const c = m.cellIz(z) * m.GW + m.cellIx(x), st = m.bGrid.start, it = m.bGrid.items;
+  for (let k = st[c]; k < st[c + 1]; k++) {
+    const b = it[k];
+    if (m.bDrawn && !m.bDrawn[b] && !(m.bHide && m.bHide[b])) continue;
+    if (m.bLift && m.bLift[b] > 0) continue;
+    if (insideBuilding(b, x, z, pad)) return b;
+  }
+  return -1;
+}
 // What would you hit here? buildings, poles, trees, pillars
 function hitAt(x, z, pad) {
   if (!MAP) return null;
-  if (buildingAt(x, z, pad) >= 0 && !onRoadway(x, z)) return 'Hit a wall';
+  if (solidBuildingAt(x, z, pad) >= 0 && !onRoadway(x, z)) return 'Hit a wall';
   const t = tiles.get(MAP.tkey(x, z));
   if (t && t.obs) for (const o of t.obs) {
     if (o.length === 4) { const dx = o[0] - x, dz = o[1] - z, r = o[2] + pad; if (dx * dx + dz * dz < r * r) return o[3]; }
@@ -595,6 +617,7 @@ function disposePart(t, part) {
   for (const d of p.disp) d.dispose && d.dispose();
   if (p.signs) for (const s of p.signs) releaseSign(s);
   if (p.signals) for (const s of p.signals) liveSignals.delete(s);
+  if (part === 'base' && p.drawn && MAP) for (const b of p.drawn) { MAP.bDrawn[b] = 0; MAP.bLift[b] = 0; }
   if (part === 'detail') { t.obs = t.baseObs ? t.baseObs.slice() : []; for (let i = parkedCars.length - 1; i >= 0; i--) if (parkedCars[i].t === t) parkedCars.splice(i, 1); }
   t[part] = null;
 }
@@ -846,8 +869,23 @@ function buildBase(t) {
     for (let k = 0; k < 4; k++) { const [x0, z0] = P[k], [x1, z1] = P[(k + 1) % 4], L = Math.hypot(x1 - x0, z1 - z0) || 1; W.mid.wall(x0, z0, x1, z1, y0, y1, (z1 - z0) / L, -(x1 - x0) / L, col, 0.001, 0.002, 0.001, 0.002); }
     for (const k of [0, 1, 2, 0, 2, 3]) roof.v(P[k][0], y1, P[k][1], 0, 1, 0, col, P[k][0] / 6, P[k][1] / 6);
   };
+  // Buildings a road runs through (a terminal or parkade over the access road, a building over a lane, a canopy over a
+  // drop-off): they're lifted clear of the road on pillars, so you drive underneath (collision lets you through on the
+  // road itself: hitAt)
+  const overRoad = new Set();
+  for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+    for (const i of m.tSeg.get((t.i + di + 2048) * 4096 + (t.j + dj + 2048)) || []) {
+      const e = m.pE[i]; if (!RC[m.eCls[e]].drive || (m.eFlag[e] & F_TUNNEL)) continue;
+      const ax = m.px[i], az = m.pz[i], bx = m.px[i + 1], bz = m.pz[i + 1], L = Math.hypot(bx - ax, bz - az);
+      for (let q = 1.5; q < L; q += 3) { const bi = buildingAt(ax + (bx - ax) * q / L, az + (bz - az) * q / L, 0); if (bi >= 0) overRoad.add(bi); }
+    }
+  }
+  const drawn = [];
   for (const b of m.tBld.get(t.key) || []) {
     if (m.bHide && m.bHide[b]) continue;      // replaced by a hand-built landmark (landmarks.js)
+    if (overRoad.has(b) && m.bH[b] < 2.9) continue;                // (a booth or a low shelter in the road: not drawn)
+    if (m.bDrawn[b]) continue;                                      // (a big one another loaded tile has drawn)
+    m.bDrawn[b] = 1; drawn.push(b);
     const o0 = m.bOff[b], o1 = m.bOff[b + 1], n = o1 - o0, h = m.bH[b] + hash2(b, 41) * 0.12, kind = m.bKind[b], fl = m.bFlags[b];
     let area = 0, cx = 0, cz = 0;
     for (let i = o0, j = o1 - 1; i < o1; j = i++) { area += m.bx[j] * m.bz[i] - m.bx[i] * m.bz[j]; cx += m.bx[i]; cz += m.bz[i]; }
@@ -866,13 +904,16 @@ function buildBase(t) {
     const parapet = !pitched && !(fl & 2) && h > 7 && style !== 'house';
     const wallTop = pitched ? h - 2.2 : h;
     const shop = !(fl & 16) && ((fl & 1) || (shopsIn.has(b) && style !== 'house' && h >= 5) || ((kind === 0 || kind === 2 || kind === 3) && h >= 6.5 && style !== 'industrial' && style !== 'house' && absA < 6000 && hash2(b, 31) < 0.55));
-    const band = shop ? 4.2 : -0.3;
+    // over a road: a tall building starts 5.6 m up (an underpass); a low one is a roof you drive under
+    const lift = overRoad.has(b) ? (h >= 6.8 ? Math.min(5.6, h - 3) : Math.max(2.6, h - 0.7)) : 0;
+    const band = lift ? lift : shop ? 4.2 : -0.3;
+    m.bLift[b] = lift;
     const spal = C.walls.shop || WALL_DEFAULTS.shop, shopCol = new THREE.Color(spal[Math.floor(hash2(b, 33) * spal.length)]), shopDark = shopCol.clone().multiplyScalar(0.7);
     let per = 0, longest = 0, li = 0;
     for (let k = 0; k < n; k++) {
       const k2 = (k + 1) % n, x0 = bxs[k], z0 = bzs[k], x1 = bxs[k2], z1 = bzs[k2], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1e-3;
       const nx = dz / L * sgn, nz = -dx / L * sgn;
-      if (shop) W.shop.wall(x0, z0, x1, z1, -0.3, band, nx, nz, shopCol, per / 24, (per + L) / 24, 0, 1, shopDark);
+      if (shop && !lift) W.shop.wall(x0, z0, x1, z1, -0.3, band, nx, nz, shopCol, per / 24, (per + L) / 24, 0, 1, shopDark);
       if (wallTop > band) {
         // darker toward the street (grime and shade), full colour higher up
         const split = Math.min(wallTop, band + 6), uA = per / texW, uB = (per + L) / texW;
@@ -881,6 +922,14 @@ function buildBase(t) {
       }
       if (parapet) roof.wall(x0, z0, x1, z1, h - 0.05, h + 0.75, nx, nz, colPar, per / 4, (per + L) / 4, 0, 0.2);
       per += L; if (L > longest) { longest = L; li = k; }
+    }
+    if (lift) {
+      const pc = colDark.clone().multiplyScalar(0.9), step = Math.max(1, Math.ceil(n / 14));
+      for (let k = 0; k < n; k += step) if (!onRoadway(bxs[k], bzs[k])) box(bxs[k], bzs[k], 0.8, 0.8, 0, lift, 0, pc);
+      v2.length = 0; for (let k = 0; k < n; k++) v2.push(new THREE.Vector2(bxs[k], bzs[k]));
+      let under; try { under = THREE.ShapeUtils.triangulateShape(v2, []); } catch { under = []; }
+      const uc = colDark.clone().multiplyScalar(0.6);
+      for (const tri of under) for (const k of [tri[0], tri[2], tri[1]]) roof.v(v2[k].x, lift, v2[k].y, 0, -1, 0, uc, v2[k].x / 6, v2[k].y / 6);
     }
     // Vegas: neon bands round the crown of the resort towers and the casino roofs, light strips up tower corners
     if (neon && !pitched && style !== 'house' && (h >= 30 || (absA > 2500 && h >= 9))) {
@@ -1081,7 +1130,7 @@ function buildBase(t) {
   mergeStatic(g, disp);
   bakeGroup(g, disp);           // onto the hills (terrain.js)
   scene.add(g);
-  t.base = { g, disp, signs: signKeys, near };
+  t.base = { g, disp, signs: signKeys, near, drawn };
   const allObs = obs.concat(lineObs);
   t.baseObs = allObs; t.obs = t.detail ? t.obs.concat(allObs) : allObs.slice();
 }

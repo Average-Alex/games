@@ -276,7 +276,7 @@ function driveCamera(dt) {
   const fx = Math.sin(DRIVE.yaw), fz = Math.cos(DRIVE.yaw);
   const want = tmp2.set(u.x - fx * back, high + Math.min(1.2, Math.abs(DRIVE.v) * 0.02), u.z - fz * back);
   // keep out of walls
-  for (let k = 1; k <= back; k += 0.5) { const px = u.x - fx * k, pz = u.z - fz * k; if (buildingAt(px, pz, 0.3) >= 0) { want.x = u.x - fx * Math.max(1.5, k - 0.6); want.z = u.z - fz * Math.max(1.5, k - 0.6); want.y += 1.2; break; } }
+  for (let k = 1; k <= back; k += 0.5) { const px = u.x - fx * k, pz = u.z - fz * k; if (solidBuildingAt(px, pz, 0.3) >= 0) { want.x = u.x - fx * Math.max(1.5, k - 0.6); want.z = u.z - fz * Math.max(1.5, k - 0.6); want.y += 1.2; break; } }
   if (camSnap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 6));
   camera.position.copy(camPos); camera.up.set(0, 1, 0);
   lookAt.lerp(tmp.set(u.x + fx * 6, 1.1, u.z + fz * 6), 1 - Math.exp(-dt * 10));

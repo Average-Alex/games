@@ -262,7 +262,7 @@ function buildStationHall(st, g, disp, lineObs) {
     const nP = Math.max(1, Math.round(Math.abs(roofEnd - h0) / 3.5));
     for (let k = 0; k <= nP; k++) { const u = h0 + (roofEnd - h0) * k / nP; boxUV(meshes.metal, u - 0.07, u + 0.07, v - 0.07, v + 0.07, 0, 3.4, colMetal); }
     boxUV(meshes.glass, h0, roofEnd, v - 0.02, v + 0.02, 0.05, 3.35, null);
-    const a = F.W(h0, v, 0), b = F.W(roofEnd, v, 0); lineObs.push([a.x, a.z, b.x, b.z, 'Hit the station', 0.15]);
+    // (no hitbox: the hall can stand across a sidewalk, and see-through glass you snag on reads as an invisible wall)
   }
   boxUV(meshes.dark, h0 - su * 1.05, h0 - su * 0.95, HALL_V0 - 0.4, HALL_V1 + 0.4, 3.0, 3.4, colBlue);
   // fare gates: cabinets with a blue light on top; the paddles of the walk-through lane swing open when you tap
@@ -321,7 +321,8 @@ function buildStationHall(st, g, disp, lineObs) {
     const lm = new THREE.Mesh(lamp.build(), MM.tunnelLamp); grp.add(lm); disp.push(lm.geometry);
     const sm = new THREE.Mesh(shaft.build(), MM.tunnel); grp.add(sm); disp.push(sm.geometry);
   }
-  const mats = { floor: MM.stationFloor, metal: MM.stationMetal, glass: MM.glass, roof: MM.stationFloor, steps: MM.stationMetal, dark: MM.stationDark };
+  if (!MM.hallGlass) MM.hallGlass = new THREE.MeshLambertMaterial({ color: '#5a8aa8', transparent: true, opacity: 0.55, side: THREE.DoubleSide });   // (tinted: you can see it's there)
+  const mats = { floor: MM.stationFloor, metal: MM.stationMetal, glass: MM.hallGlass, roof: MM.stationFloor, steps: MM.stationMetal, dark: MM.stationDark };
   for (const [k, gb] of Object.entries(meshes)) {
     if (gb.empty) continue;
     const me = new THREE.Mesh(gb.build(), mats[k]); me.receiveShadow = true; if (k !== 'glass') me.castShadow = k !== 'floor'; grp.add(me); disp.push(me.geometry);
@@ -981,5 +982,7 @@ function stationWalkIn(dt) {
   if (!MAP || !MAP.lines || !FOOT.on || FOOT.store || FOOT.car || FOOT.air || FOOT.roof || FOOT.busy || WALK.on || RIDE.on) return;
   const st = stationNear(FOOT.x, FOOT.z, 70); if (!st) return;
   const F = stationFrame(st), dx = FOOT.x - F.P.px, dz = FOOT.z - F.P.pz, u = dx * F.ux + dz * F.uz, v = dx * F.vx + dz * F.vz;
-  if (between(u, F.hallStart + F.su * 0.3, F.gateU - F.su * 1.2) && v > HALL_V0 + 0.2 && v < HALL_V1 - 0.2) enterStationOnFoot(st, FOOT.x, FOOT.z, FOOT.yaw);
+  // (only walking in: well inside the entrance, moving, and heading for the gates; passing by on the sidewalk does nothing)
+  const fu = Math.sin(FOOT.yaw) * F.ux + Math.cos(FOOT.yaw) * F.uz;
+  if (FOOT.v > 0.5 && fu * F.su > 0.6 && between(u, F.hallStart + F.su * 2.5, F.gateU - F.su * 1.2) && v > HALL_V0 + 0.6 && v < HALL_V1 - 0.6) enterStationOnFoot(st, FOOT.x, FOOT.z, FOOT.yaw);
 }

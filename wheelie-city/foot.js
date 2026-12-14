@@ -211,7 +211,7 @@ function footBlocked(x, z) {
   if (FOOT.store) return storeBlocked(x, z);
   // on a roof: free to walk about, but not off the edge
   if (FOOT.roof) { const b = FOOT.roof.bi; return [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, c]) => !insideBuilding(b, x + a, z + c, 0)); }
-  return (buildingAt(x, z, FOOT_R) >= 0 && !onRoadway(x, z)) || !!hitAt(x, z, FOOT_R - 0.15) || landAt(x, z) === 1 && !roadQuery(x, z, 6).in;
+  return (solidBuildingAt(x, z, FOOT_R) >= 0 && !onRoadway(x, z)) || !!hitAt(x, z, FOOT_R - 0.15) || landAt(x, z) === 1 && !roadQuery(x, z, 6).in;
 }
 function footStep(d) {
   const F = FOOT, fig = F.fig;
@@ -401,7 +401,7 @@ const nearestPedInFront = (d) => nearestPersonInFront(d, false);
 function buildingInFront() {
   if (FOOT.store || !MAP) return null;
   const fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);
-  const bi = buildingAt(FOOT.x + fx * 1.1, FOOT.z + fz * 1.1, 0.1);
+  const bi = solidBuildingAt(FOOT.x + fx * 1.1, FOOT.z + fz * 1.1, 0.1);      // (only a building you can see)
   if (bi < 0) return null;
   const m = MAP, key = m.tkey(FOOT.x, FOOT.z);
   // a home of your own (economy.js)
@@ -912,7 +912,7 @@ function footCamera(dt) {
   let dist = back;
   for (let k = 0.4; k <= back; k += 0.3) {
     const px = head.x - fx * k * cy, pz = head.z - fz * k * cy;
-    if (F.store ? (px < ROOM.box.x0 + 0.2 || px > ROOM.box.x1 - 0.2 || pz > ROOM.box.z1 - 0.2 || pz < ROOM.box.z0 + 0.25) : F.roof ? false : buildingAt(px, pz, 0.2) >= 0) { dist = Math.max(0.5, k - 0.3); break; }
+    if (F.store ? (px < ROOM.box.x0 + 0.2 || px > ROOM.box.x1 - 0.2 || pz > ROOM.box.z1 - 0.2 || pz < ROOM.box.z0 + 0.25) : F.roof ? false : solidBuildingAt(px, pz, 0.2) >= 0) { dist = Math.max(0.5, k - 0.3); break; }
   }
   const want = tmp2.set(head.x - fx * dist * cy, head.y + dist * sy, head.z - fz * dist * cy);
   if (camSnap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 14));
