@@ -75,9 +75,35 @@ function planeModel(col) {
   for (const [x, z] of [[1.25, 0.2], [-1.25, 0.2], [0, 2.0]]) { airMesh(wheel, dark, x, -1.02, z, body); airMesh(new THREE.BoxGeometry(0.06, 0.6, 0.06), metal, x * 0.8, -0.72, z, body); }
   return { g, body, prop };
 }
+// an airliner: a long white fuselage with a window band and the airline's colours on the tail and cheatline, swept
+// wings with two engines under them, the tailplane and fin, the undercarriage
+const JET_LIVERY = ['#c8202a', '#1f3f7a', '#0a7a6a', '#e8a020', '#5a2a8a', '#1a1a1e', '#2a6ab8'];
+function jetModel(col) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.position.y = 3.2;
+  const white = airMat('#eef0f2', 0.3, 0.3), paint = airMat(col, 0.3, 0.35), grey = airMat('#a8adb2', 0.35, 0.7), dark = airMat('#1a1c20', 0.6, 0.4);
+  const fus = airMesh(new THREE.CylinderGeometry(2, 2, 28, 20), white, 0, 0, 0, body); fus.rotation.x = Math.PI / 2;
+  const nose = airMesh(new THREE.SphereGeometry(2, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), white, 0, 0, 14, body); nose.rotation.x = Math.PI / 2; nose.scale.set(1, 1, 1.7);
+  const cock = airMesh(new THREE.BoxGeometry(2.2, 0.5, 1.2), AIR_GLASS, 0, 0.95, 15.4, body); cock.rotation.x = -0.5;
+  const tailc = airMesh(new THREE.CylinderGeometry(2, 0.45, 9, 20), white, 0, 0.55, -18.5, body); tailc.rotation.x = -Math.PI / 2 - 0.12;
+  airMesh(new THREE.BoxGeometry(4.04, 0.32, 24), dark, 0, 0.55, 1, body);                              // the windows
+  airMesh(new THREE.BoxGeometry(4.06, 0.28, 27), paint, 0, -0.25, 0.5, body);                           // cheatline
+  for (const sx of [1, -1]) {
+    const w = airMesh(new THREE.BoxGeometry(15, 0.35, 5.5), white, sx * 8.6, -1.0, -1.5, body); w.rotation.y = sx * 0.42;
+    airMesh(new THREE.BoxGeometry(0.3, 1.8, 1.6), paint, sx * 15.4, -0.2, -6.2, body);                  // winglet
+    const e = airMesh(new THREE.CylinderGeometry(1.05, 0.95, 4.2, 18), grey, sx * 5.8, -2.0, 1.2, body); e.rotation.x = Math.PI / 2;
+    const ei = airMesh(new THREE.CircleGeometry(0.9, 18), dark, sx * 5.8, -2.0, 3.32, body); void ei;
+    const st = airMesh(new THREE.BoxGeometry(4.6, 0.2, 1.8), white, sx * 2.6, 0.7, -18.2, body); st.rotation.y = sx * 0.4;
+    airMesh(new THREE.BoxGeometry(0.25, 2.6, 0.25), grey, sx * 3, -2.5, -1.5, body);                    // main gear legs
+    const wh = airMesh(new THREE.CylinderGeometry(0.6, 0.6, 0.5, 14), dark, sx * 3, -3.2, -1.5, body); wh.rotation.z = Math.PI / 2;
+  }
+  const fin = airMesh(new THREE.BoxGeometry(0.4, 6.2, 4.6), paint, 0, 3.6, -18.2, body); fin.rotation.x = -0.38;
+  airMesh(new THREE.BoxGeometry(0.2, 2.4, 0.2), grey, 0, -2.3, 11, body);
+  const nw = airMesh(new THREE.CylinderGeometry(0.45, 0.45, 0.4, 12), dark, 0, -3.35, 11, body); nw.rotation.z = Math.PI / 2;
+  return { g, body, prop: null };
+}
 function airModel(rec) {
   const col = AIR_PAINTS[Math.floor(Math.abs(Math.sin(rec.x * 12.9 + rec.z * 78.2)) * 1e4) % AIR_PAINTS.length];
-  const m = rec.kind === 'heli' ? heliModel(col) : planeModel(col);
+  const m = rec.kind === 'heli' ? heliModel(col) : rec.jet ? jetModel(JET_LIVERY[Math.floor(Math.abs(Math.sin(rec.x * 3.1 + rec.z * 7.7)) * 1e4) % JET_LIVERY.length]) : planeModel(col);
   Object.assign(rec, m); m.g.userData.tilt = true; scene.add(m.g);
   m.g.position.set(rec.x, rec.y, rec.z); m.g.rotation.y = rec.yaw;
 }
@@ -92,37 +118,48 @@ function setupAirSites() {
   for (const r of AIRCRAFT) { dropModel(r); if (r.pad) scene.remove(r.pad); }
   for (const p of PADS) if (p.pad) scene.remove(p.pad);
   AIRCRAFT.length = 0; PADS.length = 0; airSitesFor = MAP.key; AIRDATA = null;
+  if (AIRF.group) { scene.remove(AIRF.group); AIRF.group = null; } AIRF.key = '';
   const key = MAP.key;
   fetch(`wheelie-city/maps/air_${key}.json?v=1124b`).then((r) => r.ok ? r.json() : null).catch(() => null).then((data) => {
     if (!data || !MAP || MAP.key !== key) { if (!data && MAP && MAP.key === key) setupAirSitesGuess(); return; }
-    AIRDATA = data; placeRealAircraft(data);
+    AIRDATA = data; placeRealAircraft(data); buildAirfields();
   });
 }
 const airHash = (x, z, s) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return v - Math.floor(v); };
 function placeRealAircraft(data) {
   const clear = (x, z, r) => buildingAt(x, z, r) < 0 && landAt(x, z) !== 1 && !hitAt(x, z, r);
-  // a plane ready at one end of every proper runway (long enough for a light plane), facing down it
+  // a plane ready at both ends of every proper runway, facing down it (an airliner on the long ones, every other end)
   for (const rw of data.runways) {
     const [ax, az] = rw.a, [bx, bz] = rw.b, L = Math.hypot(bx - ax, bz - az);
     if (L < 500) continue;
-    const dx = (bx - ax) / L, dz = (bz - az) / L, x = ax + dx * 70, z = az + dz * 70;
-    if (clear(x, z, 6)) AIRCRAFT.push({ kind: 'plane', x, y: 0, z, yaw: Math.atan2(dx, dz), site: 'runway ' + (rw.ref || ''), hp: 100 });
+    for (const end of [0, 1]) {
+      const sx = end ? bx : ax, sz = end ? bz : az, dx = (end ? ax - bx : bx - ax) / L, dz = (end ? az - bz : bz - az) / L, jet = L > 2000 && end === 1;
+      const x = sx + dx * (jet ? 110 : 70), z = sz + dz * (jet ? 110 : 70);
+      if (clear(x, z, 6)) AIRCRAFT.push({ kind: 'plane', jet, x, y: 0, z, yaw: Math.atan2(dx, dz), site: 'runway ' + (rw.ref || ''), hp: 100 });
+    }
   }
   // parked on the aprons near runways (not every apron: cargo and maintenance aprons stay empty)
   const runwayNear = (x, z) => data.runways.some((rw) => { const [ax, az] = rw.a, [bx, bz] = rw.b, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t) < 1500; });
+  // the aprons, biggest first: the big terminal ones get airliners nosed in toward the terminal, the small ones light
+  // planes; the more room, the more of them
   let parked = 0;
-  for (const ap of data.aprons) {
+  const areaOf = (P) => { let a = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) a += P[j][0] * P[i][1] - P[i][0] * P[j][1]; return Math.abs(a / 2); };
+  const aprons = data.aprons.map((ap) => ({ ap, area: areaOf(ap.pts) })).sort((a, b) => b.area - a.area);
+  for (const { ap, area } of aprons) {
     const [cx, cz] = ap.c;
-    if (!runwayNear(cx, cz) || parked >= 10) continue;
-    // points inside the apron, 28 m apart
+    if (!runwayNear(cx, cz) || parked >= 48) continue;
+    const big = area > 30000, sp = big ? 64 : 28, max = big ? clamp(Math.round(area / 9000), 2, 12) : clamp(Math.round(area / 2500), 1, 8);
     const xs = ap.pts.map((p) => p[0]), zs = ap.pts.map((p) => p[1]);
     const inside = (x, z) => { let c = false; for (let i = 0, j = ap.pts.length - 1; i < ap.pts.length; j = i++) { const [xi, zi] = ap.pts[i], [xj, zj] = ap.pts[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
     let here = 0;
-    for (let x = Math.min(...xs) + 14; x < Math.max(...xs) - 14 && here < 3; x += 28)
-      for (let z = Math.min(...zs) + 14; z < Math.max(...zs) - 14 && here < 3; z += 28) {
-        if (!inside(x, z) || !clear(x, z, 7) || airHash(x, z, 1) > 0.5) continue;
-        if (AIRCRAFT.some((r) => Math.hypot(r.x - x, r.z - z) < 24)) continue;
-        AIRCRAFT.push({ kind: 'plane', x, y: 0, z, yaw: airHash(x, z, 2) * Math.PI * 2, site: 'apron', hp: 100 }); here++; parked++;
+    for (let x = Math.min(...xs) + sp / 2; x < Math.max(...xs) - sp / 2 && here < max; x += sp)
+      for (let z = Math.min(...zs) + sp / 2; z < Math.max(...zs) - sp / 2 && here < max; z += sp) {
+        if (!inside(x, z) || !clear(x, z, big ? 16 : 7) || airHash(x, z, 1) > (big ? 0.75 : 0.55)) continue;
+        if (AIRCRAFT.some((r) => Math.hypot(r.x - x, r.z - z) < (big || r.jet ? 52 : 24))) continue;
+        // nose toward the nearest building (the terminal, a hangar), else any way
+        let yaw = airHash(x, z, 2) * Math.PI * 2;
+        for (let R = 30, found = false; R <= 130 && !found; R += 25) for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; if (buildingAt(x + Math.sin(a) * R, z + Math.cos(a) * R, 0) >= 0) { yaw = a; found = true; break; } }
+        AIRCRAFT.push({ kind: 'plane', jet: big, x, y: 0, z, yaw, site: big ? 'gate' : 'apron', hp: 100 }); here++; parked++;
       }
   }
   // helicopters: on about half the real helipads (on the roof if the pad's on a building)
@@ -220,7 +257,7 @@ function aircraftNear() {
   let best = null, bd = 1e9;
   for (const r of AIRCRAFT) {
     if (r === FOOT.air || Math.abs(r.y - FOOT.y) > 2.5) continue;
-    const d = Math.hypot(r.x - FOOT.x, r.z - FOOT.z) - (r.kind === 'plane' ? 3.2 : 2.6);
+    const d = Math.hypot(r.x - FOOT.x, r.z - FOOT.z) - (r.jet ? 9 : r.kind === 'plane' ? 3.2 : 2.6);
     if (d < 1.4 && d < bd) { bd = d; best = r; }
   }
   return best;
@@ -236,7 +273,7 @@ function boardAir(rec) {
   if (!rec.own && !rec.started) { rec.needsStart = true; rec.startT = 0; }
   sfx.thump(0.4);
   speedo.hidden = false; camSnap = true;
-  popup(rec.kind === 'heli' ? 'Helicopter · W/S tilt, A/D turn, Space up, Shift down · F to get out once landed' : 'Plane · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · take off at 130 km/h', 'good');
+  popup(rec.kind === 'heli' ? 'Helicopter · W/S tilt, A/D turn, Space up, Shift down · F to get out once landed' : rec.jet ? 'Airliner · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · lift off at 220 km/h: use the whole runway' : 'Plane · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · take off at 130 km/h', 'good');
   if (rec.needsStart) popup(rec.kind === 'heli' ? 'Hold E to start the turbine' : 'Hold E to start the engine', '');
   if (rec.own) return;
   // the crew standing by it react (fight.js); and somebody notices it's gone (the owner at an airfield; the
@@ -248,7 +285,7 @@ function leaveAir() {
   const F = FOOT, a = F.air; if (!a) return;
   const sp = Math.hypot(a.vx || 0, a.vz || 0);
   if (!a.ground || sp > 2) { popup('Land and stop first'); return; }
-  const lx = Math.cos(a.yaw), lz = -Math.sin(a.yaw), off = a.kind === 'plane' ? 1.8 : 2.2;
+  const lx = Math.cos(a.yaw), lz = -Math.sin(a.yaw), off = a.jet ? 4.5 : a.kind === 'plane' ? 1.8 : 2.2;
   F.x = a.x + lx * off; F.z = a.z + lz * off; F.y = a.y; F.yaw = a.yaw; F.camYaw = a.yaw;
   // landed on a roof: you're up there on foot
   const bi = a.y > 1 ? buildingAt(a.x, a.z, 0) : -1;
@@ -298,20 +335,21 @@ function airStep(d) {
     // throttle and airspeed; bank to turn; below ~110 km/h it stalls and sinks
     a.thr = clamp(a.thr + ((W ? 1 : 0) - (Sk ? 1 : 0)) * d * 0.55, 0, 1);
     const pitchIn = (up ? 1 : 0) - (down ? 1 : 0) + clamp(my * 0.012, -1, 1), rollIn = (Dk ? 1 : 0) - (A ? 1 : 0) + clamp(mx * 0.012, -1, 1);
-    a.v += (a.thr * a.spin * 13 - 0.0026 * a.v * a.v - 9.8 * Math.sin(a.pitch) - (a.ground && Sk && a.thr === 0 ? 7 : 0) - (a.ground ? 0.6 : 0)) * d;
+    const J = a.jet, Vs = J ? 55 : 31;
+    a.v += (a.thr * a.spin * (J ? 7.5 : 13) - (J ? 0.00032 : 0.0026) * a.v * a.v - 9.8 * Math.sin(a.pitch) - (a.ground && Sk && a.thr === 0 ? 7 : 0) - (a.ground ? 0.6 : 0)) * d;
     a.v = Math.max(0, a.v);
     if (a.ground) {
       a.roll *= Math.exp(-6 * d);
       a.yaw += ((A ? 1 : 0) - (Dk ? 1 : 0)) * 0.7 * d * Math.min(1, a.v / 6);
-      a.pitch = a.v > 34 && pitchIn > 0 ? Math.min(0.22, a.pitch + pitchIn * 0.5 * d) : Math.max(0, a.pitch - d * 0.4);
-      if (a.pitch > 0.08 && a.v > 36) a.ground = false;                   // rotate and lift off
+      a.pitch = a.v > Vs + 3 && pitchIn > 0 ? Math.min(J ? 0.12 : 0.22, a.pitch + pitchIn * 0.5 * d) : Math.max(0, a.pitch - d * 0.4);
+      if (a.pitch > 0.08 && a.v > Vs + 5) a.ground = false;                   // rotate and lift off
     } else {
       a.roll = clamp(a.roll + rollIn * 1.4 * d, -1.1, 1.1); if (!rollIn) a.roll *= Math.exp(-1.2 * d);
       a.pitch = clamp(a.pitch + pitchIn * 0.85 * d, -0.6, 0.6);
       a.yaw -= Math.tan(a.roll) * 9.8 / Math.max(25, a.v) * d;
-      if (a.v < 31) a.pitch -= (31 - a.v) * 0.025 * d;                     // stalling: the nose drops
+      if (a.v < Vs) a.pitch -= (Vs - a.v) * 0.025 * d;                     // stalling: the nose drops
     }
-    const cp = Math.cos(a.pitch), sink = a.ground ? 0 : Math.max(0, 31 - a.v) * 0.35;
+    const cp = Math.cos(a.pitch), sink = a.ground ? 0 : Math.max(0, Vs - a.v) * 0.35;
     a.vx = Math.sin(a.yaw) * cp * a.v; a.vz = Math.cos(a.yaw) * cp * a.v; a.vy = Math.sin(a.pitch) * a.v - sink;
     if (a.ground && a.vy < 0) a.vy = 0;
     AIR.snd.f = 22 + a.thr * 55 * a.spin; AIR.snd.thr = a.thr * a.spin;
@@ -320,7 +358,7 @@ function airStep(d) {
 
   // the ground, roofs, and walls (the rotor and wings need a little room)
   let floor = 0;
-  const bi = buildingAt(a.x, a.z, heli ? 2.2 : 3);
+  const bi = buildingAt(a.x, a.z, heli ? 2.2 : a.jet ? 7 : 3);
   if (bi >= 0) {
     const H = MAP.bH[bi];
     if (prevY >= H - 0.4) floor = H;
@@ -349,10 +387,10 @@ function airStep(d) {
   // you, along for the ride (the city streams in round you)
   F.x = a.x; F.z = a.z; F.y = a.y; F.yaw = a.yaw;
   const speed = Math.hypot(a.vx, a.vy, a.vz);
-  setSpeedo(speed * 3.6, heli ? 300 : 400, heli ? a.spin : a.thr, false, `${Math.round(a.y)} m`, a.hp);
+  setSpeedo(speed * 3.6, heli ? 300 : a.jet ? 800 : 400, heli ? a.spin : a.thr, false, `${Math.round(a.y)} m`, a.hp);
 }
 function airCamera(dt) {
-  const a = FOOT.air, heli = a.kind === 'heli', back = heli ? 15 : 20, high = heli ? 4.5 : 4.2;
+  const a = FOOT.air, heli = a.kind === 'heli', back = heli ? 15 : a.jet ? 52 : 20, high = heli ? 4.5 : a.jet ? 12 : 4.2;
   const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
   const want = tmp2.set(a.x - fx * back, Math.max(a.y + high, 1.5), a.z - fz * back);
   // (a stiffer follow at speed, or the camera falls behind a plane doing 200 km/h)
@@ -363,4 +401,69 @@ function airCamera(dt) {
   camera.lookAt(lookAt);
   camera.fov += (72 - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
   camSnap = false;
+}
+
+// ---------------------------------------------------------------- the airfields themselves
+// The real runways (asphalt, edge lines, the centreline, threshold bars and touchdown marks) and the concrete aprons,
+// laid on the ground; no trees on the airfield, nothing to stop you driving or riding out onto a runway.
+const AIRF = { group: null, key: '' };
+function onAirfield(x, z) {
+  if (!AIRDATA || !MAP || AIRF.key !== MAP.key) return false;
+  for (const rw of AIRDATA.runways) {
+    const [ax, az] = rw.a, [bx, bz] = rw.b, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = ((x - ax) * dx + (z - az) * dz) / L2, L = Math.sqrt(L2);
+    if (t < -80 / L || t > 1 + 80 / L) continue;
+    const tt = clamp(t, 0, 1); if (Math.hypot(x - ax - dx * tt, z - az - dz * tt) < (rw.width || 45) / 2 + 45) return true;
+  }
+  for (const ap of AIRDATA.aprons) {
+    const [cx, cz] = ap.c; if (Math.abs(x - cx) > 900 || Math.abs(z - cz) > 900) continue;
+    let c = false; const P = ap.pts; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; }
+    if (c) return true;
+  }
+  return false;
+}
+function buildAirfields() {
+  if (AIRF.group) { scene.remove(AIRF.group); AIRF.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); AIRF.group = null; }
+  if (!AIRDATA || !MAP) return;
+  AIRF.key = MAP.key;
+  const g = new THREE.Group(); g.userData.baked = true; AIRF.group = g; scene.add(g);
+  const asphalt = new THREE.MeshStandardMaterial({ color: '#3a3c40', roughness: 0.92, map: TEX.asphalt_c || null });
+  const concrete = new THREE.MeshStandardMaterial({ color: '#9a9a96', roughness: 0.95, map: TEX.sidewalk_c || null });
+  const paint = new THREE.MeshBasicMaterial({ color: '#d8d8d2' }), yellow = new THREE.MeshBasicMaterial({ color: '#d8a830' });
+  const strips = { asphalt: [], paint: [], concrete: [] };
+  // a flat quad from (x0, z0) to (x1, z1), w wide, at height y (two triangles, with ground uvs)
+  const quad = (list, x0, z0, x1, z1, w, y) => {
+    const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, nx = -dz / L * w / 2, nz = dx / L * w / 2;
+    const p = [[x0 - nx, z0 - nz], [x1 - nx, z1 - nz], [x1 + nx, z1 + nz], [x0 + nx, z0 + nz]];
+    for (const k of [0, 2, 1, 0, 3, 2]) list.push(p[k][0], y, p[k][1]);
+  };
+  for (const rw of AIRDATA.runways) {
+    const [ax, az] = rw.a, [bx, bz] = rw.b, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, vx = -uz, vz = ux, W = rw.width || 45;
+    const at = (s, v) => [ax + ux * s + vx * v, az + uz * s + vz * v];
+    quad(strips.asphalt, ax - ux * 20, az - uz * 20, bx + ux * 20, bz + uz * 20, W, 0.07);
+    for (const v of [-W / 2 + 1.5, W / 2 - 1.5]) { const [x0, z0] = at(0, v), [x1, z1] = at(L, v); quad(strips.paint, x0, z0, x1, z1, 0.9, 0.09); }     // edge lines
+    for (let s = 80; s < L - 80; s += 50) { const [x0, z0] = at(s, 0), [x1, z1] = at(s + 30, 0); quad(strips.paint, x0, z0, x1, z1, 0.9, 0.09); }   // centreline
+    for (const end of [0, 1]) {
+      const s0 = end ? L - 6 : 6, dir = end ? -1 : 1;
+      for (let k = -6; k <= 6; k++) { if (!k) continue; const v = k * (W / 2 - 4) / 6.5, [x0, z0] = at(s0, v), [x1, z1] = at(s0 + dir * 45, v); quad(strips.paint, x0, z0, x1, z1, 1.6, 0.09); }   // the threshold bars
+      for (const s of [150, 300, 450]) for (const v of [-W / 4, W / 4]) { const [x0, z0] = at(end ? L - s : s, v), [x1, z1] = at((end ? L - s : s) + dir * 22, v); quad(strips.paint, x0, z0, x1, z1, 3, 0.09); }   // touchdown marks
+    }
+  }
+  const mesh = (arr, mat) => {
+    if (!arr.length) return;
+    const geo = new THREE.BufferGeometry(), uv = [];
+    for (let i = 0; i < arr.length; i += 3) uv.push(arr[i] / 8, arr[i + 2] / 8);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(arr.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    let gg = geo;
+    if (typeof HGT !== 'undefined' && HGT.h) { gg = subdivideGeo(geo, 12); if (gg !== geo) geo.dispose(); bakeVerts(gg); }
+    const me = new THREE.Mesh(gg, mat); me.receiveShadow = true; g.add(me);
+  };
+  // the aprons: concrete, triangulated from their outlines
+  for (const ap of AIRDATA.aprons) {
+    try { const v2 = ap.pts.map(([x, z]) => new THREE.Vector2(x, z)), f = THREE.ShapeUtils.triangulateShape(v2, []); for (const tri of f) for (const i of [tri[0], tri[2], tri[1]]) strips.concrete.push(ap.pts[i][0], 0.06, ap.pts[i][1]); } catch { /* an odd outline */ }
+  }
+  mesh(strips.concrete, concrete); mesh(strips.asphalt, asphalt); mesh(strips.paint, paint);
+  void yellow;
+  // tiles already built across the airfield get rebuilt without their trees
+  for (const t of [...tiles.values()]) { const cx = (t.i + 0.5) * TILE, cz = (t.j + 0.5) * TILE; if (onAirfield(cx, cz) || onAirfield(cx - 70, cz - 70) || onAirfield(cx + 70, cz + 70)) disposeTile(t); }
 }

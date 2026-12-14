@@ -353,23 +353,26 @@ function renderScene() {
   else renderer.render(scene, camera);
   if (typeof terrainDrop === 'function') terrainDrop();
 }
-// Hold the frame rate: lower the render resolution when frames run long, raise it when there's headroom,
-// and as a last resort pull in the draw distance. Target ~30 fps on Ultra, ~50 fps otherwise.
+// Hold the frame rate, keeping the picture sharp: when frames run long, ease the render resolution down a little (not
+// under 0.9 of the screen's), then pull in the draw distance, and only then go a little lower (never under 0.8: below
+// that the picture turns grainy). With headroom, it all comes back. Target ~28 fps on Ultra, ~40 fps otherwise.
 function governFrame(ms, active) {
   if (!renderer) return;
   GOV.ema += (ms - GOV.ema) * 0.06;
   GOV.t += ms / 1000;
   if (!active || GOV.t < 1.2) return;
   GOV.t = 0;
-  const target = quality === 'ultra' ? 33.3 : 20, maxPr = maxPixelRatio();
+  const target = quality === 'ultra' ? 36 : 25, maxPr = maxPixelRatio(), dpr = devicePixelRatio || 1;
+  const soft = Math.min(maxPr, 0.9 * dpr), hard = Math.min(maxPr, 0.8 * dpr);
   let pr = GOV.pr;
   if (GOV.ema > target * 1.12) {
-    // (not below 0.65: lower than that the picture turns to grain; pull in the draw distance instead)
-    if (pr > 0.65) pr = Math.max(0.65, pr * 0.85);
-    else if (GOV.dropRadius < 2 && GOV.ema > target * 1.35) { GOV.dropRadius++; }
+    if (pr > soft + 0.01) pr = Math.max(soft, pr * 0.9);
+    else if (GOV.dropRadius < 2 && GOV.ema > target * 1.2) GOV.dropRadius++;
+    else if (pr > hard + 0.01 && GOV.ema > target * 1.35) pr = Math.max(hard, pr * 0.94);
   } else if (GOV.ema < target * 0.75) {
-    if (GOV.dropRadius > 0 && GOV.ema < target * 0.6) GOV.dropRadius--;
-    else if (pr < maxPr) pr = Math.min(maxPr, pr * 1.1);
+    if (pr < soft - 0.01) pr = Math.min(soft, pr * 1.08);
+    else if (GOV.dropRadius > 0 && GOV.ema < target * 0.62) GOV.dropRadius--;
+    else if (pr < maxPr) pr = Math.min(maxPr, pr * 1.08);
   }
   if (Math.abs(pr - GOV.pr) > 0.01) { GOV.pr = pr; renderer.setPixelRatio(pr); resize(); }
 }

@@ -1247,6 +1247,7 @@ function buildDetail(t) {
   const trees = { deci: [], con: [], palm: [] };
   const style = C.trees;
   const plant = (x, z, where, salt) => {
+    if (typeof onAirfield === 'function' && onAirfield(x, z)) return;     // (airfields are open ground: air.js)
     const h = hash2(Math.round(x * 4), Math.round(z * 4), salt);
     let kind = 'deci';
     if (style === 'pnw') kind = (where === 'forest' ? h < 0.7 : h < 0.25) ? 'con' : 'deci';

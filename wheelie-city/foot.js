@@ -311,6 +311,7 @@ function footHurt(dmg, why, vx = 0, vz = 0) {
     const lost = Math.round(cash * 0.2); addCash(-lost);
     popup(`Wasted${lost ? ` · −$${lost}` : ''}`, 'bad'); popup(why, 'bad');
     personPlay(FOOT.fig, 'Death01', 0.1); FOOT.downT = 3.2;
+    if (typeof missionEvent === 'function') missionEvent('wasted');
   } else { personPlay(FOOT.fig, 'Hit_Chest', 0.08); popup(why, 'bad'); }
 }
 function footRecover() {
@@ -412,7 +413,7 @@ function buildingInFront() {
   if (k === 3 && area > 2500 && H < 70 && (/mall|centre|center|plaza|galleria|shopping|market|square/i.test(bnm) || shopsInBuilding(bi).length >= 3 || (area > 9000 && !bnm)))
     return { type: 'mall', name: bnm || 'Shopping Centre', bi };
   // a high-rise: a lobby and elevators up to floors of apartments or offices
-  if ((k === 2 && H > 20) || ((k === 0 || k === 3) && H > 40)) return { type: 'tower', name: bnm || (k === 2 ? 'Apartment tower' : 'Office tower'), offices: k !== 2, floors: clamp(Math.floor(H / 3.3) - 1, 4, 60), bi };
+  if ((k === 2 && H > 9.5) || ((k === 0 || k === 3) && H > 40)) return { type: 'tower', name: bnm || (k === 2 ? (H > 20 ? 'Apartment tower' : 'Apartment building') : 'Office tower'), offices: k !== 2, floors: clamp(Math.floor(H / 3.3) - 1, 2, 60), bi };
   // the building's shop: always the same one, wherever you walk up to it (cached per building)
   // (a building with several shops in it: you pick which one from its directory)
   const seen = new Set(), inside = shopsInBuilding(bi).filter((s) => !seen.has(s.name) && seen.add(s.name)).slice(0, 10);
@@ -420,6 +421,8 @@ function buildingInFront() {
   if (inside.length) return { type: 'store', name: inside[0].name, kind: inside[0].kind, bi };
   void key;
   if (m.bFlags[bi] & 1) return { type: 'store', name: 'Corner Store', kind: 'convenience', bi };
+  // a mid-rise office block with no shop on the street: a lobby and stairs up to its floors
+  if ((k === 0 || k === 3) && H > 12 && area > 300) return { type: 'tower', name: bnm || 'Office building', offices: true, floors: clamp(Math.floor(H / 3.6) - 1, 2, 60), bi };
   // houses and apartments (and small unmarked buildings) are homes you can break into
   if (k === 1 || k === 2 || (k === 0 && area < 500 && m.bH[bi] < 14)) {
     // how well off the family is (homes.js): a mansion is a mansion from the street
@@ -525,7 +528,7 @@ function roomAdd(geo, mat, x, y, z, solid) { const me = new THREE.Mesh(geo, mat)
 function clearRoom() {
   if (ROOM.g) { scene.remove(ROOM.g); for (const d of ROOM.disp) d.dispose && d.dispose(); }
   for (const p of ROOM.people) scene.remove(p.g);
-  Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false });
+  Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false, stairs: null });
   if (typeof FCOPS !== 'undefined') for (const p of FCOPS.slice()) if (p.inRoom) removeFootCop(p);
   ROOM.door.z = ROOM.box.z0 + 0.4;
 }
@@ -657,6 +660,8 @@ function buildHomeRoom(home) {
   for (const [lx, lz] of [[2.6, 0.6], [3.8, 0.6], [2.6, 1.4], [3.8, 1.4]]) roomAdd(new THREE.BoxGeometry(0.05, 0.75, 0.05), roomMat('#5a3a22', 0.2), lx, 0.37, lz);
   // bookcase on the side wall
   roomAdd(new THREE.BoxGeometry(0.4, 2.0, 1.6), roomMat('#6a4a2a', 0.3), x0 + 0.25, 1.0, -1.0, { x0, x1: x0 + 0.5, z0: -1.85, z1: -0.15 });
+  // the stairs up to the bedrooms, along the right wall (floors.js)
+  if (!(home.shell && home.shell.front === 'wall') && typeof addStairs === 'function') addStairs(x1 - 0.6, -3.6, 0, 1, 4.4, 1.1, 3.2, pickC(['#8a6a4a', '#e8e4dc', '#6a4a30']));
   // valuables: where they'd really be
   const spots = [[-3.5, 0.75, -2.2, 'TV'], [3.0, 0.8, 1.0, 'Laptop'], [x0 + 0.45, 1.35, -0.6, 'Jewellery box'], [-3.2, 0.55, -2.15, 'Games console'], [5.0, 0.98, z1 - 0.35, 'Cash stash'], [-3.2, 0.42, 0.25, 'Watch']];
   for (const [x, y, z, nm] of spots) {
@@ -684,6 +689,7 @@ function mirrorRoom() {
   for (const s of ROOM.shelves) { if (s.x0 != null) { const a = -s.x1; s.x1 = -s.x0; s.x0 = a; } else s.x = -s.x; }
   ROOM.counter = { x: -ROOM.counter.x, z: ROOM.counter.z };
   if (ROOM.vault) ROOM.vault.x = -ROOM.vault.x;
+  if (ROOM.stairs) { ROOM.stairs.x = -ROOM.stairs.x; ROOM.stairs.dx = -ROOM.stairs.dx; }
 }
 function roomHurt(p, dmg, how) {
   if (p.kid) return;
@@ -703,14 +709,18 @@ function roomPanic() {
   if (ROOM.people.some((p) => p.role === 'guard' && !p.dead)) ROOM.alarm = true;
   for (const p of ROOM.people) if (!p.dead && !p.cower && p.role !== 'guard') { p.cower = true; if (Math.random() < 0.5) say(p, pick(Math.random, PED_SCREAM), false); }
 }
-function enterRoom(b) {
-  clearRoom();
+// the ground floor of a building (also when you come back down the stairs: floors.js)
+function buildBuildingRoom(b) {
   // malls and high-rises (levels.js) have more inside: shops off a concourse; a lobby, elevators, floors of apartments
   if (b.type === 'myhome') buildMyHome(b.prop); else if (b.type === 'mall') buildMall(b); else if (b.type === 'tower') buildLobby(b); else if (b.type === 'store') buildStoreRoom(b); else if (typeof buildHouse === 'function') buildHouse(b, b.tier ?? 1); else buildHomeRoom(b);
   if (b.type !== 'mall' && mulberry(b.bi * 97 + 13)() < 0.5) mirrorRoom();          // half the buildings have the layout the other way round
+}
+function enterRoom(b) {
+  clearRoom();
+  buildBuildingRoom(b);
   ROOM.door.z = ROOM.box.z0 + 0.4;
   const fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);
-  FOOT.store = { name: b.name, kind: b.kind || 'home', type: b.type, bi: b.bi, door: { x: FOOT.x - fx * 0.6, z: FOOT.z - fz * 0.6, yaw: FOOT.yaw + Math.PI }, wall: MAP && !FOOT.store ? wallPoint() : null, y: FOOT.y };
+  FOOT.store = { b, name: b.name, kind: b.kind || 'home', type: b.type, bi: b.bi, door: { x: FOOT.x - fx * 0.6, z: FOOT.z - fz * 0.6, yaw: FOOT.yaw + Math.PI }, wall: MAP && !FOOT.store ? wallPoint() : null, y: FOOT.y };
   FOOT.x = 0; FOOT.z = ROOM.door.z + 0.8; FOOT.yaw = 0; FOOT.camYaw = 0;
   camSnap = true;
   if (b.type === 'store') popup(ROOM.kind === 'store' ? `${b.name} · E at the counter, E at a shelf to pocket something` : `${b.name} · walk up to things: the key to press shows over them`, '');
@@ -721,6 +731,7 @@ function enterRoom(b) {
 }
 function homeArrive(name) {
   popup(`Broke into the ${name.toLowerCase()} · E to take things, a weapon out to rob people`, 'bad');
+  if (FOOT.store) FOOT.store.disturbed = true;
   sfx.glass && sfx.glass(0.5);
   // the family screams; someone calls the police unless you deal with them fast
   for (const p of ROOM.people) { if (p.role === 'guard') continue; p.cower = true; say(p, pick(Math.random, ['Who are you?!', 'Get out of our house!', 'Please, take anything!', "I'm calling 911!"]), false); }
@@ -941,11 +952,13 @@ function footFrame(dt = 1 / 60) {
   updateRideables(dt); updateFacadeDoors(dt);
   if (typeof fightFrame === 'function') fightFrame(dt);
   if (typeof jobsFrame === 'function') jobsFrame(dt);
+  if (typeof missionsFrame === 'function') missionsFrame(dt);
   bleedStep(peds, dt, (p) => p.g.position.y || 0);
   if (FOOT.store) bleedStep(ROOM.people, dt, () => STORE_Y);
   updateFootCops(dt);
   if (typeof updateParkedAir === 'function') updateParkedAir();
   if (!FOOT.on) { updateFootHud(); setKeyBubble(); return; }
+  if (typeof stationWalkIn === 'function') stationWalkIn(dt);        // (walking into a station: transit.js)
   let kb = null;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   if (FOOT.store) {
@@ -969,12 +982,12 @@ function footFrame(dt = 1 / 60) {
     else if (Math.abs(DRIVE.v) < 6) kb = ['F', 'Get out', V(u.x, 2.4, u.z)];
   } else if (FOOT.air) {
     const a = FOOT.air;
-    if (a.needsStart) kb = ['E', `Hold E: ${a.kind === 'heli' ? 'start the turbine' : 'start the engine'} ${Math.round((a.startT || 0) / (a.kind === 'heli' ? 3.2 : 3.8) * 100)}%`, V(a.x, a.y + 3.4, a.z)];
+    if (a.needsStart) kb = ['E', `Hold E: ${a.kind === 'heli' ? 'start the turbine' : 'start the engine'} ${Math.round((a.startT || 0) / (a.kind === 'heli' ? 3.2 : a.jet ? 5 : 3.8) * 100)}%`, V(a.x, a.y + 3.4, a.z)];
     else if (a.ground && Math.hypot(a.vx || 0, a.vz || 0) < 2) kb = ['F', 'Get out', V(a.x, a.y + 3.4, a.z)];
   } else if (!FOOT.menu && (FOOT.roof || aircraftNear())) {
     // up on a roof, or by an aircraft
     const ac = aircraftNear();
-    if (ac) kb = ['F', ac.kind === 'heli' ? 'Steal the helicopter' : 'Steal the plane', V(ac.x, ac.y + 3.6, ac.z)];
+    if (ac) kb = ['F', ac.own ? 'Get in' : ac.kind === 'heli' ? 'Steal the helicopter' : ac.jet ? 'Steal the airliner' : 'Steal the plane', V(ac.x, ac.y + 3.6, ac.z)];
     else if (FOOT.roof && FOOT.roof.tower) kb = ['E', 'Elevator down', V(FOOT.x, FOOT.y + 2, FOOT.z)];
   } else if (!FOOT.menu) {
     const p = nearestPedInFront(2.2), b = !p && buildingInFront(), fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);

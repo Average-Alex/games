@@ -315,11 +315,18 @@ function parkedState(pc) {
 }
 function carPrompt(car) {
   if (car.mapCar) return parkedState(car.mapCar).locked ? 'Locked: smash the window' : 'Try the door';
-  if (car.parked) return car.own ? 'Get in' : 'Get in';
+  if (car.lockedCar) return 'Locked: smash the window';
+  if (car.parked) return 'Get in';
   return car.kind === 'cop' ? 'Steal the police car' : 'Hijack';
 }
 // F at a car: parked ones are handled here (true); traffic goes to takeCar
 function tryCarDoor(car) {
+  if (!car.mapCar && car.lockedCar) {
+    FOOT.yaw = Math.atan2(car.x - FOOT.x, car.z - FOOT.z);
+    FOOT.busy = { t: 0, T: 1.0, label: 'Smashing the window', x: car.x, z: car.z, hit: 0.45, onHit: () => { sfx.glass && sfx.glass(0.7); sfx.thump && sfx.thump(0.4); }, done: () => { car.lockedCar = false; car.alarmT = 18; reportCrime(car.x, car.z, 0.8, true, { outside: true }); popup('The car alarm is going off!', 'cop'); takeCar(car); popup('Hold E to hotwire it', ''); } };
+    busyAnim('Punch_Cross');
+    return true;
+  }
   if (!car.mapCar) return false;
   const pc = car.mapCar, st = parkedState(pc);
   const done = () => {
@@ -365,7 +372,7 @@ function airStartStep(a, d) {
     a.startT = (a.startT || 0) + d; a.crankT = (a.crankT || 0) - d;
     if (a.crankT <= 0) { a.crankT = 0.5; sfx.crank && sfx.crank(false); }
     a.spin = Math.min(0.25, a.startT * 0.06);                          // (the blades or prop start to turn over)
-    if (a.startT >= (a.kind === 'heli' ? 3.2 : 3.8)) { a.needsStart = false; a.started = true; sfx.crank && sfx.crank(true); popup(a.kind === 'heli' ? 'Turbine lit: let the rotor wind up' : 'Engine running', 'good'); }
+    if (a.startT >= (a.kind === 'heli' ? 3.2 : a.jet ? 5 : 3.8)) { a.needsStart = false; a.started = true; sfx.crank && sfx.crank(true); popup(a.kind === 'heli' ? 'Turbine lit: let the rotor wind up' : 'Engine running', 'good'); }
   } else a.spin = Math.max(0, (a.spin || 0) - d * 0.05);
 }
 // a pilot or mechanic by the aircraft at an airfield or heliport (not on the roofs)

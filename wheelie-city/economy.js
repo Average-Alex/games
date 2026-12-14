@@ -100,6 +100,7 @@ function openPhone() {
   storeMenu.insertAdjacentHTML('beforeend', `<p style="margin:0 4px 4px;opacity:.7">Net worth ${money(netWorth())}${typeof JOB !== 'undefined' && JOB.on ? ` · on a job: ${JOB.title}` : ''}</p>`);
   const grid = document.createElement('div'); grid.className = 'ph-apps'; storeMenu.appendChild(grid);
   const app = (icon, bg, label, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<i style="background:${bg}">${icon}</i><span>${label}</span>`; b.disabled = !!dis; b.onclick = () => { sfx.tap && sfx.tap(); fn(); }; grid.appendChild(b); };
+  app('📇', '#a8264a', 'My guys', () => (typeof guysApp === 'function' ? guysApp() : null));
   app('💼', '#2a7a4a', 'Jobs', () => (typeof jobsApp === 'function' ? jobsApp() : null));
   app('🛒', '#c8502a', 'Market', openMarket);
   app('🏦', '#2a4a8a', 'Bank', bankApp);
@@ -245,8 +246,8 @@ function buildMyHome(prop) {
     // a chandelier, a gallery wall, a bar cart
     for (let k = 0; k < 14; k++) { const a = k / 14 * TAU; roomAdd(new THREE.SphereGeometry(0.06, 6, 5), ixGlowMat('#fff4d8'), (x0 + x1) / 2 + Math.cos(a) * 0.6, H - 0.9, z0 + D * 0.45 + Math.sin(a) * 0.6); }
     ixCyl(0.02, 0.02, 0.8, '#c8a040', (x0 + x1) / 2, H - 0.4, z0 + D * 0.45, false);
-    for (let i = 0; i < 6; i++) ixCyl(0.04, 0.04, 0.3, P(['#3a6a2a', '#8a4a1a', '#c8a040', '#a83a3a']), x0 + 6.4 + i * 0.12, 0.95, z0 + 0.6, false, 0.5);
-    ixBox(0.9, 0.8, 0.45, '#2a1a12', x0 + 6.7, 0.4, z0 + 0.6);
+    for (let i = 0; i < 6; i++) ixCyl(0.04, 0.04, 0.3, P(['#3a6a2a', '#8a4a1a', '#c8a040', '#a83a3a']), x0 + 0.45 + i * 0.12, 0.95, z0 + 2.4, false, 0.5);
+    ixBox(0.9, 0.8, 0.45, '#2a1a12', x0 + 0.75, 0.4, z0 + 2.4);
   }
   if (cat === 'mansion') {
     const plx = (x0 + x1) / 2 + 1, plz = z0 + D * 0.62;
@@ -255,6 +256,8 @@ function buildMyHome(prop) {
     ROOM.solids.push({ x0: plx - 3, x1: plx + 3, z0: plz - 1.7, z1: plz + 1.7 });
     ixBox(1.5, 0.3, 2.2, '#0c0c0e', x0 + 3, 0.85, z0 + D * 0.72); ixBox(1.3, 0.04, 0.2, '#f2f2f2', x0 + 3, 1.02, z0 + D * 0.72 - 1.15, false, 0.5);   // the piano
   }
+  // a house has an upstairs: the stairs along the front wall (floors.js)
+  if (cat !== 'studio' && cat !== 'penthouse' && typeof addStairs === 'function') addStairs(-2.2, z0 + 0.65, -1, 0, cat === 'mansion' ? 6 : 4.6, 1.2, H, wood);
   // your trophies: a shelf with a model of every car you own
   if (OWNED.cars.length) {
     ixBox(2.4, 0.05, 0.35, wood, x1 - 2.2, 1.5, z0 + 0.25, false);
@@ -408,6 +411,10 @@ function sellHome(h) {
 // ---------------------------------------------------------------- flying to another city
 function travelApp() {
   phoneScreen('✈️ Fly to…', airborne() ? `Leave ${C.name} behind: you'll come in over the new city, wanted level wiped` : 'Get airborne first: steal (or buy) a plane or helicopter and climb above 60 m');
+  if (!airborne() && typeof AIRDATA !== 'undefined' && AIRDATA && AIRDATA.runways.length) {
+    const rw = AIRDATA.runways.slice().sort((a, b) => Math.hypot(a.a[0] - S.x, a.a[1] - S.z) - Math.hypot(b.a[0] - S.x, b.a[1] - S.z))[0];
+    phoneBtn('GPS to the airport', fmtDist(Math.hypot(rw.a[0] - S.x, rw.a[1] - S.z)), { sub: 'The planes are on the aprons and at the runway ends: you can drive right out onto them', fn: () => { closeStoreMenu(); setDestination(rw.a[0], rw.a[1], `Runway ${rw.ref || ''}`.trim()); } });
+  }
   for (const [k, c] of Object.entries(CITIES)) {
     if (k === cityKey) continue;
     phoneBtn(c.name, airborne() ? 'Go' : '', { dis: !airborne(), sub: FOOT.air && FOOT.air.kind === 'heli' ? 'a long flight in a helicopter' : '', fn: () => flyToCity(k) });
@@ -441,6 +448,7 @@ async function flyToCity(key) {
   state = 'play'; show(null); $('#hud').hidden = false; travelVeil.hidden = true;
   lockPointer(); last = performance.now();
   popup(`Welcome to ${C.name}`, 'place');
+  if (typeof missionFlew === 'function') missionFlew(spec.kind, spec.own);
 }
 
 // ---------------------------------------------------------------- on the minimap: your homes and cars, the job

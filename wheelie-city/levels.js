@@ -31,7 +31,7 @@ function buildLobby(b) {
     ixBox(1.6, 2.5, 0.1, '#5a5e64', ex, 1.25, z1 - 0.06, false);
     ixBox(0.7, 2.25, 0.06, '#a8adb4', ex - 0.36, 1.13, z1 - 0.12, false, 0.5); ixBox(0.7, 2.25, 0.06, '#a8adb4', ex + 0.36, 1.13, z1 - 0.12, false, 0.5);
     ixSign([String(1 + Math.floor(r() * b.floors))], 0.5, 0.25, '#0a0a0a', '#ff8a3a', ex, 2.75, z1 - 0.03);
-    addSpot(ex, z1 - 1.2, 'Elevator', () => elevatorMenu(b, 0));
+    addSpot(ex, z1 - 1.2, b.floors <= 5 ? 'Stairs / elevator' : 'Elevator', () => elevatorMenu(b, 0));
   }
   ixSign([b.name], 4.2, 0.6, '#14151a', '#f2efe6', 4.2, 3.6, z1 - 0.03);
 }

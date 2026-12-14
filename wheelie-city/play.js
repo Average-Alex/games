@@ -1020,7 +1020,7 @@ function updateUnits(d) {
   for (const u of units) {
     if (!u.on || u.player) continue;               // (the car you're driving: drive.js moves it)
     const dist = Math.hypot(u.x - S.x, u.z - S.z);
-    if (dist > 330) { deactivate(u); continue; }
+    if (dist > 330 && !u.keep) { deactivate(u); continue; }     // (a mission's car stays where it is: missions.js)
     if (u.parked) continue;                          // a car you left: it stays put
     u.hitT -= d;
     const fx = Math.sin(u.yaw), fz = Math.cos(u.yaw);
@@ -1114,6 +1114,7 @@ function updateUnits(d) {
 }
 function busted() {
   popup('BUSTED', 'cop');
+  if (typeof missionEvent === 'function') missionEvent('busted');
   if (FOOT.on) {
     // arrested on foot: weapons taken, a fine out of your cash, back to the bike
     if (FOOT.store) leaveStore();
@@ -1467,7 +1468,7 @@ function updateHUD(dt) {
     street = `${esc(q.in ? lb.name : 'Sidewalk · ' + (lb.name || lb.ref))}${lb.ref && q.in ? `<span class="shield">${esc(lb.ref)}</span>` : ''}`;
   } else {
     const lc = landAt(S.x, S.z);
-    street = lc === 2 ? 'Park' : lc === 3 ? 'Woods' : lc === 4 ? 'Beach' : lc === 6 ? 'Front yards' : lc === 1 ? 'Water' : 'Off road';
+    street = typeof onAirfield === 'function' && onAirfield(S.x, S.z) ? 'Airfield' : lc === 2 ? 'Park' : lc === 3 ? 'Woods' : lc === 4 ? 'Beach' : lc === 6 ? 'Front yards' : lc === 1 ? 'Water' : 'Off road';
   }
   $('#street').innerHTML = street;
   // neighbourhood and municipality; announce when you cross into a new city

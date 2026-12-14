@@ -480,6 +480,7 @@ function reverseTrain() {
 }
 // Back on the street with your bike
 function finishWalkOut() {
+  if (WALK.fromFoot) { WALK.free = { u: F_u(WALK.F, WALK.F.W(WALK.F.hallStart - WALK.F.su * 3, GATE_LANE_V, 0)), v: GATE_LANE_V }; leaveStationOnFoot(); return; }
   const F = WALK.F, p = F.W(F.hallStart - 6, GATE_LANE_V, 0);
   WALK.on = false; S.riding = false; rig.root.visible = true;
   disposePeople(platPeople); platPeople = null;
@@ -608,8 +609,11 @@ function openDoorsAt(F, t) {
   return out;
 }
 // the floor height at (u, v) in the station, or null if that's not somewhere you can stand
-function stationFloorY(F, u, v, doors) {
+function stationFloorY(F, u, v, doors, gateOpen) {
   if (between(u, F.gateU + F.su * 0.9, F.eBot) && v >= HALL_V0 + 0.3 && v <= HALL_V1 - 0.3) return 0;
+  // the street end of the hall, and through the gates once they've opened for you
+  if (between(u, F.hallStart - F.su * 3, F.gateU - F.su * 0.9) && v >= HALL_V0 + 0.3 && v <= HALL_V1 - 0.3) return 0;
+  if (gateOpen && between(u, F.gateU - F.su * 0.95, F.gateU + F.su * 0.95) && v >= HALL_V0 + 0.3 && v <= HALL_V1 - 0.3) return 0;
   if (between(u, F.eBot, F.eTop) && v >= LANE_V0 + 0.2 && v <= LANE_V1 - 0.2) return F.escY(u);
   if (between(u, F.eTop - F.su * 0.2, F.eTop + F.su * 4.3) && v >= PLAT_V1 - 0.1 && v <= LANE_V1 - 0.2) return F.yP;
   if (Math.abs(u) <= PLAT_LEN / 2 - 1 && v >= PLAT_V0 + 0.3 && v <= PLAT_V1 - 0.25) return F.yP;
@@ -647,31 +651,34 @@ function freeStationStep(d) {
   const onEsc = between(W2.u, F.eBot, F.eTop) && W2.v >= LANE_V0 && W2.v <= LANE_V1;
   if (Math.abs(du) > 1e-4 && onEsc) W2.escDir = Math.sign(du);
   if (onEsc) du += W2.escDir * 0.75 * d;
-  const tryMove = (nu, nv) => { const y = stationFloorY(F, nu, nv, doors); if (y === null) return false; W2.u = nu; W2.v = nv; W2.y = y; return true; };
+  // the gates: they read your card as you walk up (in or out) and open; they close behind you
+  const nearGate = Math.abs(W2.u - F.gateU) < 2.6 && W2.v > HALL_V0 && W2.v < HALL_V1;
+  if (gate) { if (nearGate && gate.want < 1) { gate.want = 1; sfx.beep && sfx.beep(); popup((W2.u - F.gateU) * F.su < 0 ? 'Tapped in' : 'Tapped out', 'good'); } else if (!nearGate && gate.want > 0) gate.want = 0; }
+  const gateOpen = !gate || gate.open > 0.55;
+  const tryMove = (nu, nv) => { const y = stationFloorY(F, nu, nv, doors, gateOpen); if (y === null) return false; W2.u = nu; W2.v = nv; W2.y = y; return true; };
   if (!tryMove(W2.u + du, W2.v + dv)) { if (!tryMove(W2.u + du, W2.v)) tryMove(W2.u, W2.v + dv); }
   WALK.bob += (fw || st) ? d * (speed / 1.5) : 0;
+  W2.spd = (fw || st) ? speed : 0;
+  // out of the street end of the hall: back outside, on foot
+  if ((W2.u - F.hallStart) * F.su < -1.2) { leaveStationOnFoot(); prompt.hidden = true; return; }
   // into an open door: you're on the train
   const inDoor = W2.v < PLAT_V0 - 0.8 && doors.find((dd) => Math.abs(W2.u - dd.u) < DOOR_W / 2);
   if (inDoor) { boardFree(t, inDoor); prompt.hidden = true; return; }
   // prompts, and E: tap out at the gates, or rob someone waiting
   prompt.hidden = false;
-  const atGate = Math.abs(W2.u - (F.gateU + F.su * 1.6)) < 1.4 && Math.abs(W2.v - GATE_LANE_V) < 1.2;
   const victim = passengerInView(platPeople, 2.6);
   const ends = lineEnds(WALK.st), to = (WALK.dir > 0 ? ends.plus : ends.minus) || { name: 'end of the line' };
   let msg = esc(WALK.st.name);
-  if (atGate) msg = `<kbd>E</kbd> Tap out with your ${esc(L.card)}`;
-  else if (victim) msg = `<kbd>E</kbd> Rob them`;
+  if (victim) msg = `<kbd>E</kbd> Rob them`;
+  else if (!t && W2.v < PLAT_V1 + 0.5 && Math.abs(W2.y - F.yP) < 0.3) msg = `Waiting for the train to <b>${esc(to.name)}</b>`;
   else if (t) msg = t.atSt === WALK.st && t.dwell > 0 ? `Train to <b>${esc(to.name)}</b> · doors open: walk on` : `Train to <b>${esc(to.name)}</b> · ${Math.abs(stopAt(t, WALK.st) - t.s) > 30 ? `arriving in ${Math.max(1, Math.round(Math.abs(stopAt(t, WALK.st) - t.s) / Math.max(4, t.v || 8)))} s` : 'now arriving'}`;
-  prompt.innerHTML = msg + ` &nbsp; <span style="opacity:.6">WASD walk · mouse look</span>`;
+  const other = WALK.dir > 0 ? ends.minus : ends.plus;
+  prompt.innerHTML = msg + (onPlatform && other ? ` &nbsp; <kbd>F</kbd> other way (${esc(other.name)})` : '') + ` &nbsp; <span style="opacity:.6">WASD walk · Shift run · walk out the hall to leave</span>`;
+  if (keys.has('KeyF') && onPlatform && other) { keys.delete('KeyF'); if (WALK.train && WALK.train.atSt !== WALK.st) { WALK.train.mine = false; WALK.train.hold = false; } else if (WALK.train) WALK.train.hold = false; WALK.train = null; WALK.dir = -WALK.dir; popup(`Now waiting for the train to ${other.name}`, 'place'); }
   W2.eCd = Math.max(0, (W2.eCd || 0) - d);
   if (keys.has('KeyE') && W2.eCd <= 0) {
     keys.delete('KeyE');
-    if (atGate) {
-      // back through the gates (the normal walk out from here: tap, then out to the street)
-      const pts = pathOut(F, 0), gi = pts.findIndex((n) => n.tag === 'gate');
-      WALK.pts = [node(F.W(W2.u, W2.v, 0)), ...pts.slice(gi)]; WALK.i = 0; WALK.f = 0; WALK.free = null; WALK.stage = 'out';
-      if (WALK.train && !(RIDE.on && RIDE.train === WALK.train)) { WALK.train.hold = false; WALK.train.mine = false; WALK.train = null; }
-    } else if (victim) robPassenger(victim, platPeople);
+    if (victim) robPassenger(victim, platPeople);
   }
 }
 function boardFree(t, door) {
@@ -822,6 +829,7 @@ function updateTransit(d) {
   if (WALK.on) {
     updateWalk(d);
     if (WALK.on) { const p = walkPos(tmp); S.x = p.x; S.z = p.z; S.v = 0; }
+    stationFigure(d);
     unseenT += d * 2;
     return;
   }
@@ -853,7 +861,8 @@ function updateTransit(d) {
     const ends = lineEnds(st), opts = [];
     if (ends.plus) opts.push(`<kbd>E</kbd> to <b>${esc(ends.plus.name)}</b>`);
     if (ends.minus) opts.push(`<kbd>${ends.plus ? 'F' : 'E'}</kbd> to <b>${esc(ends.minus.name)}</b>`);
-    prompt.hidden = false; prompt.innerHTML = `${esc(st.name)} station · ${opts.join(' &nbsp; ')}`;
+    prompt.hidden = false; prompt.innerHTML = FOOT.on ? `${esc(st.name)} station · walk in through the entrance` : `${esc(st.name)} station · <kbd>E</kbd> hop off and walk in`;
+    void opts;
   } else prompt.hidden = true;
 }
 // E / F / V while near a station, walking or riding. Returns true if the key was used.
@@ -869,8 +878,10 @@ function transitKey(code) {
     return false;
   }
   if ((code === 'KeyE' || code === 'KeyF') && RIDE.near && !S.crashed) {
-    const ends = lineEnds(RIDE.near);
-    enterStation(RIDE.near, code === 'KeyE' ? (ends.plus ? 1 : -1) : -1);
+    // off the bike at the entrance, and in you walk
+    if (!FOOT.on && typeof hopOff === 'function') { hopOff(); if (!FOOT.on) return true; }
+    const F = stationFrame(RIDE.near), p = F.W(F.hallStart + F.su * 1, GATE_LANE_V, 0);
+    enterStationOnFoot(RIDE.near, p.x, p.z, F.ang + (F.su > 0 ? 0 : Math.PI));
     return true;
   }
   return false;
@@ -883,10 +894,13 @@ function transitLook(dx, dy) {
 const camE = new THREE.Euler(0, 0, 0, 'YXZ'), camQ = new THREE.Quaternion();
 function transitCamera(dt) {
   if (WALK.on) {
-    const p = walkPos(tmp), bob = Math.sin(WALK.bob * 6.5) * 0.035;
-    camera.position.set(p.x, p.y + 1.64 + bob, p.z);
-    camE.set(WALK.pitch, WALK.yaw, 0); camera.quaternion.setFromEuler(camE); camera.up.set(0, 1, 0);
-    camera.fov += (72 - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); camSnap = false;
+    // over your shoulder: a little behind and above, looking where you look
+    const p = walkPos(tmp), fx = -Math.sin(WALK.yaw), fz = -Math.cos(WALK.yaw), cp = Math.cos(WALK.pitch), back = 2.7;
+    const want = tmp2.set(p.x - fx * back * cp + Math.cos(WALK.yaw) * 0.35, p.y + 1.75 - Math.sin(WALK.pitch) * back, p.z - fz * back * cp - Math.sin(WALK.yaw) * 0.35);
+    if (camSnap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 12));
+    camera.position.copy(camPos); camera.up.set(0, 1, 0);
+    camera.lookAt(p.x + fx * 6, p.y + 1.5 + Math.sin(WALK.pitch) * 6, p.z + fz * 6);
+    camera.fov += (68 - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); camSnap = false;
     return;
   }
   const t = RIDE.train, ln = MAP.lines[t.line];
@@ -922,4 +936,50 @@ function transitCamera(dt) {
     camera.fov += (64 - camera.fov) * Math.min(1, dt * 3);
   }
   camera.updateProjectionMatrix(); camSnap = false;
+}
+
+// ---------------------------------------------------------------- walking in and out on your own two feet
+// (as yourself, seen from behind; the gates, the escalator, the platform and the trains as above)
+const F_u = (F, p) => (p.x - F.P.px) * F.ux + (p.z - F.P.pz) * F.uz;
+function enterStationOnFoot(st, x, z, yaw) {
+  if (WALK.on || RIDE.on || !FOOT.on || !FOOT.fig) return false;
+  const ends = lineEnds(st), dir = ends.plus ? 1 : -1, F = stationFrame(st), L = LIVERY[cityKey] || LIVERY.van;
+  const dx = x - F.P.px, dz = z - F.P.pz, u = dx * F.ux + dz * F.uz, v = clamp(dx * F.vx + dz * F.vz, HALL_V0 + 0.5, HALL_V1 - 0.5);
+  Object.assign(WALK, { on: true, pts: [node(new THREE.Vector3(x, 0, z))], i: 0, f: 0, st, F, dir, door: pickDoor(F, dir, L.cars), stage: 'free', train: null, bob: 0, pitch: -0.08, fromFoot: true });
+  WALK.free = { u, v, y: 0, escDir: F.su, eCd: 0.6 };
+  WALK.yaw = (yaw ?? FOOT.yaw) + Math.PI;
+  FOOT.on = false; FOOT.aiming = false; S.riding = true; S.v = 0; rig.root.visible = false;
+  fillPlatform(F);
+  popup(`${st.name} · ${TRANSIT[cityKey] || 'Train'}${stars() ? ' · the cops can’t follow you in here' : ''}`, 'place');
+  camSnap = true;
+  return true;
+}
+function leaveStationOnFoot() {
+  const F = WALK.F, W2 = WALK.free, p = F.W(Math.min(W2.u, F.hallStart) * 0 + F.hallStart - F.su * 3.5, W2.v || GATE_LANE_V, 0);
+  if (WALK.train) { WALK.train.hold = false; WALK.train.mine = false; }
+  disposePeople(platPeople); platPeople = null;
+  WALK.on = false; WALK.free = null; WALK.train = null; WALK.fromFoot = false;
+  S.riding = false; rig.root.visible = true;
+  Object.assign(FOOT, { on: true, x: p.x, z: p.z, y: 0, yaw: WALK.yaw + Math.PI, camYaw: WALK.yaw + Math.PI, camPitch: 0.15, v: 0, store: null, car: null, air: null });
+  if (FOOT.fig) { FOOT.fig.g.visible = true; personPlay(FOOT.fig, 'Idle_Loop', 0.2); }
+  camSnap = true;
+}
+// you, in the station: walking where the station says you are
+function stationFigure(d) {
+  const fig = FOOT.fig; if (!fig) return;
+  if (!WALK.on) { if (RIDE.on) fig.g.visible = false; return; }
+  const p = walkPos(tmp2);
+  fig.g.visible = true; fig.g.position.set(p.x, p.y, p.z); fig.g.rotation.set(0, WALK.yaw + Math.PI, 0);
+  const sp = WALK.free ? WALK.free.spd || 0 : (keys.has('KeyW') ? 1.4 : 0);
+  personPlay(fig, sp > 2 ? 'Jog_Fwd_Loop' : sp > 0 ? 'Walk_Loop' : 'Idle_Loop', 0.2, sp > 2 ? sp / 3.2 : sp > 0 ? sp / 1.3 : 1);
+  fig.mixer.update(d);
+}
+// on foot outside: walk into a station's entrance hall and you're in (checked a few times a second)
+let walkInT = 0;
+function stationWalkIn(dt) {
+  walkInT -= dt; if (walkInT > 0) return; walkInT = 0.2;
+  if (!MAP || !MAP.lines || !FOOT.on || FOOT.store || FOOT.car || FOOT.air || FOOT.roof || FOOT.busy || WALK.on || RIDE.on) return;
+  const st = stationNear(FOOT.x, FOOT.z, 70); if (!st) return;
+  const F = stationFrame(st), dx = FOOT.x - F.P.px, dz = FOOT.z - F.P.pz, u = dx * F.ux + dz * F.uz, v = dx * F.vx + dz * F.vz;
+  if (between(u, F.hallStart + F.su * 0.3, F.gateU - F.su * 1.2) && v > HALL_V0 + 0.2 && v < HALL_V1 - 0.2) enterStationOnFoot(st, FOOT.x, FOOT.z, FOOT.yaw);
 }

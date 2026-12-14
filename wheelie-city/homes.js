@@ -173,6 +173,8 @@ function buildWellOffHome(home, r, P) {
     ROOM.hold = { label: 'Cracking the safe', x: s.x, z: s.z, t: 0, T: 6, done: () => { lootedHomes.add(sKey); const amt = Math.round(800 + r() * 2200); addCash(amt); sfx.cash && sfx.cash(); popup(`The safe +$${amt.toLocaleString()}`, 'good'); } };
   });
   ixPlant(-side * 0.8, -4.3); ixPlant(side * 8.4, 5.8);
+  // the stairs up, along the front wall on the kitchen side (floors.js)
+  if (!(home.shell && home.shell.front === 'wall') && typeof addStairs === 'function') addStairs(-side * 2.6, -4.35, -side, 0, 4.6, 1.1, 3.4, st.wood);
   // the family
   const n = 2 + Math.floor(r() * 3), at = [[side * 5.2, 1.7, Math.PI], [kx, 0.3, 0], [0.8, 2.75, 0], [side * 3.0, z1 - 1.0, Math.PI], [-side * 3, -2, Math.PI * 0.6]];
   for (let i = 0; i < n; i++) addRoomPerson(home.bi * 13 + i, at[i][0], at[i][1], at[i][2], 'family');
@@ -194,6 +196,7 @@ function buildMansion(home, r, P) {
   for (let i = 0; i < 14; i++) ixBox(3.2, 0.2, 0.42, P(['#f2efe8', '#e8e0d0']), side * 6, 0.1 + i * 0.22, z1 - 7.5 + i * 0.42, i < 2);
   ixBox(7, 0.25, 3.2, '#f2efe8', side * 6, 3.2, z1 - 1.6, false); ixBox(7, 1.0, 0.06, gold, side * 6, 3.85, z1 - 3.2, false, 0.5);
   ROOM.solids.push({ x0: side * 6 - 1.6, x1: side * 6 + 1.6, z0: z1 - 7.7, z1: z1 });
+  if (typeof registerStairs === 'function') registerStairs(side * 6, z1 - 8.4, 0, 1);       // (it goes up: floors.js)
   // the gallery: paintings down the long wall, each worth a lot
   for (let i = 0; i < 3; i++) {
     const z = 0 + i * 4.5, wx = -side * 13.95;

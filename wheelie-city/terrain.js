@@ -41,7 +41,14 @@ function prepHeights() {
   HGT.h = null; HGT.key = MAP ? MAP.key : '';
   const R = MAP && HRAW[MAP.key]; if (!R) return;
   const { nx, nz, x0, z0, step } = R.meta, N = nx * nz, H = new Float32Array(N);
-  for (let i = 0; i < N; i++) H[i] = R.h[i] / 10;
+  // (the real relief, made a bit more dramatic: city hills read as hills from the saddle, the way a game city's do)
+  let base = 1e9; for (let i = 0; i < N; i++) base = Math.min(base, R.h[i] / 10);
+  // (easing back to the real heights over the last 1.5 km to the grid's edge, where the far terrain takes over)
+  const fade = Math.max(1, Math.round(1500 / step));
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const t = Math.min(1, Math.min(i, j, nx - 1 - i, nz - 1 - j) / fade), k = 1 + (RELIEF - 1) * t * t * (3 - 2 * t), q = j * nx + i;
+    H[q] = base + (R.h[q] / 10 - base) * k;
+  }
   // water: any of five samples in the cell (narrow rivers and creeks count too)
   const D = new Float32Array(N).fill(1e9), WL = new Float32Array(N), o = step * 0.3, inMap = (x, z) => x > MAP.gx0 && z > MAP.gz0 && x < MAP.gx0 + MAP.W * MAP.res && z < MAP.gz0 + MAP.H * MAP.res;
   let water = 0;
@@ -61,7 +68,7 @@ function prepHeights() {
       H[k] = WL[k] + Math.max(0, H[k] - WL[k]) * s;
     }
   }
-  // no street steeper than ~16% (the steepest real city streets): cut down anything sharper, from both directions
+  // no street steeper than ~20%: cut down anything sharper, from both directions
   const md = MAX_GRADE * step, mdd = md * Math.SQRT2;
   for (let pass = 0; pass < 2; pass++) {
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; let v = H[k]; if (i > 0) v = Math.min(v, H[k - 1] + md); if (j > 0) { v = Math.min(v, H[k - nx] + md); if (i > 0) v = Math.min(v, H[k - nx - 1] + mdd); if (i < nx - 1) v = Math.min(v, H[k - nx + 1] + mdd); } H[k] = v; }
@@ -69,7 +76,7 @@ function prepHeights() {
   }
   Object.assign(HGT, { h: H, nx, nz, x0, z0, inv: 1 / step });
 }
-const MAX_GRADE = 0.16;
+const MAX_GRADE = 0.2, RELIEF = 1.7;
 // the ground's height at (x, z): Catmull-Rom across the grid (smooth, no creases), clamped at the edges
 function GH(x, z) {
   const h = HGT.h; if (!h) return 0;
