@@ -323,6 +323,7 @@
       </div>
       <p class="note">Every street, highway, bridge, building and park comes from OpenStreetMap, so you can ride the real city and take the highway to the next one. Wheelies, tricks, near misses, red lights and sidewalk riding raise your wanted level when a cop sees it. Lose them for a bonus. Get boxed in while slow and you're busted. Bike stats are approximate.</p>
       <p class="note">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL.</p>
+      <p class="note">Cars by <a href="https://sketchfab.com/DanielZhabotinsky" target="_blank" rel="noopener">DanielZhabotinsky</a>; trucks and buses by <a href="https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465" target="_blank" rel="noopener">comrade1280</a>. Both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified for this game. People: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (MIT), modified.</p>
       <p class="note">Building heights: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL / CDLA). Textures and skies: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> and <a href="https://ambientcg.com" target="_blank" rel="noopener">ambientCG</a> (CC0). People and their animations: <a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0). Terrain: AWS Terrain Tiles (Mapzen; SRTM, USGS, NRCan). Imagery: USGS The National Map (public domain); Vancouver: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2024 by EOX IT Services GmbH</a> (CC BY-NC-SA 4.0, contains modified Copernicus Sentinel data 2024).</p>
       <p class="note warn" id="lockNote" hidden></p>
     </div>
@@ -371,38 +372,43 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-<script src="wheelie-city/core.js?v=1227a"></script>
-<script src="wheelie-city/gfx.js?v=1227a"></script>
-<script src="wheelie-city/daylight.js?v=1227a"></script>
-<script src="wheelie-city/modular.js?v=1227a"></script>
-<script src="wheelie-city/map.js?v=1227a"></script>
-<script src="wheelie-city/world.js?v=1227a"></script>
-<script src="wheelie-city/terrain.js?v=1227a"></script>
-<script src="wheelie-city/landmarks.js?v=1227a"></script>
-<script src="wheelie-city/vehicles.js?v=1227a"></script>
-<script src="wheelie-city/bike.js?v=1227a"></script>
-<script src="wheelie-city/audio.js?v=1227a"></script>
-<script src="wheelie-city/nav.js?v=1227a"></script>
-<script src="wheelie-city/people.js?v=1227a"></script>
-<script src="wheelie-city/life.js?v=1227a"></script>
-<script src="wheelie-city/transit.js?v=1227a"></script>
-<script src="wheelie-city/foot.js?v=1227a"></script>
-<script src="wheelie-city/interiors.js?v=1227a"></script>
-<script src="wheelie-city/shops.js?v=1227a"></script>
-<script src="wheelie-city/homes.js?v=1227a"></script>
-<script src="wheelie-city/levels.js?v=1227a"></script>
-<script src="wheelie-city/floors.js?v=1227a"></script>
-<script src="wheelie-city/footcops.js?v=1227a"></script>
-<script src="wheelie-city/drive.js?v=1227a"></script>
-<script src="wheelie-city/flow.js?v=1227a"></script>
-<script src="wheelie-city/physics.js?v=1227a"></script>
-<script src="wheelie-city/air.js?v=1227a"></script>
-<script src="wheelie-city/jet.js?v=1227a"></script>
-<script src="wheelie-city/wardrobe.js?v=1227a"></script>
-<script src="wheelie-city/fight.js?v=1227a"></script>
-<script src="wheelie-city/economy.js?v=1227a"></script>
-<script src="wheelie-city/jobs.js?v=1227a"></script>
-<script src="wheelie-city/missions.js?v=1227a"></script>
-<script src="wheelie-city/play.js?v=1227a"></script>
+<script src="wheelie-city/core.js?v=1232a"></script>
+<script src="wheelie-city/lighting.js?v=1232a"></script>
+<script src="wheelie-city/materials.js?v=1232a"></script>
+<script src="wheelie-city/gfx.js?v=1232a"></script>
+<script src="wheelie-city/daylight.js?v=1232a"></script>
+<script src="wheelie-city/modular.js?v=1232a"></script>
+<script src="wheelie-city/roads.js?v=1232a"></script>
+<script src="wheelie-city/map.js?v=1232a"></script>
+<script src="wheelie-city/world.js?v=1232a"></script>
+<script src="wheelie-city/terrain.js?v=1232a"></script>
+<script src="wheelie-city/landmarks.js?v=1232a"></script>
+<script src="wheelie-city/vehicles.js?v=1232a"></script>
+<script src="wheelie-city/cars.js?v=1232a"></script>
+<script src="wheelie-city/bike.js?v=1232a"></script>
+<script src="wheelie-city/audio.js?v=1232a"></script>
+<script src="wheelie-city/nav.js?v=1232a"></script>
+<script src="wheelie-city/people.js?v=1232a"></script>
+<script src="wheelie-city/folk.js?v=1232a"></script>
+<script src="wheelie-city/life.js?v=1232a"></script>
+<script src="wheelie-city/transit.js?v=1232a"></script>
+<script src="wheelie-city/foot.js?v=1232a"></script>
+<script src="wheelie-city/interiors.js?v=1232a"></script>
+<script src="wheelie-city/shops.js?v=1232a"></script>
+<script src="wheelie-city/homes.js?v=1232a"></script>
+<script src="wheelie-city/levels.js?v=1232a"></script>
+<script src="wheelie-city/floors.js?v=1232a"></script>
+<script src="wheelie-city/footcops.js?v=1232a"></script>
+<script src="wheelie-city/drive.js?v=1232a"></script>
+<script src="wheelie-city/flow.js?v=1232a"></script>
+<script src="wheelie-city/physics.js?v=1232a"></script>
+<script src="wheelie-city/air.js?v=1232a"></script>
+<script src="wheelie-city/jet.js?v=1232a"></script>
+<script src="wheelie-city/wardrobe.js?v=1232a"></script>
+<script src="wheelie-city/fight.js?v=1232a"></script>
+<script src="wheelie-city/economy.js?v=1232a"></script>
+<script src="wheelie-city/jobs.js?v=1232a"></script>
+<script src="wheelie-city/missions.js?v=1232a"></script>
+<script src="wheelie-city/play.js?v=1232a"></script>
 </body>
 </html>

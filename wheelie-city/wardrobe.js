@@ -24,6 +24,7 @@ function saveLook() {
 // A figure dressed in a look: the body, clothes, hair (and beard), with an animation mixer
 function makeFigure(look) {
   if (!PEOPLE.ready) return null;
+  if (FOLK.ok) return folkFigure(look);
   const kind = look.sex === 'female' ? 'female' : 'male';
   const root = THREE.SkeletonUtils.clone(PEOPLE[kind].scene);
   let body = null; const extras = [];
@@ -72,7 +73,7 @@ function buildWardrobeRoom() {
   add(new THREE.BoxGeometry(2.2, 2.6, 0.08), L('#2a2420', 0.2), 0, 1.45, 4.42);
   add(new THREE.PlaneGeometry(2.0, 2.4), new THREE.MeshStandardMaterial({ color: '#cfd8dc', roughness: 0.03, metalness: 1 }), 0, 1.45, 4.37, Math.PI);
   // clothing racks down both sides, hung with shirts in every colour
-  const rail = new THREE.MeshStandardMaterial({ color: '#c8ccd0', roughness: 0.3, metalness: 0.9 });
+  const rail = surfaceFor(new THREE.MeshStandardMaterial({ color: '#c8ccd0', roughness: 0.3, metalness: 0.9 }));
   for (const sx of [-3.6, 3.6]) {
     add(new THREE.CylinderGeometry(0.02, 0.02, 4, 8).rotateX(Math.PI / 2), rail, sx, 1.75, 0);
     for (const z of [-2, 2]) add(new THREE.CylinderGeometry(0.02, 0.02, 1.75, 8), rail, sx, 0.875, z);

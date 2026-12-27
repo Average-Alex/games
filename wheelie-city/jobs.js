@@ -9,7 +9,7 @@
 
 const JOB = { on: false, kind: '', title: '', stage: '', pay: 0, tip: 0, t: 0, limit: 0, pick: null, drop: null, ped: null, note: '' };
 const JOB_STATS = store.get('wc-jobs', { done: 0, earned: 0 });
-const CHOP_PRICE = { hatch: 1200, sedan: 1800, suv: 2600, pickup: 2200, van: 1500, lux: 9000, coupe: 15000, super: 30000 };
+const CHOP_PRICE = { hatch: 1200, sedan: 1800, suv: 2600, pickup: 2200, van: 1500, muscle: 7000, truck: 2800, bus: 3500, lux: 9000, coupe: 15000, super: 30000 };
 
 const jobHud = document.createElement('div'); jobHud.id = 'jobHud'; jobHud.hidden = true;
 (document.querySelector('#stage') || document.body).append(jobHud);

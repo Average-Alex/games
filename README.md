@@ -5,6 +5,52 @@ Browser games, published at https://average-alex.github.io/games/
 - `wheelie-city.html` + `wheelie-city/`: Wheelie City, an e-moto wheelie game on real city streets (Vancouver, LA, Las Vegas, Miami, New York).
 - `ridgeline-rush.html`: Ridgeline Rush.
 
+## Wheelie City: graphics overhaul (in progress; 2026-12-26, not committed or pushed yet)
+
+Done in stages: lighting, materials, roads, cars, people, bike, buildings, clutter, effects, optimisation.
+
+**Stage 1, lighting** (`lighting.js`, plus `core.js` and `gfx.js`)
+- Two layers of sun shadow: a sharp one round you, and a wide one out to 300 m on High and Ultra. On Ultra, shadows soften with distance from what casts them.
+- One film curve (`FILM_GLSL` in `core.js`) on every quality level. On Ultra light stays linear until the colour grade.
+- Sun, shade and exposure over the day are set in `LIGHT` and `balance()`. Each city's colour grade is in `GRADE`.
+- Daytime punch (`LIGHT.day`): stronger sun, deeper contrast and colour, shops lit all day, and on Ultra sun glare with light shafts (`rayMat` in `gfx.js`).
+- Four samples a pixel on Ultra. Bounced light is weaker, and its dot pattern is gone.
+
+**Stage 2, materials** (`materials.js`, plus the road shader `addWetRoad` in `map.js`)
+- `surface(material, kind)` lays a photographed surface over any colour: grain, bumps, roughness and shade in the crevices, then streaks, scratches, rust, dust and rain. The kinds are in the `SURFACES` table. It works by position in metres, so models need no texture coordinates. Low skips it.
+- Roads: cracks, repair patches and oil. Pavements: gum and spills. Road paint wears through.
+- Walls: brick, stucco, siding, concrete and rusting steel at full sharpness. The red of a facade's roughness map marks wall, not window.
+- Car paint (`carPaintMat`): metal flakes, clear coat, road dust; windows and black trim get their own look. Cloth has a weave and creases.
+- New CC0 textures come from `tools/fetch_assets.py` (`textures`); the script also draws the wear, grime and cloth-fold maps itself (`drawn`, `folds`).
+
+**Stage 3, roads** (`roads.js`, plus `buildBase` and `addWetRoad` in `map.js`)
+- `roadSheet()` draws one sheet of street details with their bumps: manholes, drains, cover plates, lane arrows, bike symbols, skid marks, tar-sealed cracks, trench repairs, leaves. `roadDecals()` lays them out, one mesh per tile. Not on Low.
+- Each stretch of road knows its lanes (`laneInfo`), so tyre tracks, oil lines, gutter dirt and slab joints follow them.
+- Curbs are 3 m stones with a gutter; painted near some corners; pavements ramp down at crossings with a bumpy yellow plate.
+- `GeoBuf.face()` turns triangles the right way up. Without it the pavement on one side of each street was black.
+
+**Stage 4, cars** (`cars.js`, plus `vehicles.js`, `drive.js`, `economy.js` and `map.js`)
+- 23 real models (`CAR_MODELS`): 15 cars, and 8 trucks and buses. They're used for traffic, parked cars, police and the cars you drive. `TRAFFIC_MIX` and `PARKED_MIX` set how common each one is.
+- One shader (`carMaterial`) does paint, flakes, clear coat, dust, scratches, rust, rain, dents and lamps. `carLook` gives each car its own mix; `dentCar` pushes in the side that was hit.
+- Drawn in batches by `carsFrame()`, just before each frame: three levels of detail by distance, a soft shadow underneath, spinning and steering wheels, brake lights, signals and sirens. Low and Medium load half-size textures.
+- If the models can't load, the old simple cars come back.
+- Trucks and buses have dark windows with nothing inside. Police motorbikes and helicopters are still simple shapes.
+- Rebuild from the downloaded `.glb` files: `python -I tools/build_car_textures.py <glb folder> <work folder>`, then `node tools/build_cars.mjs <glb folder> <work folder> <meshoptimizer folder> <driver.json>`. The driver is the game's own pedestrian, saved in a sitting pose.
+
+Car model credits (also on the start screen). Both are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and were simplified, repacked and recoloured for this game:
+- The 15 cars: [DanielZhabotinsky](https://sketchfab.com/DanielZhabotinsky) on Sketchfab.
+- The trucks and buses: [Generic civil service vehicles pack](https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465) by comrade1280.
+
+**Stage 5, people** (`folk.js`, plus `people.js`, `life.js`, `wardrobe.js`, `footcops.js`, `foot.js` and `play.js`)
+- 44 realistic people with skeletons (`FOLK`): pedestrians, office and shop workers, police, children, and you. They have their own faces, hair and clothes, and most outfits are recoloured (`folkMat`), so a crowd repeats less.
+- Motion capture for standing, walking, running, talking, phoning, texting, dancing and cheering. `folkAlive` adds blinking, eyes and heads that follow you, and moving jaws.
+- Limp bodies in crashes and when somebody is knocked down: `ragStart`, `ragStep`, `ragEnd`. Looks only; where a body ends up is still decided by the crash code.
+- Three levels of detail. Low loads 12 people, Medium 20, High 32, Ultra all; most of them load while you play.
+- If they can't load, the old simple people come back.
+- Files are in `wheelie-city/assets/people/rb/`. To rebuild: `python -I tools/build_people_textures.py <download folder> <work folder>`, then `node tools/build_people.mjs <download folder> <work folder> <node_modules with three 0.128 and fflate> <node_modules with meshoptimizer>`. `tools/people.json` lists who is used.
+
+People and most movements: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence (`wheelie-city/assets/people/rb/LICENSE.md`), simplified and recoloured for this game.
+
 ## Wheelie City: gravity, day and night, living streets (2026-12-26)
 
 **Physics** (`physics.js`, plus the hills in `terrain.js`). Nothing is glued to the road any more. Every vehicle, and you on foot, has a real height and vertical speed.

@@ -74,8 +74,10 @@ function buildPeds() {
 }
 const pedEdge = (e) => { const R = RC[MAP.eCls[e]]; return R.walk || R.path; };
 function spawnPed(p) {
+  if (FOLK.ok) folkSwap(p);
   p.kid = !!(p.model && p.model.kid);
   if (p.kid) return spawnKid(p);
+  if (p.model && p.model.folk && p.model.folk.rag) { p.model.folk.rag = null; p.model.cur = p.model.curA = null; }
   p.hp = 100; p.bleedT = 0; p.hits = 0;          // (a fresh person each time the slot is reused)
   if (typeof rollTemper === 'function') rollTemper(p);   // scared, tough, a knife, a gun (fight.js)
   for (let tries = 0; tries < 10; tries++) {
@@ -116,7 +118,8 @@ function updatePeds(d) {
     if (p.dead) {
       // down for good: lies there a while, then is gone
       p.deadT += d;
-      if (p.model) { p.animT = (p.animT || 0) + d; if (p.animT > 0.05) { p.model.mixer.update(p.animT); p.animT = 0; } }
+      if (p.model && p.model.folk && p.model.folk.rag) { if (p.model.folk.rag.t < 9) ragStep(p.model.folk, d, p.x, p.z, p.x, p.z); }
+      else if (p.model) { p.animT = (p.animT || 0) + d; if (p.animT > 0.05) { p.model.mixer.update(p.animT); p.animT = 0; } }
       if (p.deadT > 30 || dist > 120) { p.on = false; p.g.visible = false; p.dead = false; p.bleedT = 0; p.hits = 0; }
       continue;
     }
@@ -132,6 +135,14 @@ function updatePeds(d) {
       k.rot += k.spin * d;
       if (p.model) {
         // a real person: thrown (tumbling), then the fall animation takes over on the ground
+        const F = p.model.folk;
+        if (F) {        // (limp: folk.js)
+          if (!F.rag) { p.body.rotation.set(0, 0, 0); ragStart(F, p.g.position.x, p.g.position.z, [k.vx, k.vy, k.vz], -k.spin * 0.6, Math.atan2(k.vx, k.vz)); p.model.mixer.stopAllAction(); p.model.cur = p.model.curA = null; }
+          p.g.position.set(p.x, 0.03, p.z); ragStep(F, d, p.x, p.z, p.x, p.z);
+          if (p.hp <= 0 && k.down > 0.4) { p.knock = null; killPed(p, p.x - k.vx, p.z - k.vz); continue; }
+          if (k.down > 3) { p.knock = null; ragEnd(F); snapPed(p); say(p, pick(Math.random, PED_CURSES), false); }
+          continue;
+        }
         p.g.position.set(p.x, k.y, p.z);
         if (k.y > 0.05) { p.body.rotation.x = k.rot * 0.4; personPlay(p.model, 'Hit_Chest', 0.1); }
         else { p.body.rotation.x = lerp(p.body.rotation.x, 0, Math.min(1, d * 8)); personPlay(p.model, 'Death01', 0.15); }
@@ -192,8 +203,8 @@ function updatePeds(d) {
     if (p.model) {
       // real animation clips: walking (brisk walkers jog), standing about, chatting on the phone, and the odd dancer
       const m = p.model;
-      if (walking) personPlay(m, p.v > 1.55 ? 'Jog_Fwd_Loop' : p.busy === 'phone' ? 'Walk_Formal_Loop' : 'Walk_Loop', 0.3, (p.v > 1.55 ? p.v / 3.2 : p.v / 1.3) / (m.size || 1));
-      else personPlay(m, p.pose === 'phone' || p.pose === 'text' ? 'Idle_Talking_Loop' : p.dance ? 'Dance_Loop' : 'Idle_Loop', 0.4, 1);
+      if (walking) personPlay(m, p.v > 1.55 ? 'Jog_Fwd_Loop' : p.busy === 'phone' ? 'Walk_Formal_Loop' : 'Walk_Loop', 0.3, (p.v > 1.55 ? p.v / 3.2 : p.v / 1.3) / (m.stride || m.size || 1));
+      else personPlay(m, p.pose === 'phone' ? (m.folk ? 'Phone_Loop' : 'Idle_Talking_Loop') : p.pose === 'text' ? (m.folk ? 'Text_Loop' : 'Idle_Talking_Loop') : p.watch && m.folk && S.theta > 0.3 ? 'Cheer_Loop' : p.dance ? 'Dance_Loop' : 'Idle_Loop', 0.4, 1);
       // animate the ones near you every frame, the far ones less often
       p.animT = (p.animT || 0) + d;
       if (dist < 70 || p.animT > 0.1) { m.mixer.update(p.animT); p.animT = 0; }
@@ -216,7 +227,7 @@ function updatePeds(d) {
     p.g.rotation.y += wrapPi(p.yaw - p.g.rotation.y) * Math.min(1, d * 8);
     if (p.idle <= 0 && p.watch) p.watch = null;
     // getting hit
-    if (!S.crashed && !S.riding && p.hitCd <= 0 && S.v > 1.5 && !p.kid) {
+    if (!S.crashed && !S.riding && p.hitCd <= 0 && S.v > 1.5 && !p.kid && bikeAbove(p.x, p.z) < 1.5) {      // (jump over them and you miss)
       const B = BIKES[bikeKey], hx = S.x + fx * B.L * 0.5, hz = S.z + fz * B.L * 0.5;
       if (Math.hypot(p.x - hx, p.z - hz) < 0.75) hitPed(p);
     }
@@ -293,6 +304,8 @@ function bleedStep(list, d, gyOf) {
 function killPed(p, fromX, fromZ) {
   p.dead = true; p.deadT = 0; p.flee = null; p.knock = null; p.idle = 0; p.watch = null; p.fight = null; p.post = null;
   if (p.arms) pedArm(p, null);
+  // already lying there: they stay as they fell
+  if (p.model && p.model.folk && p.model.folk.rag) { bloodPool(p.x, p.g.position.y, p.z); reportCrime(p.x, p.z, 1.4, false); panic(p.x, p.z, 35); return; }
   // knocked back a little, away from the hit
   const ax = p.x - fromX, az = p.z - fromZ, L = Math.hypot(ax, az) || 1;
   p.x += ax / L * 0.4; p.z += az / L * 0.4; p.yaw = Math.atan2(-ax, -az);

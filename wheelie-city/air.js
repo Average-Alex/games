@@ -25,7 +25,7 @@ function geoToMap(lat, lon) {
 
 // ---------------------------------------------------------------- models
 const AIR_MAT = {};
-function airMat(c, rough = 0.4, metal = 0.3) { return AIR_MAT[c + rough + metal] || (AIR_MAT[c + rough + metal] = new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal })); }
+function airMat(c, rough = 0.4, metal = 0.3) { return AIR_MAT[c + rough + metal] || (AIR_MAT[c + rough + metal] = surface(new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal }), 'hull', { own: 1, dust: 0.15 })); }
 const AIR_GLASS = new THREE.MeshStandardMaterial({ color: '#0c1218', roughness: 0.05, metalness: 0.9, envMapIntensity: 1.6 });
 const AIR_PAINTS = ['#e9ecef', '#c8202a', '#1f3f7a', '#f2c230', '#1a1a1e', '#2a6a4a'];
 function airMesh(geo, mat, x, y, z, parent) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; }

@@ -56,7 +56,7 @@ function buildBike() {
   const bodyCol = riderLook.bike === 'stock' ? B.color : riderLook.bike, accent = M(B.accent, 0.4, 0.1), frame = M(B.frame, 0.35, 0.7);
   // glossy clear-coated plastics and paint, real rubber texture on the tyres
   const paint = quality === 'low' ? M(bodyCol, 0.35, 0.25) : new THREE.MeshPhysicalMaterial({ color: bodyCol, roughness: 0.45, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.1 });
-  shiny(paint);
+  shiny(surface(paint, 'paint', { dust: 0.25, s: 1.2, dustY: 0.3 }));
   const black = M('#141518', 0.6, 0.2), rubber = M('#121212', 0.92, 0, gearTex('rubber', 6, 1)), alloy = M('#b3bac0', 0.3, 0.85), gold = M('#d6a64f', 0.25, 0.85);
   const chrome = M('#d8dde2', 0.18, 1.0), engineM = M('#3c3f44', 0.45, 0.7), fin = M('#7d8186', 0.4, 0.8), pipeM = M(st === 'mx2' ? '#3b3632' : '#c9ccd0', 0.35, 0.9);
   const lamp = new THREE.MeshBasicMaterial({ color: '#fff6dc', toneMapped: false }), tailLamp = new THREE.MeshBasicMaterial({ color: '#ff2a2a', toneMapped: false });

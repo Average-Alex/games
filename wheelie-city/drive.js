@@ -5,7 +5,7 @@
 
 const DRIVE = { v: 0, steer: 0, yaw: 0, hp: 100, smokeT: 0, rpm: 850, gear: 1, thr: 0 };
 // top speed (m/s) and pull for each body: everyday cars do 150-170 km/h; the dealership's best does 340
-const CAR_PERF = { hatch: { top: 44, acc: 6.2 }, sedan: { top: 47, acc: 6.8 }, suv: { top: 45, acc: 6.4 }, pickup: { top: 44, acc: 6.0 }, van: { top: 38, acc: 5.0 }, lux: { top: 70, acc: 9.5 }, coupe: { top: 82, acc: 11.5 }, super: { top: 94, acc: 14 } };
+const CAR_PERF = { hatch: { top: 44, acc: 6.2 }, sedan: { top: 47, acc: 6.8 }, suv: { top: 45, acc: 6.4 }, pickup: { top: 44, acc: 6.0 }, van: { top: 38, acc: 5.0 }, muscle: { top: 66, acc: 9 }, truck: { top: 34, acc: 4.2 }, bus: { top: 28, acc: 3.2 }, lux: { top: 70, acc: 9.5 }, coupe: { top: 82, acc: 11.5 }, super: { top: 94, acc: 14 } };
 const CAR_DRIVER_LINES = ['Hey! My car!!', 'Get out of my car!', 'Somebody stop him!', 'Are you serious?!', 'Help! Carjacking!'];
 
 // the nearest car you could get into: close to its side, not going fast
@@ -28,11 +28,10 @@ function carToTake() {
 // a parked map car becomes a real one: the instance is hidden, its hitbox removed, a car model put in its place
 const OWN_CARS = [];
 function realizeParked(pc) {
-  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  pc.body.setMatrixAt(pc.k, zero); pc.wh.setMatrixAt(pc.k, zero); pc.body.instanceMatrix.needsUpdate = true; pc.wh.instanceMatrix.needsUpdate = true;
+  if (pc.body) { const zero = new THREE.Matrix4().makeScale(0, 0, 0); pc.body.setMatrixAt(pc.k, zero); pc.wh.setMatrixAt(pc.k, zero); pc.body.instanceMatrix.needsUpdate = true; pc.wh.instanceMatrix.needsUpdate = true; }
   const oi = pc.t.obs ? pc.t.obs.indexOf(pc.ob) : -1; if (oi >= 0) pc.t.obs.splice(oi, 1);
   TAKEN_PARKED.add(parkedKey(pc.x, pc.z)); parkedCars.splice(parkedCars.indexOf(pc), 1);
-  const mdl = buildCarModel(pc.type, carPaint[pc.ci % carPaint.length]); mdl.g.userData.tilt = true; scene.add(mdl.g);
+  const mdl = buildCarModel(pc.type, carPaint[pc.ci % carPaint.length], pc.look ? { model: pc.look.model } : {}); if (pc.look) mdl.g.userData.car = pc.look; mdl.g.userData.tilt = true; scene.add(mdl.g);
   mdl.g.position.set(pc.x, roadY(3), pc.z); mdl.g.rotation.set(0, pc.a, 0);
   const u = { g: mdl.g, body: mdl.body, T: mdl.T, kind: 'car', on: true, parked: true, own: true, x: pc.x, z: pc.z, yaw: pc.a, v: 0, mode: 'free', e: -1, honkCd: 0, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0 };
   units.push(u); OWN_CARS.push(u);
@@ -129,7 +128,7 @@ function driveStep(d) {
   if (stepUp || carBlocked(u, nx, nz, nyaw, upH)) {
     // a wall: crunch and bounce back
     const hit = Math.abs(D.v);
-    if (hit > 3) { sfx.metal(Math.min(1, hit / 20)); S.shake = Math.max(S.shake, Math.min(0.5, hit * 0.03)); D.hp -= hit * 1.6; if (hit > 10) spawnSparks(nx, 0.6, nz, 0, 0, 10); }
+    if (hit > 3) { dentCar(u, Math.sin(nyaw) * Math.sign(D.v), Math.cos(nyaw) * Math.sign(D.v), hit * 0.8); sfx.metal(Math.min(1, hit / 20)); S.shake = Math.max(S.shake, Math.min(0.5, hit * 0.03)); D.hp -= hit * 1.6; if (hit > 10) spawnSparks(nx, 0.6, nz, 0, 0, 10); }
     D.v = -D.v * 0.2;
   } else { u.x = nx; u.z = nz; D.yaw = nyaw; }
   u.yaw = D.yaw; u.v = Math.abs(D.v);
@@ -167,7 +166,8 @@ function driveStep(d) {
   const q = roadQuery(u.x, u.z, 12), ry = q.in ? roadY(RC[MAP.eCls[q.e]].rank) : 0;
   carBody(u, D, d, a, yawRate, ry);         // its height, springs, jumps and landings (physics.js)
   const lx = Math.cos(u.yaw), lz = -Math.sin(u.yaw);
-  F.x = u.x + lx * 0.37; F.z = u.z + lz * 0.37; F.yaw = u.yaw; F.y = u.g.position.y - 0.45;
+  const seat = u.g.userData.car && u.g.userData.car.M.sit, sx = seat ? seat[0] : 0.37, sz = seat ? seat[2] : 0;
+  F.x = u.x + lx * sx + fx * sz; F.z = u.z + lz * sx + fz * sz; F.yaw = u.yaw; F.y = u.g.position.y + (seat ? seat[1] - 0.03 : -0.45);
   F.fig.mixer.update(d);
   updateSpeedo();
 }

@@ -435,42 +435,45 @@ function setupMapMaterials() {
   const asphaltAvg = TEX.asphalt_c ? texAverage(TEX.asphalt_c) : new THREE.Color(0.5, 0.5, 0.5);
   MM.roadTint = 1 / Math.max(0.05, (asphaltAvg.r + asphaltAvg.g + asphaltAvg.b) / 3);
   MM.road = low ? new THREE.MeshLambertMaterial({ map: MM.asphalt, vertexColors: true })
-    : new THREE.MeshStandardMaterial({ map: MM.asphalt, normalMap: TEX.asphalt_n || null, roughnessMap: TEX.asphalt_r || null, vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.8 });
+    : new THREE.MeshStandardMaterial({ map: MM.asphalt, normalMap: TEX.asphalt_n || null, roughnessMap: TEX.asphalt_m || null, vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.8 });
   if (!low) addWetRoad(MM.road);
   // the road colours in CITIES are dark tints; scale so the photo keeps its own brightness: real dry asphalt is a
   // mid-dark grey (about 10% reflectance), not black
-  MM.road.color.setScalar(Math.min(8, MM.roadTint * 2.6));
+  MM.road.color.setScalar(Math.min(8, MM.roadTint * 1.95));
   MM.walk = low ? new THREE.MeshLambertMaterial({ map: MM.concreteTex, vertexColors: true, side: THREE.DoubleSide })
-    : new THREE.MeshStandardMaterial({ map: MM.concreteTex, normalMap: TEX.sidewalk_n || null, roughnessMap: TEX.sidewalk_r || null, vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.6 });
-  if (!low) addWetRoad(MM.walk);
+    : new THREE.MeshStandardMaterial({ map: MM.concreteTex, normalMap: TEX.sidewalk_n || null, roughnessMap: TEX.sidewalk_m || null, vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.6 });
+  if (!low) addWetRoad(MM.walk, true);
   MM.curb = low ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
-    : new THREE.MeshStandardMaterial({ map: TEX.sidewalk_c || null, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
-  MM.mark = nearer(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: DAY.dyn ? '#000000' : '#222222' }), 0.997); nearer(MM.road, 0.9985);
+    : nearer(surface(new THREE.MeshStandardMaterial({ map: curbTexture(), vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0, envMapIntensity: 0.5 }), 'concrete', { s: 2, day: [0.28, 0.5], gum: 0.5 }), 0.9966);
+  MM.decal = low ? null : roadDecalMat();        // manholes, drains, arrows, skid marks (roads.js)
+  MM.mark = nearer(solid('mark', { vertexColors: true, emissive: DAY.dyn ? '#000000' : '#222222', roughness: 0.75, envMapIntensity: 0.4 }, { day: [1, 0.72] }), 0.997); nearer(MM.road, 0.9985);
   MM.water = streetWater(new THREE.MeshStandardMaterial({ color: C.land.water, roughness: 0.14, metalness: 0.25, transparent: true, opacity: 0.93 }));
   // pitched house roofs: real roof tiles (tinted per house: slate grey and brown, terracotta in the sunny cities)
   MM.tiles = low ? new THREE.MeshLambertMaterial({ map: TEX.rooftiles_c || null, vertexColors: true, side: THREE.DoubleSide })
-    : new THREE.MeshStandardMaterial({ map: TEX.rooftiles_c || null, normalMap: TEX.rooftiles_n || null, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, envMapIntensity: 0.5 });
-  MM.roof = low ? new THREE.MeshLambertMaterial({ map: TEX.roofgravel_c || null, vertexColors: true, side: THREE.DoubleSide })
-    : new THREE.MeshStandardMaterial({ map: TEX.roofgravel_c || null, normalMap: TEX.roofgravel_n || null, vertexColors: true, side: THREE.DoubleSide, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.5 });
+    : surface(new THREE.MeshStandardMaterial({ map: TEX.rooftiles_c || null, normalMap: TEX.rooftiles_n || null, vertexColors: true, side: THREE.DoubleSide, roughness: 0.95, metalness: 0, envMapIntensity: 0.5 }), 'concrete', { t: 'rooftiles', uv: [2.2, 2.2], s: 2.2, flat: 1, n: 0, r: 0.6, v: 0.8, gum: 0.4, day: [1, 1.6] });
+  // (flat roofs: pale gravel and old roofing felt, stained where the rain stands; much paler by day than by night)
+  MM.roof = low ? new THREE.MeshLambertMaterial({ map: TEX.roofgravel_c || null, color: '#a0a0a0', vertexColors: true, side: THREE.DoubleSide })
+    : solid('concrete', { vertexColors: true, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.5 }, { t: 'roofgravel', top: 1, s: 4, c: 0.9, v: 0.9, drip: 0.8, gum: 0.6, day: [0.12, 0.62] });
   // facades: real photographed towers, and composed photo walls with windows for everything lower (world.js)
   const fm = facadeMaterials();
   MM.walls = fm.mats;
   MM.wallTex = fm.disp;
-  MM.concrete = new THREE.MeshLambertMaterial({ color: '#a8a49c', side: THREE.DoubleSide });
-  MM.dome = new THREE.MeshLambertMaterial({ color: '#eceae4', side: THREE.DoubleSide });
-  MM.glass = new THREE.MeshLambertMaterial({ color: '#a8c8d8', transparent: true, opacity: 0.35, side: THREE.DoubleSide });
-  MM.busSign = new THREE.MeshLambertMaterial({ color: '#1f5fbf' });
-  MM.parkedPaint = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35, metalness: 0.4, vertexColors: true });
-  MM.track = new THREE.MeshLambertMaterial({ vertexColors: true });
-  MM.tunnel = new THREE.MeshLambertMaterial({ color: '#3b3d41', side: THREE.DoubleSide, emissive: '#101113' });
+  MM.concrete = solid('castconc', { color: '#a8a49c', side: THREE.DoubleSide });
+  MM.dome = solid('stucco', { color: '#dcd9d0', side: THREE.DoubleSide });
+  MM.glass = low ? new THREE.MeshLambertMaterial({ color: '#a8c8d8', transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+    : solid('hull', { color: '#8fb0bf', transparent: true, opacity: 0.38, side: THREE.DoubleSide, roughness: 0.08, envMapIntensity: 1.3 }, { c: 0, n: 0.02, drip: 0.8, r: 0.6 });
+  MM.busSign = solid('hull', { color: '#1f5fbf', roughness: 0.45 });
+  MM.parkedPaint = low ? new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35, metalness: 0.4, vertexColors: true }) : carPaintMat('#ffffff', 0.5);
+  MM.track = solid('castconc', { vertexColors: true });
+  MM.tunnel = solid('castconc', { color: '#3b3d41', side: THREE.DoubleSide, emissive: '#101113' });
   MM.tunnelLamp = new THREE.MeshBasicMaterial({ color: '#fff1c8', side: THREE.DoubleSide });
-  MM.platform = new THREE.MeshLambertMaterial({ color: '#b9b6ae' });
-  MM.stationFloor = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  MM.stationMetal = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 });
-  MM.stationDark = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#0a1a33' });
-  MM.canopy = new THREE.MeshLambertMaterial({ color: '#d8dbdf' });
-  MM.metal = new THREE.MeshLambertMaterial({ color: '#8d949a', side: THREE.DoubleSide });
-  MM.pole = new THREE.MeshLambertMaterial({ color: '#3c3f45' });
+  MM.platform = solid('floor', { color: '#b9b6ae' }, { wet: 0.6 });
+  MM.stationFloor = solid('floor', { vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 });
+  MM.stationMetal = solid('hull', { vertexColors: true, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 });
+  MM.stationDark = solid('room', { vertexColors: true, side: THREE.DoubleSide, emissive: '#0a1a33' });
+  MM.canopy = solid('steel', { color: '#c8cbcf', roughness: 0.55, metalness: 0.2 });
+  MM.metal = solid('steel', { color: '#8d949a', side: THREE.DoubleSide, roughness: 0.5, metalness: 0.55 });
+  MM.pole = solid('post', { color: '#3c3f45', roughness: 0.55, metalness: 0.3 });
   MM.lamp = new THREE.MeshBasicMaterial({ color: night ? '#ffe2a8' : '#d9d4c6', toneMapped: !night }); if (night) MM.lamp.color.multiplyScalar(2.2);   // glowing at night (bloom)
   MM.trunk = low ? new THREE.MeshLambertMaterial({ map: TEX.bark_c || null, color: '#c8b8a8' }) : new THREE.MeshStandardMaterial({ map: TEX.bark_c || null, normalMap: TEX.bark_n || null, color: '#c8b8a8', roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
   MM.palmTrunk = low ? new THREE.MeshLambertMaterial({ map: TEX.palmbark_c || null }) : new THREE.MeshStandardMaterial({ map: TEX.palmbark_c || null, normalMap: TEX.palmbark_n || null, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
@@ -482,33 +485,53 @@ function setupMapMaterials() {
   for (const k of ['leaf', 'conifer', 'frond']) MM[k + 'Depth'] = MM[k].userData.depth;
   // front yards: hedges (leafy core plus the leaf cards), stucco garden walls
   MM.hedge = low ? new THREE.MeshLambertMaterial({ map: hedgeTexture(MM.leafTex) }) : new THREE.MeshStandardMaterial({ map: hedgeTexture(MM.leafTex), roughness: 0.9, metalness: 0, envMapIntensity: 0.5 });
-  MM.gardenWall = low ? new THREE.MeshLambertMaterial({ map: TEX.plaster_c || null }) : new THREE.MeshStandardMaterial({ map: TEX.plaster_c || null, normalMap: TEX.plaster_n || null, roughness: 0.92, metalness: 0 });
-  MM.sigBox = new THREE.MeshLambertMaterial({ color: '#1d1f22' });
-  MM.sigOff = new THREE.MeshLambertMaterial({ color: '#262626' });
+  MM.gardenWall = low ? new THREE.MeshLambertMaterial({ map: TEX.plaster_c || null }) : solid('stucco', { color: '#d2ccc2' }, { drip: 0.35 });
+  MM.sigBox = solid('post', { color: '#1d1f22', roughness: 0.6 });
+  MM.sigOff = solid('hull', { color: '#262626', roughness: 0.3 });
   MM.sigR = new THREE.MeshBasicMaterial({ color: '#ff2a1a' }); MM.sigY = new THREE.MeshBasicMaterial({ color: '#ffb000' }); MM.sigG = new THREE.MeshBasicMaterial({ color: '#2dff8a' });
   MM.signs = C.signs.map(([t, c]) => { const tex = signTexture(t, c); return new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); });
   // neon tubes (vertex colour per building), bright enough to bloom
   MM.neon = C.neon || DAY.dyn ? new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, color: new THREE.Color(2.2, 2.2, 2.2) }) : null;
-  MM.parts = low ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0.05, envMapIntensity: 0.6 });
+  MM.parts = low ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) : solid('trim', { vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0.05 });
   MM.landCol = Object.fromEntries(Object.entries(C.land).map(([k, v]) => [k, new THREE.Color(v)]));
   applyWetness();
 }
 // Rain: roads and pavements darken and turn glossy, with standing water in the low spots (from a noise mask)
 const NEON_COL = ['#ff2d8a', '#36e0ff', '#ffc23a', '#b45cff', '#ff5a2a', '#4dff8a', '#ffffff'].map((c) => new THREE.Color(c));
 const WET = { value: 0 };
-function addWetRoad(mat) {
+function addWetRoad(mat, walk) {
+  // Age (tools/fetch_assets.py draws the wear maps): asphalt gets cracks, square repair patches and oil, in some places
+  // much more than others; pavements get gum, spills and a few cracks. Two sizes at two angles, so no pattern shows.
+  const wear = [
+    'float big = texture2D(detailMap, vWetUV * 0.0123).g, mid = texture2D(detailMap, vWetUV.yx * 0.071).g; vec3 wa = texture2D(wearMap, vWetUV * 0.05).rgb, wb = texture2D(wearMap, vec2(vWetUV.x * 0.8 - vWetUV.y * 0.6, vWetUV.x * 0.6 + vWetUV.y * 0.8) * 0.0317 + 0.37).rgb;',
+    walk ? 'vec3 gr = texture2D(grimeMap, vWetUV * 0.167).rgb; float crack = max(wa.r, wb.r) * smoothstep(0.55, 0.75, big) * 0.8, oil = max(wa.b * 0.5, wb.b * 0.45) + gr.g * 0.75, patchK = 0.0;'
+      : 'float crack = max(wa.r * smoothstep(0.36, 0.6, big), wb.r * smoothstep(0.62, 0.42, big) * 0.85), oil = max(wa.b, wb.b * 0.7), patchK = max(wa.g, wb.g * smoothstep(0.4, 0.6, mid));',
+    // what the traffic does to it, lane by lane: tyres polish and darken two tracks, engines drip between them, dirt washes
+    // to the gutter, the seams between the paved strips open up, and concrete highways are cut in slabs
+    walk ? '' : 'float pale = smoothstep(0.09, 0.2, vColor.r); if (vLane.z > 1.0) { float ln = floor(vLane.z * 0.1), lw = vLane.z - ln * 10.0, hl = ln * lw * 0.5, o = vLane.x, lx = o / lw + ln * 0.5, u = fract(lx), d = (u - 0.5) * lw, inl = 1.0 - smoothstep(hl - 0.15, hl + 0.15, abs(o));\n' +
+      'float n1 = texture2D(detailMap, vec2(vLane.y * 0.009, floor(lx) * 0.37 + 0.1)).g, n2 = texture2D(detailMap, vec2(vLane.y * 0.06, o * 0.4)).g, t1 = (abs(d) - 0.78) / 0.3, c1 = d / 0.3;\n' +
+      'float tr = exp(-t1 * t1) * inl * (0.45 + n1), ce = exp(-c1 * c1) * inl * (0.25 + n1 * 0.8 + n2 * 0.5); diffuseColor.rgb *= (1.0 - 0.2 * tr) * (1.0 - 0.26 * ce); roughnessFactor *= 1.0 - 0.18 * tr; oil = max(oil, ce * 0.3); crack *= 1.0 - 0.45 * tr;\n' +
+      'float jd = (0.5 - abs(u - 0.5)) * lw, fw = fwidth(vLane.x) + 0.006; crack = max(crack, (1.0 - smoothstep(0.004, 0.012 + fw, jd)) * inl * smoothstep(0.42, 0.62, n1 * 0.6 + n2 * 0.4) * 0.9 * min(1.0, 0.03 / fw));\n' +
+      'float sj = abs(fract(vLane.y / 4.6 + 0.5) - 0.5) * 4.6, fs = fwidth(vLane.y) + 0.006; crack = max(crack, pale * (1.0 - smoothstep(0.006, 0.014 + fs, sj)) * min(1.0, 0.04 / fs) * 1.3);\n' +
+      'float edge = smoothstep(1.1, 0.1, vLane.w - abs(o)) * (0.35 + 0.75 * n2); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.1, 0.08), edge * 0.5 * (1.0 - pale)); roughnessFactor = mix(roughnessFactor, 1.0, edge); }',
+    'diffuseColor.rgb *= (0.8 + 0.4 * big) * (0.86 + 0.28 * mid) * (1.0 - 0.52 * crack) * (1.0 - 0.42 * patchK) * (1.0 - 0.45 * oil);',
+    walk ? 'diffuseColor.rgb *= mix(1.0, 1.65, srDay);'
+      // (footpaths and bridge decks use this material too, in pale colours: the brightening meant for dark asphalt is taken back)
+      : '#ifdef USE_COLOR\ndiffuseColor.rgb *= 1.0 - 0.62 * smoothstep(0.09, 0.2, vColor.r) * srDay;\n#endif'].join('\n');
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.wearMap = srfTex('wear_w'); sh.uniforms.grimeMap = srfTex('grime_w'); sh.uniforms.srDay = SRF.day;
     sh.uniforms.wetK = WET; sh.uniforms.ssrOn = GU.ssrK; sh.uniforms.sheen = SHEEN; sh.uniforms.detailMap = { value: detailTex };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWetUV;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWetUV = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float wetK, ssrOn, sheen; uniform sampler2D detailMap; varying vec2 vWetUV;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat puddle = smoothstep(0.52, 0.6, texture2D(detailMap, vWetUV * 0.035).g) * wetK;\nroughnessFactor = mix(0.8 + 0.2 * roughnessFactor, mix(0.32, 0.04, puddle), wetK);\ndiffuseColor.rgb *= 1.0 - 0.38 * wetK - 0.2 * puddle;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWetUV; attribute vec4 aLane; varying vec4 vLane;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = aLane; vWetUV = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLane; uniform float wetK, ssrOn, sheen, srDay; uniform sampler2D detailMap, wearMap, grimeMap; varying vec2 vWetUV;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + wear + '\nroughnessFactor *= 1.0 - 0.45 * oil * (1.0 - wetK);\nfloat puddle = smoothstep(0.52, 0.6, texture2D(detailMap, vWetUV * 0.035).g) * wetK;\nroughnessFactor = mix(0.55 + 0.45 * roughnessFactor, mix(0.32, 0.04, puddle), wetK);\ndiffuseColor.rgb *= 1.0 - 0.38 * wetK - 0.2 * puddle;')
       // dry asphalt and concrete barely mirror the sky; wet ones do
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= mix(0.22, 0.6, wetK) + 0.4 * puddle;\n#endif')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n#ifdef USE_ROUGHNESSMAP\nreflectedLight.indirectDiffuse *= 0.25 + 0.75 * texelRoughness.r;\n#endif')
       // (how much of a mirror this spot is, kept in the picture's alpha for the reflections on Ultra: gfx.js)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 1.0 - step(0.5, ssrOn) * max(wetK * (0.42 + 0.55 * puddle), sheen);');
   };
-  mat.customProgramCacheKey = () => 'wet-road';
+  mat.customProgramCacheKey = () => walk ? 'wet-walk' : 'wet-road';
 }
 const SHEEN = { value: 0 };             // (street lamps have a faint shine on even a dry road)
 function applyWetness() { WET.value = WX.wet; SHEEN.value = 0.16 * DAY.lit; }
@@ -699,6 +722,7 @@ function buildingColor(b, style) {
 }
 
 // ---- base: ground, water, roads, sidewalks, buildings, bridges, barriers, elevated rail
+const _tc = new THREE.Color();
 function buildBase(t) {
   const m = MAP, g = new THREE.Group(), disp = [], X0 = t.i * TILE, Z0 = t.j * TILE;
   const addMesh = (geo, mat, opts = {}) => { const me = new THREE.Mesh(geo, mat); me.receiveShadow = true; if (opts.cast) me.castShadow = true; g.add(me); disp.push(geo); return me; };
@@ -748,7 +772,13 @@ function buildBase(t) {
   }
 
   // Roads and sidewalks
-  const rb = new GeoBuf(true, true), sw = new GeoBuf(true, true), rails = new GeoBuf(), fascia = new GeoBuf(), barr = new GeoBuf(), curb = new GeoBuf(true), lineObs = [];
+  const rb = new GeoBuf(true, true, true), sw = new GeoBuf(true, true), rails = new GeoBuf(), fascia = new GeoBuf(), barr = new GeoBuf(), curb = new GeoBuf(true, quality !== 'low'), lineObs = [], ramps = [], fancy = quality !== 'low';
+  // a stretch of road between two points of its middle line, right normals and distances along given
+  const roadQuad = (x0, z0, m0x, m0z, s0, x1, z1, m1x, m1z, s1, hw, y, col, pack) => {
+    const A = [x0 - m0x * hw, z0 - m0z * hw, -hw, s0], B = [x1 - m1x * hw, z1 - m1z * hw, -hw, s1], Cc = [x1 + m1x * hw, z1 + m1z * hw, hw, s1], D = [x0 + m0x * hw, z0 + m0z * hw, hw, s0];
+    for (const q of [A, Cc, B, A, D, Cc]) rb.v(q[0], y, q[1], 0, 1, 0, col, q[0] / 7, q[1] / 7, [q[2], q[3], pack, hw]);
+  };
+  const colGutter = new THREE.Color(C.walk).lerp(new THREE.Color(C.concrete), 0.55), colStone = new THREE.Color(C.walk).multiplyScalar(1.15), colZone = { la: '#8e2f27', miami: '#b98f26', van: '#b08a2c', vegas: '#8e2f27', nyc: '' }[cityKey]
   const colCurb = new THREE.Color(C.walk).multiplyScalar(1.08);
   const colRoad = new THREE.Color(C.road), colConc = new THREE.Color(C.concrete), colWalk = new THREE.Color(C.walk), colPath = new THREE.Color(C.path), colPlaza = new THREE.Color(C.walk).lerp(new THREE.Color('#ffffff'), 0.1);
   const concreteHwy = cityKey === 'la' || cityKey === 'vegas';
@@ -757,7 +787,7 @@ function buildBase(t) {
     const e = m.pE[i], R = RC[m.eCls[e]], hw = m.eHW[e], y = roadY(R.rank), fl = m.eFlag[e];
     const ax = m.px[i], az = m.pz[i], bx = m.px[i + 1], bz = m.pz[i + 1], amx = m.mx[i], amz = m.mz[i], bmx = m.mx[i + 1], bmz = m.mz[i + 1];
     const col = R.path ? (m.eCls[e] === 14 ? colPlaza : colPath) : (R.hwy && concreteHwy) ? colConc : colRoad;
-    const tint = col.clone().multiplyScalar(0.92 + hash2(e, 1, 3) * 0.12);
+    const tint = col.clone().multiplyScalar(0.92 + hash2(e, 1, 3) * 0.12), pack = lanePack(e), d0 = m.pc[i], d1 = m.pc[i + 1];
     // The city is flat, so a bridge is drawn at street level. Where one passes over another street (the footbridges
     // across the Strip, overpasses) its railings, side walls and, for footbridges, its deck would stand across that
     // street as a wall. Those stretches are left open.
@@ -768,7 +798,7 @@ function buildBase(t) {
         const f0 = k / n, f1 = (k + 1) / n, P = (f) => [ax + (bx - ax) * f, az + (bz - az) * f, amx + (bmx - amx) * f, amz + (bmz - amz) * f];
         const [x0, z0, m0x, m0z] = P(f0), [x1, z1, m1x, m1z] = P(f1), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, cmx = (m0x + m1x) / 2, cmz = (m0z + m1z) / 2;
         const midOver = under(cx, cz);
-        if (!(R.path && midOver)) rb.flat(x0 - m0x * hw, z0 - m0z * hw, x1 - m1x * hw, z1 - m1z * hw, x1 + m1x * hw, z1 + m1z * hw, x0 + m0x * hw, z0 + m0z * hw, y, tint, 1 / 7);
+        if (!(R.path && midOver)) roadQuad(x0, z0, m0x, m0z, lerp(d0, d1, f0), x1, z1, m1x, m1z, lerp(d0, d1, f1), hw, y, tint, pack);
         for (const s of [-1, 1]) {
           const o = hw + 0.15;
           if (midOver || under(cx + cmx * o * s, cz + cmz * o * s)) continue;
@@ -779,7 +809,7 @@ function buildBase(t) {
           fascia.wall(x0 + m0x * o2 * s, z0 + m0z * o2 * s, x1 + m1x * o2 * s, z1 + m1z * o2 * s, -1.6, y + 0.05, cmx * s, cmz * s);
         }
       }
-    } else rb.flat(ax - amx * hw, az - amz * hw, bx - bmx * hw, bz - bmz * hw, bx + bmx * hw, bz + bmz * hw, ax + amx * hw, az + amz * hw, y, tint, 1 / 7);
+    } else roadQuad(ax, az, amx, amz, d0, bx, bz, bmx, bmz, d1, hw, y, tint, pack);
     if (R.walk && !(fl & (F_BRIDGE | F_TUNNEL))) {
       const w = hw + 2.6;
       sw.flat(ax - amx * w, az - amz * w, bx - bmx * w, bz - bmz * w, bx + bmx * w, bz + bmz * w, ax + amx * w, az + amz * w, 0.03, colWalk, 1 / 5);
@@ -792,7 +822,26 @@ function buildBase(t) {
           const a0 = P(lo, sd * hw), a1 = P(hi, sd * hw), b0 = P(lo, sd * w), b1 = P(hi, sd * w);
           sw.flat(a0[0], a0[1], a1[0], a1[1], b1[0], b1[1], b0[0], b0[1], CURB, colWalk, 1 / 5);
           const cnx = -sd * (amx + bmx) / 2, cnz = -sd * (amz + bmz) / 2;
-          curb.wall(a0[0], a0[1], a1[0], a1[1], y - 0.02, CURB, cnx, cnz, colCurb);
+          if (!fancy) { curb.wall(a0[0], a0[1], a1[0], a1[1], y - 0.02, CURB, cnx, cnz, colCurb); continue; }
+          // the curb: a face, a stone top, and the concrete gutter beside it; painted (no stopping) near the corners
+          const cuts = [lo]; if (colZone) { if (skA && lo < skA + 6 && hi > skA + 6) cuts.push(skA + 6); if (skB && hi > L - skB - 6 && lo < L - skB - 6) { if (L - skB - 6 > cuts[cuts.length - 1]) cuts.push(L - skB - 6); } } cuts.push(hi);
+          for (let q = 0; q < cuts.length - 1; q++) {
+            const c0 = cuts[q], c1 = cuts[q + 1], mid = (c0 + c1) / 2, zone = colZone && ((skA && mid < skA + 6) || (skB && mid > L - skB - 6)) && hash2(e, sd + 3, 44) < 0.6, cc = zone ? _tc.set(colZone) : colStone;
+            const f0 = P(c0, sd * hw), f1 = P(c1, sd * hw), t0 = P(c0, sd * (hw + 0.17)), t1 = P(c1, sd * (hw + 0.17)), g0 = P(c0, sd * (hw - 0.44)), g1 = P(c1, sd * (hw - 0.44)), u0 = c0 / 12, u1 = c1 / 12;
+            curb.wall(f0[0], f0[1], f1[0], f1[1], y - 0.02, CURB + 0.004, cnx, cnz, cc, u0, u1, 0, 1);
+            const strip = (A, B, Cc, D, yy, col) => { for (const [p, u] of [[A, u0], [Cc, u1], [B, u1], [A, u0], [D, u0], [Cc, u1]]) curb.v(p[0], yy, p[1], 0, 1, 0, col, u, 0.5); };
+            strip(f0, f1, t1, t0, CURB + 0.004, cc); strip(g0, g1, f1, f0, y + 0.022, colGutter);
+          }
+          // where the pavement ends at a corner it ramps down to the street, with the bumpy yellow plate across it
+          const PX = (s, off) => { const f = (s - s0) / ((s1 - s0) || 1e-6); return [ax + (bx - ax) * f + amx * off, az + (bz - az) * f + amz * off]; };
+          for (const [s, dir] of [[skA > s0 && skA < s1 ? lo : -1, -1], [L - skB < s1 && L - skB > s0 && skB ? hi : -1, 1]]) {
+            if (s < 0) continue;
+            const T = 1.25, h0 = P(s, sd * hw), h1 = P(s, sd * w), l0 = PX(s + dir * T, sd * hw), l1 = PX(s + dir * T, sd * w), tri = (A, ya, B, yb, Cc, yc, cl, bf) => { for (const [p, yy] of [[A, ya], [B, yb], [Cc, yc]]) bf.v(p[0], yy, p[1], 0, 1, 0, cl, bf === sw ? p[0] / 5 : 0.05, bf === sw ? p[1] / 5 : 0.5); };
+            tri(h0, CURB, h1, CURB, l1, 0.036, colWalk, sw); tri(h0, CURB, l1, 0.036, l0, 0.036, colWalk, sw);
+            tri(h0, CURB, l0, 0.036, h0, 0.03, colStone, curb); tri(h1, CURB, l1, 0.036, h1, 0.03, colStone, curb);
+            const cx = (l0[0] + l1[0]) / 2, cz = (l0[1] + l1[1]) / 2, tx = (bx - ax) / (Math.hypot(bx - ax, bz - az) || 1), tz = (bz - az) / (Math.hypot(bx - ax, bz - az) || 1);
+            ramps.push([cx + tx * dir * 0.34, cz + tz * dir * 0.34, tx, tz, 1.5, 0.047]);
+          }
         }
       }
     }
@@ -848,8 +897,9 @@ function buildBase(t) {
     }
   }
   if (!rb.empty) addMesh(rb.build(), MM.road);
-  if (!sw.empty) addMesh(sw.build(), MM.walk);
-  if (!curb.empty) addMesh(curb.build(), MM.curb);
+  if (!sw.empty) addMesh(sw.face().build(), MM.walk);
+  if (!curb.empty) addMesh(curb.face().build(), MM.curb);
+  t.ramps = ramps;
   if (!rails.empty) addMesh(rails.build(), MM.metal);
   if (!fascia.empty) addMesh(fascia.build(), MM.concrete);
   if (!barr.empty) addMesh(barr.build(), MM.concrete);
@@ -1207,7 +1257,6 @@ function dirFromNode(n, adjEntry) {
 function buildDetail(t) {
   const m = MAP, g = new THREE.Group(), disp = [], X0 = t.i * TILE, Z0 = t.j * TILE, obs = [], signNames = [], signals = [];
   const white = new THREE.Color('#e9e6df'), yellow = new THREE.Color('#e6b928');
-  const wearPatch = new THREE.Color('#3a3936'), wearCrack = new THREE.Color('#151516'), wearMetal = new THREE.Color('#4a4842');
   const mk = new GeoBuf(true);
   const segs = m.tSeg.get(t.key) || [];
   // strip along segment i between distances sa..sb (edge distances) at lateral offset o, width w
@@ -1221,7 +1270,8 @@ function buildDetail(t) {
     const e = m.pE[i], cls = m.eCls[e], R = RC[cls], fl = m.eFlag[e];
     if (R.path || cls === 8 || cls === 7) continue;
     const L = m.eLen[e], y = roadY(R.rank) + 0.012, s0 = m.pc[i], s1 = m.pc[i + 1];
-    const skipA = m.nodeDeg[m.eA[e]] >= 3 ? m.nodeHW[m.eA[e]] + 1.5 : 0, skipB = m.nodeDeg[m.eB[e]] >= 3 ? m.nodeHW[m.eB[e]] + 1.5 : 0;
+    // (at the lights the lines stop at the stop line, clear of the crosswalk)
+    const skip = (n) => m.nodeDeg[n] >= 3 ? m.nodeHW[n] + (m.nflag[n] && !R.hwy ? 4.5 : 1.5) : 0, skipA = skip(m.eA[e]), skipB = skip(m.eB[e]);
     const lo = Math.max(s0, skipA), hi = Math.min(s1, L - skipB);
     if (hi <= lo) continue;
     const one = fl & F_ONEWAY, laneTot = m.eLanes[e] || (one && R.lanes > 2 && !R.hwy ? R.lanes / 2 : R.lanes), lw = R.lw;
@@ -1238,20 +1288,8 @@ function buildDetail(t) {
       if (ew > lw * per - 0.2 && ew > 2.6) { strip(i, lo, hi, ew, 0.12, white, y); strip(i, lo, hi, -ew, 0.12, white, y); }
       for (let k = 1; k < per; k++) { dashes(k * lw); dashes(-k * lw); }
     }
-    // wear: darker repaired patches, sealed cracks (thin black lines), manhole covers; a little under the paint
-    if (R.hwy || quality === 'low') continue;
-    const hwR = m.eHW[e] - 0.4, yw = y - 0.005;
-    for (let s = Math.ceil(lo / 7) * 7; s < hi; s += 7) {
-      const h1 = hash2(e * 7 + Math.round(s), 3, 41), h2 = hash2(e * 7 + Math.round(s), 5, 42), h3 = hash2(e * 7 + Math.round(s), 7, 43);
-      if (h1 < 0.09) { const len = 1.2 + h2 * 3, w = 0.8 + h3 * 1.8, o = (h2 - 0.5) * 2 * Math.max(0, hwR - w / 2); strip(i, s, Math.min(hi, s + len), o, w, wearPatch, yw); }
-      else if (h1 < 0.36) { const len = 2 + h3 * 5, o = (h2 - 0.5) * 2 * hwR; strip(i, s, Math.min(hi, s + len * 0.5), o, 0.035, wearCrack, yw); strip(i, s + len * 0.5, Math.min(hi, s + len), o + (h3 - 0.5) * 0.25, 0.035, wearCrack, yw); }
-      else if (h1 > 0.93) {
-        // a manhole cover in a lane: a ring of quads round the centre
-        const o = (h2 < 0.5 ? -1 : 1) * lw * 0.5, s0 = m.pc[i], L = m.pc[i + 1] - s0 || 1e-6, f = clamp((s + 1 - s0) / L, 0, 1);
-        const px = m.px[i] + (m.px[i + 1] - m.px[i]) * f + m.mx[i] * o, pz = m.pz[i] + (m.pz[i + 1] - m.pz[i]) * f + m.mz[i] * o;
-        for (let a = 0; a < 8; a++) { const a0 = a / 8 * TAU, a1 = (a + 1) / 8 * TAU, r = 0.36; mk.flat(px, pz, px, pz, px + Math.cos(a1) * r, pz + Math.sin(a1) * r, px + Math.cos(a0) * r, pz + Math.sin(a0) * r, yw + 0.002, wearMetal); }
-      }
-    }
+    // parking ticks: a short line in from the curb every 6.5 m
+    if (!R.hwy && cls >= 2 && cls <= 4 && !one && R.park >= 2 && quality !== 'low') for (let s = Math.ceil((lo + 5) / 6.5) * 6.5; s < hi - 5; s += 6.5) for (const sd of [-1, 1]) strip(i, s, Math.min(hi, s + 0.1), sd * (m.eHW[e] - 1.45), 1.7, white, y);
   }
   // crosswalks at signalised junctions
   for (const n of m.tNode.get(t.key) || []) {
@@ -1271,6 +1309,7 @@ function buildDetail(t) {
     }
   }
   if (!mk.empty) { const geo = mk.build(), me = new THREE.Mesh(geo, MM.mark); me.receiveShadow = true; g.add(me); disp.push(geo); }
+  if (MM.decal) { const geo = roadDecals(t); if (geo) { const me = new THREE.Mesh(geo, MM.decal); me.receiveShadow = true; me.renderOrder = -1; g.add(me); disp.push(geo); } }
 
   // Street lights
   const lamps = [];
@@ -1522,7 +1561,7 @@ function buildDetail(t) {
   }
 
   // Parked cars along the curb of city streets (they have hitboxes)
-  const parked = { sedan: [], hatch: [], suv: [] }, PT = ['sedan', 'hatch', 'suv'];
+  const parked = { sedan: [], hatch: [], suv: [] }, PT = ['sedan', 'hatch', 'suv']; let lastPk = '';
   for (const i of segs) {
     const e = m.pE[i], cls = m.eCls[e], R = RC[cls];
     if (cls < 2 || cls > 6 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL | F_ONEWAY)) || !R.park) continue;
@@ -1544,7 +1583,10 @@ function buildDetail(t) {
         for (const k of [-2.3, 0, 2.3]) { const q = roadQuery(x + tx / tl * k, z + tz / tl * k, 14, drivable, RQP); if (q.e >= 0 && q.e !== e && q.in && m.eName[q.e] !== m.eName[e]) { across = true; break; } }
         if (across) continue;
         const ob = [x - tx / tl * 1.7, z - tz / tl * 1.7, x + tx / tl * 1.7, z + tz / tl * 1.7, 'Hit a parked car', 0.85];
-        parked[type].push([x, z, Math.atan2(tx / tl * side, tz / tl * side), Math.floor(hash2(e, Math.round(s), 9) * C.cars.length), ob]);
+        const a = Math.atan2(tx / tl * side, tz / tl * side), ci = Math.floor(hash2(e, Math.round(s), 9) * C.cars.length);
+        // (the detailed ones: drawn with the traffic, cars.js; never two the same in a row)
+        if (CARS.ok) { const P = parkedLook(x, z, a, hash2(e, Math.round(s), 7), hash2(e, Math.round(s), 21), lastPk); lastPk = P.look.model; parkedCars.push({ x, z, a, ci, type: P.type, look: P.look, m: P.m, ob, t }); }
+        else parked[type].push([x, z, a, ci, ob]);
         obs.push(ob);
       }
     }

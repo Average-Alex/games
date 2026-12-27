@@ -90,18 +90,18 @@ function buildFootFigure() {
   const base = makeFigure(LOOK); if (!base) return null;
   const root = base.root;
   // a pistol in the right hand (shown when it's out)
-  const gun = new THREE.Group(); const gm = new THREE.MeshStandardMaterial({ color: '#1c1d20', roughness: 0.4, metalness: 0.7 });
+  const gun = new THREE.Group(); const gm = surfaceFor(new THREE.MeshStandardMaterial({ color: '#1c1d20', roughness: 0.4, metalness: 0.7 }));
   const slide = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 0.17), gm); slide.position.set(0, 0.02, 0.05); gun.add(slide);
   const grip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.09, 0.035), gm); grip.position.set(0, -0.03, -0.01); grip.rotation.x = 0.25; gun.add(grip);
   const knife = new THREE.Group();
   // (a big hunting knife: a bright blade, a guard and a dark handle, so it reads from the camera)
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.038, 0.22), new THREE.MeshStandardMaterial({ color: '#e8ecf0', roughness: 0.2, metalness: 0.6, emissive: '#3a3e44' })); blade.position.set(0, 0.008, 0.16); knife.add(blade);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.038, 0.22), surfaceFor(new THREE.MeshStandardMaterial({ color: '#e8ecf0', roughness: 0.2, metalness: 0.6, emissive: '#3a3e44' }))); blade.position.set(0, 0.008, 0.16); knife.add(blade);
   const tip = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.026, 0.04), blade.material); tip.position.set(0, 0.014, 0.285); tip.rotation.x = 0.5; knife.add(tip);
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, 0.014), new THREE.MeshStandardMaterial({ color: '#8a8e94', metalness: 0.8, roughness: 0.3 })); guard.position.z = 0.05; knife.add(guard);
-  knife.add(new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.034, 0.1), new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.7 })));
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, 0.014), surfaceFor(new THREE.MeshStandardMaterial({ color: '#8a8e94', metalness: 0.8, roughness: 0.3 }))); guard.position.z = 0.05; knife.add(guard);
+  knife.add(new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.034, 0.1), surfaceFor(new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.7 }))));
   // the long guns: a box-section receiver, barrel, magazine and stock (wood on the AK)
   const box = (grp, w, h, d, x, y, z, m, rx = 0) => { const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); me.position.set(x, y, z); me.rotation.x = rx; grp.add(me); return me; };
-  const wood = new THREE.MeshStandardMaterial({ color: '#6a3e1e', roughness: 0.6 });
+  const wood = surfaceFor(new THREE.MeshStandardMaterial({ color: '#6a3e1e', roughness: 0.6 }));
   const smg = new THREE.Group(); box(smg, 0.04, 0.06, 0.24, 0, 0.02, 0.08, gm); box(smg, 0.025, 0.12, 0.035, 0, -0.05, 0.04, gm); box(smg, 0.015, 0.015, 0.06, 0, 0.03, 0.22, gm);
   const rifle = new THREE.Group(); box(rifle, 0.045, 0.07, 0.42, 0, 0.02, 0.16, gm); box(rifle, 0.018, 0.018, 0.34, 0, 0.035, 0.52, gm); box(rifle, 0.03, 0.15, 0.05, 0, -0.07, 0.17, gm, -0.35);
   box(rifle, 0.04, 0.07, 0.24, 0, 0.0, -0.13, wood); box(rifle, 0.04, 0.05, 0.16, 0, 0.0, 0.42, wood);
@@ -117,7 +117,7 @@ function buildFootFigure() {
   for (const [grp, z] of [[gun, 0.16], [smg, 0.27], [rifle, 0.72], [shotgun, 0.75]]) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), flashM); f.position.set(0, 0.03, z); f.visible = false; grp.add(f); flashes.push(f); }
   const flash = { set visible(v) { for (const f of flashes) f.visible = v; } };
   const g = new THREE.Group(); g.add(root); g.visible = false; scene.add(g);
-  FOOT.fig = { g, root, mixer: base.mixer, actions: base.actions, cur: null, gun, guns, knife, flash, hand, holder };
+  FOOT.fig = { g, root, mixer: base.mixer, actions: base.actions, folk: base.folk, cur: null, gun, guns, knife, flash, hand, holder };
   return FOOT.fig;
 }
 
@@ -466,13 +466,13 @@ function shopDirectory(b) {
 const facadeDoors = [];
 function facadeDoor(x, y, z, yaw, opening, life) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; scene.add(g);
-  const fm = new THREE.MeshLambertMaterial({ color: '#2a2a2e' }), lm = new THREE.MeshStandardMaterial({ color: '#5a3e28', roughness: 0.6 });
+  const fm = new THREE.MeshLambertMaterial({ color: '#2a2a2e' }), lm = surfaceFor(new THREE.MeshStandardMaterial({ color: '#5a3e28', roughness: 0.6 }));
   const frame = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.35, 0.12), fm); frame.position.y = 1.17; g.add(frame);
   const dark = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.2), new THREE.MeshBasicMaterial({ color: '#0c0c0e' })); dark.position.set(0, 1.1, 0.07); g.add(dark);
   // (the hinge on the left as you face it; the door swings in, away from you)
   const hinge = new THREE.Group(); hinge.position.set(-0.55, 0, -0.07); g.add(hinge);
   const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.05), lm); leaf.position.set(0.55, 1.1, 0); hinge.add(leaf);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshStandardMaterial({ color: '#c8b060', metalness: 1, roughness: 0.3 })); knob.position.set(0.95, 1.0, -0.05); hinge.add(knob);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), surfaceFor(new THREE.MeshStandardMaterial({ color: '#c8b060', metalness: 1, roughness: 0.3 }))); knob.position.set(0.95, 1.0, -0.05); hinge.add(knob);
   const D = { g, hinge, t: 0, opening, life, mats: [fm, lm, dark.material, knob.material] };
   facadeDoors.push(D); sfx.thump && sfx.thump(0.15);
   return D;
@@ -531,7 +531,7 @@ const ROOM_BOX = { x0: -7, x1: 7, z0: -5, z1: 5 };
 const ROOM = { g: null, kind: '', box: { ...ROOM_BOX }, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], door: { x: 0, z: -4.6 }, counter: { x: 4.2, z: 2.8 }, called: 0, alarm: false, disp: [] };
 const STORE = ROOM;                                  // (the store test hooks use this name)
 const robbedTills = new Set(), lootedHomes = new Set();
-function roomMat(c, e = 0.35) { const m = new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: e }); ROOM.disp.push(m); return m; }
+function roomMat(c, e = 0.35) { const m = solid('room', { color: c, emissive: c, emissiveIntensity: e, roughness: 0.9, envMapIntensity: 0 }); ROOM.disp.push(m); return m; }
 function roomAdd(geo, mat, x, y, z, solid) { const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); ROOM.g.add(me); ROOM.disp.push(geo); if (solid) ROOM.solids.push(solid); return me; }
 function clearRoom() {
   if (ROOM.g) { scene.remove(ROOM.g); for (const d of ROOM.disp) d.dispose && d.dispose(); }
@@ -575,7 +575,7 @@ function roomShell(seed, floorCol, wallCol, opts = {}) {
   // the doors themselves: they open as you come up to them (glass or wooden double doors that swing in, or an
   // elevator's steel doors that slide apart)
   const style = opts.door || (front === 'glass' ? 'glass' : 'wood');
-  const leafM = style === 'glass' ? glass : style === 'steel' ? new THREE.MeshStandardMaterial({ color: '#a8adb4', roughness: 0.3, metalness: 0.9 }) : roomMat(opts.doorCol || '#6a4a30', 0.35);
+  const leafM = style === 'glass' ? glass : style === 'steel' ? surfaceFor(new THREE.MeshStandardMaterial({ color: '#a8adb4', roughness: 0.3, metalness: 0.9 })) : roomMat(opts.doorCol || '#6a4a30', 0.35);
   if (style === 'steel') ROOM.disp.push(leafM);
   const frameM = roomMat(style === 'steel' ? '#5a5e64' : '#2a2a2e', 0.3);
   roomAdd(new THREE.BoxGeometry(0.12, 2.3, 0.14), frameM, -1.44, 1.15, z0); roomAdd(new THREE.BoxGeometry(0.12, 2.3, 0.14), frameM, 1.44, 1.15, z0); roomAdd(new THREE.BoxGeometry(3.0, 0.12, 0.14), frameM, 0, 2.32, z0);

@@ -34,10 +34,10 @@ function rollTemper(p, w) {
 
 // what a person on the street carries, in their right hand (made once per person, shown when it comes out)
 const FIGHT_MAT = {
-  gun: new THREE.MeshStandardMaterial({ color: '#1c1d20', roughness: 0.4, metalness: 0.7 }),
-  blade: new THREE.MeshStandardMaterial({ color: '#e8ecf0', roughness: 0.2, metalness: 0.6, emissive: '#3a3e44' }),
-  grip: new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.7 }),
-  wood: new THREE.MeshStandardMaterial({ color: '#6a3e1e', roughness: 0.6 }),
+  gun: surfaceFor(new THREE.MeshStandardMaterial({ color: '#1c1d20', roughness: 0.4, metalness: 0.7 })),
+  blade: surfaceFor(new THREE.MeshStandardMaterial({ color: '#e8ecf0', roughness: 0.2, metalness: 0.6, emissive: '#3a3e44' })),
+  grip: surfaceFor(new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.7 })),
+  wood: surfaceFor(new THREE.MeshStandardMaterial({ color: '#6a3e1e', roughness: 0.6 })),
 };
 const FIGHT_GEO = {
   slide: new THREE.BoxGeometry(0.03, 0.035, 0.17), grip: new THREE.BoxGeometry(0.028, 0.09, 0.035),

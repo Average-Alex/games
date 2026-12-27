@@ -42,7 +42,7 @@ function makeFootCop(fig, x, z, y, inRoom) {
   FCOPS.push(p);
   return p;
 }
-const copLook = () => { const r = Math.random, female = r() < 0.3; return { sex: female ? 'female' : 'male', tone: Math.floor(r() * 6), hair: female ? 'hair_buns' : r() < 0.6 ? 'hair_buzzed' : 'hair_simpleparted', hairCol: pick(r, ['#1a1410', '#2a1d14', '#5a3a22']), beard: !female && r() < 0.2, top: 'long', topCol: '#1a2440', legs: 'trousers', legsCol: '#141a2a', shoes: '#14151a' }; };
+const copLook = () => { const r = Math.random, female = r() < 0.3; return { cop: true, sex: female ? 'female' : 'male', tone: Math.floor(r() * 6), hair: female ? 'hair_buns' : r() < 0.6 ? 'hair_buzzed' : 'hair_simpleparted', hairCol: pick(r, ['#1a1410', '#2a1d14', '#5a3a22']), beard: !female && r() < 0.2, top: 'long', topCol: '#1a2440', legs: 'trousers', legsCol: '#141a2a', shoes: '#14151a' }; };
 // holed up in a building (a home with hostages, a store you've robbed): after a while they come in through the door
 function raidRoom(d) {
   const st = stars();

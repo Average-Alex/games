@@ -294,7 +294,7 @@ function afterLeave() {
 const ownPaintCache = {};
 function ownPaint(col) {
   if (ownPaintCache[col]) return ownPaintCache[col];
-  const m = quality === 'low' ? M(col, 0.32, 0.45) : new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.28, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.3 });
+  const m = quality === 'low' ? M(col, 0.32, 0.45) : new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.28, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.3 }); if (quality !== 'low') surface(m, 'paint', { car: 1, dust: 0.05 });
   m.vertexColors = true;
   return (ownPaintCache[col] = m);
 }
@@ -314,10 +314,10 @@ function spawnOwnedCar(c, x, z, here) {
     best = { x: px, z: pz, yaw: Math.atan2(EP.tx, EP.tz) * 1 + (side < 0 ? Math.PI : 0) }; break;
   }
   if (!best) { edgePoint(q.e, q.s, EP); best = { x: EP.x, z: EP.z, yaw: Math.atan2(EP.tx, EP.tz) }; }
-  const mdl = buildCarModel(c.type, ownPaint(c.color)); mdl.g.userData.tilt = true; scene.add(mdl.g);
+  const mdl = buildCarModel(c.type, ownPaint(c.color), { colour: c.color, model: (TYPE_MODELS[c.type] || ['kiri'])[0], dust: 0.04, seed: 0.3 }); mdl.g.userData.tilt = true; scene.add(mdl.g);
   const ry = roadY(RC[MAP.eCls[q.e]].rank);
   mdl.g.position.set(best.x, ry, best.z); mdl.g.rotation.set(0, best.yaw, 0);
-  const u = { g: mdl.g, body: mdl.body, T, kind: 'car', on: true, parked: true, own: true, owned: c, perf: CAR_PERF[c.type], x: best.x, z: best.z, yaw: best.yaw, v: 0, mode: 'free', e: -1, honkCd: 0, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0, carHp: 100 };
+  const u = { g: mdl.g, body: mdl.body, T: mdl.T, kind: 'car', on: true, parked: true, own: true, owned: c, perf: CAR_PERF[c.type], x: best.x, z: best.z, yaw: best.yaw, v: 0, mode: 'free', e: -1, honkCd: 0, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0, carHp: 100 };
   units.push(u); OWN_CARS.push(u);
   return u;
 }

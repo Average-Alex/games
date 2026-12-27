@@ -186,7 +186,7 @@ function glowMat(c, k) { const m = new THREE.MeshBasicMaterial({ color: c, toneM
 const carMats = {
   plate: M('#e8e8e2', 0.4, 0.2),
   // the new three-draw cars: wheels and lamps carry their colours per vertex
-  wheel: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.5 }),
+  wheel: surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.5 }), 'wheel'),
   lamps: (() => { const m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); m.color.setScalar(2.2); return m; })(),
   glass: M('#11161c', 0.04, 0.9, { envMapIntensity: 1.6 }), tire: M('#151515', 0.9, 0), hub: M('#b8bec4', 0.25, 0.9), bump: M('#1c1d20', 0.55, 0.1),
   // lamps glow past white so the bloom picks them up
@@ -195,6 +195,8 @@ const carMats = {
   uniform: M('#1d2a44', 0.8), helmet: M('#f4f4f2', 0.3), copBlack: M('#141518', 0.4, 0.4),
 };
 function buildCarModel(type, paint, extra = {}) {
+  // (the detailed models, when they've loaded: cars.js)
+  if (CARS.ok) { const list = TYPE_MODELS[type] || TYPE_MODELS.sedan, i = Math.floor(hash2(++carSerial, 5) * list.length); return buildDetailedCar(extra.model || list[i], extra.colour || '#' + paint.color.clone().convertLinearToSRGB().getHexString(), extra); }
   const G_ = carGeo(type), T = G_.T, g = new THREE.Group(), body = new THREE.Group();
   g.add(body);
   const add = (geo, mat, cast) => { const me = new THREE.Mesh(geo, mat); if (cast) me.castShadow = true; body.add(me); return me; };
@@ -239,28 +241,35 @@ let carPaint = [], copMats = null;
 let simTime = 0;
 const copLight = new THREE.PointLight('#ff2236', 0, 30, 2); scene.add(copLight);
 
+// Car paint: metal flakes under a hard clear coat, dust along the sills and on the flat tops, fine scratches. The same
+// material finds the windows and the black trim in the shell and gives them glass and matt plastic instead.
+function carPaintMat(c, dust, vary = 0) {
+  const m = quality === 'low' ? new THREE.MeshStandardMaterial({ color: c, roughness: 0.32, metalness: 0.45 }) : new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.34, metalness: 0.4, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 });
+  m.vertexColors = true; return shiny(surface(m, 'paint', { car: 1, dust, vary: vary * 0.137, rust: dust > 0.6 ? 0.16 : 0 }));
+}
 function buildUnitPools() {
   for (const u of units) scene.remove(u.g);
   units.length = 0;
   for (const m of carPaint) m.dispose();
   // clear-coated paint: a sharp reflection of the sky over the colour, like a freshly washed car
-  carPaint = C.cars.map((c) => shiny((() => { const m = quality === 'low' ? M(c, 0.32, 0.45) : new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 }); m.vertexColors = true; return m; })()));
+  // (each colour its own share of road dust: some just washed, some not since spring)
+  carPaint = C.cars.map((c, i) => carPaintMat(c, 0.12 + 0.75 * hash2(i, 77) ** 2, i));
   if (copMats) Object.values(copMats).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
   copMats = {
-    body: (() => { const m = quality === 'low' ? M(C.cop.body, 0.32, 0.45) : new THREE.MeshPhysicalMaterial({ color: C.cop.body, roughness: 0.38, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.05 }); m.vertexColors = true; return shiny(m); })(), panelMat: M(C.cop.panel, 0.35, 0.4), stripeMat: new THREE.MeshLambertMaterial({ color: C.cop.stripe }),
+    body: carPaintMat(C.cop.body, 0.15), panelMat: M(C.cop.panel, 0.35, 0.4), stripeMat: new THREE.MeshLambertMaterial({ color: C.cop.stripe }),
     decalMat: new THREE.MeshBasicMaterial({ map: decalTexture(C.cop.text, C.cop.stripe === C.cop.body ? '#111' : C.cop.stripe), transparent: true, side: THREE.DoubleSide }),
   };
   const types = ['sedan', 'sedan', 'suv', 'hatch', 'suv', 'pickup', 'van', 'sedan'];
   const nCars = quality === 'low' ? 26 : quality === 'ultra' ? 60 : quality === 'high' ? 44 : 38;
   for (let i = 0; i < nCars; i++) {
     const paintIdx = i % carPaint.length, isTaxi = C.taxi && C.cars[paintIdx] === '#f2c230';
-    const type = isTaxi ? 'sedan' : types[i % types.length];
-    const mdl = buildCarModel(type, carPaint[paintIdx], { taxi: isTaxi });
+    const type = isTaxi ? 'sedan' : types[i % types.length], model = CARS.ok ? (isTaxi ? 'taxi' : TRAFFIC_MIX[i % TRAFFIC_MIX.length]) : null;
+    const mdl = buildCarModel(type, carPaint[paintIdx], { taxi: isTaxi, model, vary: 1, colour: model && carColour(model, hash2(i, 61), hash2(i, 62)) });
     mdl.g.visible = false; mdl.g.userData.tilt = true; scene.add(mdl.g);
     units.push({ g: mdl.g, body: mdl.body, T: mdl.T, kind: 'car', on: false });
   }
   for (let i = 0; i < 8; i++) {
-    const mdl = buildCarModel(i % 3 === 2 ? 'suv' : 'sedan', copMats.body, { cop: copMats });
+    const mdl = buildCarModel(i % 3 === 2 ? 'suv' : 'sedan', copMats.body, { cop: copMats, model: i % 3 === 2 ? 'policesuv' : 'police', colour: copDark(), dust: 0.12 });
     mdl.g.visible = false; mdl.g.userData.tilt = true; scene.add(mdl.g);
     units.push({ g: mdl.g, body: mdl.body, T: mdl.T, kind: 'cop', on: false, lights: mdl.lights });
   }
@@ -328,7 +337,7 @@ function chooseNext(u) {
       const px = m.nx[node] + dx * 40, pz = m.nz[node] + dz * 40, dd = Math.hypot(px - S.x, pz - S.z);
       w = 1 / (1 + dd * dd * 0.01) + Math.random() * 0.002;
     }
-    cand.push({ e: e2, dir: dir2, turn, w }); total += w;
+    cand.push({ e: e2, dir: dir2, turn, w, side: dz * hx - dx * hz }); total += w;          // (side > 0: a right turn)
   }
   if (!cand.length) {
     if (!(m.eFlag[u.e] & F_ONEWAY)) return { e: u.e, dir: -u.dir, turn: Math.PI, w: 1 };
@@ -365,7 +374,7 @@ function driveGraph(u, d, targetV) {
     u.s -= m.eLen[u.e];
     const nx = u.next || chooseNext(u); u.next = null;
     if (!nx) { deactivate(u); return; }
-    u.prev = { e: u.e, dir: u.dir, off: u.off ?? laneOffset(u.e, u.lane), turn: nx.turn };
+    u.prev = { e: u.e, dir: u.dir, off: u.off ?? laneOffset(u.e, u.lane), turn: nx.turn, side: nx.side };
     u.e = nx.e; u.dir = nx.dir; u.lane = Math.min(u.lane, lanesPerDir(u.e) - 1);
   }
   unitPlace(u);
@@ -388,19 +397,22 @@ function activate(u, near) {
     const q = roadQuery(x, z, 30, drivable); if (q.e < 0) continue;
     const e = q.e, R = RC[MAP.eCls[e]];
     if (u.kind === 'car' && R.v < 6) continue;
+    if (longer(u) > 1.2 && R.rank < 3) continue;          // (buses and fire engines keep to the bigger streets)
     const dir = (MAP.eFlag[e] & F_ONEWAY) ? 1 : (Math.random() < 0.5 ? 1 : -1);
     Object.assign(u, { e, dir, s: dir > 0 ? q.s : MAP.eLen[e] - q.s, lane: Math.floor(Math.random() * lanesPerDir(e)), mode: 'graph', next: null, prev: null, off: undefined });
     unitPlace(u);
     const dp = Math.hypot(u.x - S.x, u.z - S.z);
     if (dp < (near ? 35 : 90) || dp > 300) continue;
     if (units.some((o) => o !== u && o.on && Math.hypot(o.x - u.x, o.z - u.z) < 14)) continue;
-    u.drv = 0.85 + Math.random() * 0.3;
+    u.drv = 0.85 + Math.random() * 0.3; { const c = u.g.userData.car; if (c) { c.dmg.fill(0); if (Math.random() < 0.06) c.dmg[Math.floor(Math.random() * 4)] = 0.15 + Math.random() * 0.25; c.ly = null; } }
     Object.assign(u, { on: true, v: (R.v || 8) * u.drv * 0.7, honkCd: 0, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0 });
     u.g.position.set(u.x, roadY(R.rank), u.z); u.g.rotation.set(0, u.yaw, 0); u.g.visible = true;
     return true;
   }
   return false;
 }
+// how much further its nose reaches than an ordinary car's
+const longer = (u) => Math.max(0, ((u.T.L || 4.6) - 5.3) / 2);
 function deactivate(u) {
   if (u.player) return; u.on = false; u.g.visible = false; u.chasing = false; u.parked = false;
   // (a fresh car next time this one's reused for traffic: no keys left in it, no alarm, not locked)

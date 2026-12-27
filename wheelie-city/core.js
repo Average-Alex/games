@@ -227,7 +227,7 @@ let C = CITIES[cityKey];
 const canvas = $('#game'), stage = $('#stage');
 let renderer = null;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true }); } catch (e) { renderer = null; }
-if (renderer) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82; renderer.outputEncoding = THREE.sRGBEncoding; renderer.physicallyCorrectLights = false; }
+if (renderer) { renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1; renderer.outputEncoding = THREE.sRGBEncoding; renderer.physicallyCorrectLights = false; }
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#000', 0.0003);
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.08, 130000);
@@ -238,12 +238,7 @@ function applyQuality() {
   if (!renderer) return;
   GOV.pr = Math.min(maxPixelRatio(), quality === 'ultra' ? 1.25 : maxPixelRatio()); GOV.dropRadius = 0;
   renderer.setPixelRatio(GOV.pr);
-  renderer.shadowMap.enabled = quality !== 'low';
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  dirL.castShadow = quality !== 'low';
-  const sz = quality === 'ultra' ? 4096 : quality === 'high' ? 2048 : 1024, ext = quality === 'ultra' ? 70 : 45;
-  dirL.shadow.camera.left = -ext; dirL.shadow.camera.right = ext; dirL.shadow.camera.top = ext; dirL.shadow.camera.bottom = -ext; dirL.shadow.camera.updateProjectionMatrix();
-  if (dirL.shadow.mapSize.x !== sz) { dirL.shadow.mapSize.set(sz, sz); if (dirL.shadow.map) { dirL.shadow.map.dispose(); dirL.shadow.map = null; } }
+  setupShadows();          // (lighting.js)
   scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
   setupPost();
 }
@@ -253,22 +248,35 @@ function resize() {
   renderer.setSize(w, hgt, false); camera.aspect = w / hgt; camera.updateProjectionMatrix();
   sizePost();
 }
+// ---------------------------------------------------------------- the film curve (after Uchimura's "HDR theory and practice")
+// straight through the middle tones, a small toe, a long shoulder. Part of it works on brightness alone, which keeps hues
+// honest in the highlights (per-channel curves turn a bright orange yellow).
+const FILM_GLSL = [
+  'vec3 filmCurve(vec3 x) {',
+  '  const float P = 1.0, a = 1.0, m = 0.22, l = 0.4, c = 1.25; const float l0 = (P - m) * l / a, S0 = m + l0, S1 = m + a * l0, C2 = a * P / (P - S1);',
+  '  vec3 w0 = 1.0 - smoothstep(vec3(0.0), vec3(m), x), w2 = step(vec3(m + l0), x), w1 = 1.0 - w0 - w2;',
+  '  return m * pow(max(x, vec3(0.0)) / m, vec3(c)) * w0 + (m + a * (x - m)) * w1 + (P - (P - S1) * exp(-C2 * (x - S0) / P)) * w2;',
+  '}',
+  'vec3 film(vec3 x) {',
+  '  x = max(x, vec3(0.0)); float k = max(x.r, max(x.g, x.b)); vec3 a = filmCurve(x), b = k > 1e-5 ? x / k * filmCurve(vec3(k)).r : a;',
+  '  vec3 q = mix(a, b, 0.55); return clamp(q, 0.0, 1.0);',
+  '}'].join('\n');
 // ---- post-processing on Ultra: bloom on lights, neon and sun, a film-style grade with vignette, FXAA edges
 // The grade is a cinematic one: a filmic S-curve for deep shadows and bright highlights, cool shadows and warm
 // highlights (split toning), vibrance that lifts dull colours more than bright ones, a light sharpen for crisp detail,
 // a touch of colour fringing toward the corners like a real lens, fine film grain, and a vignette.
 const GradeShader = {
   uniforms: {
-    tDiffuse: { value: null }, vignette: { value: 0.34 }, saturation: { value: 1.12 }, contrast: { value: 1.08 }, warmth: { value: 0.02 },
+    tDiffuse: { value: null }, vignette: { value: 0.16 }, saturation: { value: 1.12 }, contrast: { value: 1.08 }, warmth: { value: 0.02 },
     shadowTint: { value: new THREE.Color('#1e3a52') }, lightTint: { value: new THREE.Color('#ffd7a0') }, split: { value: 0.12 },
     // (no film grain or sharpening to speak of: on a lowered render resolution both read as a grainy picture)
     texel: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, sharpen: { value: 0.08 }, fringe: { value: 0.0 }, grain: { value: 0.0 }, time: { value: 0 },
-    lift: { value: 0.0 },
+    lift: { value: 0.0 }, exposure: { value: 1 },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: [
     'uniform sampler2D tDiffuse; uniform float vignette, saturation, contrast, warmth, split, sharpen, fringe, grain, time, lift;',
-    'uniform vec3 shadowTint, lightTint; uniform vec2 texel; varying vec2 vUv;',
+    'uniform vec3 shadowTint, lightTint; uniform vec2 texel; uniform float exposure; varying vec2 vUv;', FILM_GLSL,
     'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
     'vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }',
     'void main() {',
@@ -277,11 +285,11 @@ const GradeShader = {
     '  vec4 c = texture2D(tDiffuse, vUv);',
     '  c.r = texture2D(tDiffuse, vUv + off).r; c.b = texture2D(tDiffuse, vUv - off).b;',
     '  vec3 blur = (texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(texel.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, texel.y)).rgb) * 0.25;',
-    '  c.rgb = toSRGB(max(c.rgb, 0.0)); blur = toSRGB(max(blur, 0.0));',
+    '  c.rgb = toSRGB(film(c.rgb * exposure)); blur = toSRGB(film(blur * exposure));',
     '  c.rgb += (c.rgb - blur) * sharpen;',
     '  float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));',
     '  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = mx - mn;',
-    '  c.rgb = mix(vec3(l), c.rgb, saturation + (1.0 - sat) * 0.18);',
+    '  c.rgb = mix(vec3(l), c.rgb, saturation + (1.0 - sat) * 0.06);',
     '  vec3 s = clamp(c.rgb, 0.0, 1.0); s = s * s * (3.0 - 2.0 * s);',
     '  c.rgb = mix(c.rgb, s, clamp(contrast - 1.0, 0.0, 1.0) * 2.4);',
     '  c.rgb = mix(c.rgb, c.rgb * shadowTint * 2.2, split * (1.0 - smoothstep(0.0, 0.45, l)));',
@@ -295,16 +303,16 @@ const GradeShader = {
 };
 // Per-city grade: cool and moody in Vancouver, golden in LA, neon in Vegas, bright pastel in Miami, steely at dusk in NYC
 const GRADE = {
-  van: { shadowTint: '#1d3a50', lightTint: '#ffe6c8', split: 0.12, saturation: 1.12, contrast: 1.1, warmth: 0.01 },
-  la: { shadowTint: '#2a2a55', lightTint: '#ffc98a', split: 0.18, saturation: 1.16, contrast: 1.1, warmth: 0.03 },
-  vegas: { shadowTint: '#1e1a4a', lightTint: '#ffb0d8', split: 0.16, saturation: 1.22, contrast: 1.12, warmth: 0.0 },
-  miami: { shadowTint: '#17465a', lightTint: '#ffe0b0', split: 0.14, saturation: 1.2, contrast: 1.09, warmth: 0.02 },
-  nyc: { shadowTint: '#1d2a44', lightTint: '#ffc48f', split: 0.16, saturation: 1.08, contrast: 1.12, warmth: 0.02 },
+  van: { shadowTint: '#24384a', lightTint: '#ffeeda', split: 0.08, saturation: 0.98, contrast: 1.05, warmth: 0.004 },
+  la: { shadowTint: '#3a3440', lightTint: '#ffd9a6', split: 0.14, saturation: 0.97, contrast: 1.06, warmth: 0.022 },
+  vegas: { shadowTint: '#28244a', lightTint: '#ffd0c0', split: 0.12, saturation: 1.04, contrast: 1.08, warmth: 0.008 },
+  miami: { shadowTint: '#20424e', lightTint: '#ffe6bc', split: 0.1, saturation: 1.03, contrast: 1.05, warmth: 0.014 },
+  nyc: { shadowTint: '#242c40', lightTint: '#ffd2a4', split: 0.12, saturation: 0.95, contrast: 1.07, warmth: 0.012 },
 };
 let gradePass = null;
 let composer = null, bloomPass = null, fxaaPass = null;
 function setupPost() {
-  composer = null;
+  composer = null; if (renderer) renderer.toneMapping = THREE.CustomToneMapping;
   if (!renderer || quality !== 'ultra' || !THREE.EffectComposer || !THREE.UnrealBloomPass) { setupCinema(); return; }
   try {
     // An offscreen target gets only 16-bit depth by default, far too coarse for a view that reaches 60 km (walls
@@ -315,10 +323,12 @@ function setupPost() {
       type: gl2 || renderer.extensions.has('OES_texture_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType });
     const cine = setupCinema();          // clouds, haze, particles (gfx.js); it brings its own depth
     if (!cine && (gl2 || renderer.extensions.has('WEBGL_depth_texture'))) { rt.depthTexture = new THREE.DepthTexture(Math.max(1, sz.x), Math.max(1, sz.y)); rt.depthTexture.type = THREE.UnsignedIntType; }
+    // (light stays linear until the colour grade, so haze, bounced light and bloom add up like real light)
+    renderer.toneMapping = THREE.NoToneMapping;
     composer = new THREE.EffectComposer(renderer, rt);
     composer.addPass(cine || new THREE.RenderPass(scene, camera));
     if (cine) composer.addPass(new THREE.ShaderPass(new THREE.ShaderMaterial(BlurShader)));
-    bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.55, 0.84);
+    bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.6, 1.15);
     composer.addPass(bloomPass);
     gradePass = new THREE.ShaderPass(GradeShader);
     composer.addPass(gradePass);
@@ -326,7 +336,7 @@ function setupPost() {
     fxaaPass = new THREE.ShaderPass(THREE.FXAAShader);
     composer.addPass(fxaaPass);
     sizePost();
-  } catch (e) { console.warn('post-processing off', e); composer = null; GFX.on = false; partHome(); }
+  } catch (e) { console.warn('post-processing off', e); composer = null; renderer.toneMapping = THREE.CustomToneMapping; GFX.on = false; partHome(); }
 }
 function sizePost() {
   if (!composer) return;
@@ -343,16 +353,21 @@ function applyGrade() {
   u.split.value = g.split; u.saturation.value = g.saturation; u.contrast.value = g.contrast; u.warmth.value = g.warmth;
 }
 function renderScene() {
+  balance();          // the exposure (lighting.js)
+  srfFrame();         // the surfaces' origin and daylight (materials.js)
   if (gradePass) {
     const u = gradePass.uniforms; u.time.value = (u.time.value + 0.37) % 100;
     // grey weather flattens the light: less split toning and contrast under cloud, rain and fog
     const g = GRADE[cityKey] || GRADE.van, dull = Math.max(WX.cloud * 0.6, WX.rain, WX.fog);
-    u.split.value = g.split * (1 - 0.5 * dull); u.contrast.value = 1 + (g.contrast - 1) * (1 - 0.4 * dull);
+    u.split.value = g.split * (1 - 0.5 * dull); u.contrast.value = 1 + (g.contrast - 1) * (1 - 0.4 * dull) + 0.1 * LIGHT.day;
+    u.saturation.value = g.saturation + 0.15 * LIGHT.day; u.split.value += 0.1 * LIGHT.day;
   }
   // the moving things and the camera up onto the hills for the frame (terrain.js)
   if (typeof terrainLift === 'function') terrainLift();
+  if (typeof carsFrame === 'function') carsFrame();          // every car, where it now stands (cars.js)
+  aimSun();          // shadows (lighting.js)
   cinemaFrame(); updateForest(); flushParticles();
-  if (composer) { bloomPass.strength = DAY.dyn ? lerp(0.4, 0.85, DAY.lit) + 0.15 * WX.wet * (1 - DAY.lit) : C.night ? 0.9 : C.dusk ? 0.6 : 0.4 + 0.15 * WX.wet; composer.render(); }
+  if (composer) { gradePass.uniforms.exposure.value = LIGHT.exp; bloomPass.strength = DAY.dyn ? lerp(0.28, 0.42, DAY.lit) + 0.08 * WX.wet * (1 - DAY.lit) : C.night ? 0.42 : C.dusk ? 0.32 : 0.2 + 0.08 * WX.wet; composer.render(); }
   else renderer.render(scene, camera);
   if (typeof terrainDrop === 'function') terrainDrop();
 }
@@ -441,15 +456,17 @@ function axle(parent, p, r, len, mat, n = 16) {
   const g = new THREE.CylinderGeometry(r, r, len, n); g.rotateZ(Math.PI / 2);
   const m = new THREE.Mesh(g, mat); m.position.copy(p); parent.add(m); return m;
 }
-const M = (color, roughness = 0.7, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+const M = (color, roughness = 0.7, metalness = 0, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }); return typeof surfaceFor === 'function' ? surfaceFor(m) : m; };     // (materials.js)
 
 // Simple triangle soup builder: positions, normals, optional colours and uvs
 class GeoBuf {
-  constructor(colors = false, uvs = false) { this.p = []; this.n = []; this.c = colors ? [] : null; this.u = uvs ? [] : null; }
-  v(x, y, z, nx, ny, nz, col, u, w) {
+  constructor(colors = false, uvs = false, lanes = false) { this.p = []; this.n = []; this.c = colors ? [] : null; this.u = uvs ? [] : null; this.l = lanes ? [] : null; }
+  // (l: a road's lane numbers here, for its shader: [metres from the middle, metres along, lanes packed, half width])
+  v(x, y, z, nx, ny, nz, col, u, w, l) {
     this.p.push(x, y, z); this.n.push(nx, ny, nz);
     if (this.c) this.c.push(col ? col.r : 1, col ? col.g : 1, col ? col.b : 1);
     if (this.u) this.u.push(u || 0, w || 0);
+    if (this.l) { if (l) this.l.push(l[0], l[1], l[2], l[3]); else this.l.push(0, 0, 0, 0); }
   }
   // flat quad on the ground (y up), corners in order a b c d
   flat(ax, az, bx, bz, cx, cz, dx, dz, y, col, uvScale) {
@@ -465,12 +482,24 @@ class GeoBuf {
     this.v(x0, y0, z0, nx, 0, nz, cb, u0, v0); this.v(x1, y1, z1, nx, 0, nz, col, u1, v1); this.v(x0, y1, z0, nx, 0, nz, col, u0, v1);
   }
   get empty() { return this.p.length === 0; }
+  // turn every triangle to face the way its normal points; a two-sided material lights a triangle that lies
+  // face down from below, which made the pavement on one side of each street black
+  face() {
+    const p = this.p, n = this.n, swap = (a, i, j, k) => { for (let q = 0; q < k; q++) { const t = a[i * k + q]; a[i * k + q] = a[j * k + q]; a[j * k + q] = t; } };
+    for (let i = 0; i < p.length / 3; i += 3) {
+      const a = i * 3, ux = p[a + 3] - p[a], uy = p[a + 4] - p[a + 1], uz = p[a + 5] - p[a + 2], vx = p[a + 6] - p[a], vy = p[a + 7] - p[a + 1], vz = p[a + 8] - p[a + 2];
+      if ((uy * vz - uz * vy) * n[a] + (uz * vx - ux * vz) * n[a + 1] + (ux * vy - uy * vx) * n[a + 2] >= 0) continue;
+      swap(p, i + 1, i + 2, 3); swap(n, i + 1, i + 2, 3); if (this.c) swap(this.c, i + 1, i + 2, 3); if (this.u) swap(this.u, i + 1, i + 2, 2); if (this.l) swap(this.l, i + 1, i + 2, 4);
+    }
+    return this;
+  }
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     if (this.c) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     if (this.u) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
+    if (this.l) g.setAttribute('aLane', new THREE.Float32BufferAttribute(this.l, 4));
     g.computeBoundingSphere();
     return g;
   }
@@ -556,8 +585,6 @@ const clouds = { grp: new THREE.Group(), mats: [] };
 const sun = new THREE.Object3D();
 const hemi = new THREE.HemisphereLight('#fff', '#444', 1); scene.add(hemi);
 const dirL = new THREE.DirectionalLight('#fff', 1); scene.add(dirL); scene.add(dirL.target);
-dirL.shadow.camera.left = -45; dirL.shadow.camera.right = 45; dirL.shadow.camera.top = 45; dirL.shadow.camera.bottom = -45;
-dirL.shadow.camera.near = 1; dirL.shadow.camera.far = 320; dirL.shadow.bias = -0.0005; dirL.shadow.normalBias = 0.04;
 const headlight = new THREE.SpotLight('#fff2d6', 0, 70, 0.5, 0.5, 1.4); scene.add(headlight); scene.add(headlight.target);
 // Far filler under everything: real satellite imagery of the city (world.js); a plain colour until it loads
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000, 20, 20).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#777' }));
@@ -567,7 +594,7 @@ let rain = null;
 // How far you can see (FogExp2 density) in clear air, per city: Vancouver's air is clean, LA's hazy
 const SKY_GAIN = { van: 1, la: 0.92, vegas: 0.13, miami: 1, nyc: 0.5 };
 const SKY_EXP = { van: 0.95, la: 1.25, miami: 1.15, nyc: 0.8 };       // exposure of the computed sky
-const VIS = { van: 0.00016, la: 0.00026, vegas: 0.0002, miami: 0.00017, nyc: 0.00024 };
+const VIS = { van: 0.00016, la: 0.00036, vegas: 0.0002, miami: 0.00017, nyc: 0.00024 };
 
 // load the city's skies (and the shared weather skies) as images; average each one's horizon for the haze colour
 function loadSkies(key) {
@@ -680,8 +707,8 @@ function applyWeather(dt, force) {
   if (GFX.on) scene.fog.density = 1e-7;         // (the haze is worked out from depth instead: gfx.js)
   if (renderer) renderer.setClearColor(wxC.fog);
   const sunK = 1 - 0.65 * WX.cloud - 0.25 * WX.fog;
-  hemi.intensity = (D ? DAY.hemiI : C.hemi[2]) * 0.7 * (1 - 0.1 * WX.cloud);
-  dirL.intensity = (D ? DAY.dirI : C.dir[1]) * 1.15 * sunK;
+  hemi.intensity = (D ? DAY.hemiI : C.hemi[2]) * lerp(quality === 'low' ? 0.8 : LIGHT.sky, 0.72, DAY.dyn ? DAY.lit : C.night || C.dusk ? 1 : 0) * (1 + 0.35 * WX.cloud);
+  dirL.intensity = (D ? DAY.dirI : C.dir[1]) * (C.night ? 1.3 : D ? lerp(LIGHT.sun, 2.5, DAY.lit) : LIGHT.sun) * sunK;
   if (D) { hemi.color.copy(DAY.hemi); hemi.groundColor.copy(DAY.gnd); dirL.color.copy(DAY.dir); }
   headlight.intensity = D ? Math.max(4.5 * DAY.lit, 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4)) : C.night || C.dusk ? 2.2 : 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4);
   if (rain) { rain.visible = WX.rain > 0.03; rain.material.opacity = 0.42 * WX.rain; }
@@ -769,17 +796,19 @@ function addGroundDetail(mat) {
   const grass = typeof TEX !== 'undefined' && TEX.grass_c;
   if (grass && !GRASS_AVG) GRASS_AVG = texAverage(grass);
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.detailMap = { value: detailTex };
+    sh.uniforms.detailMap = { value: detailTex }; sh.uniforms.dirtMap = srfTex('dirt_c'); sh.uniforms.dirtAvg = srfAvg('dirt');
     sh.uniforms.grassMap = { value: grass || detailTex }; sh.uniforms.grassAvg = { value: GRASS_AVG || new THREE.Color(0.5, 0.5, 0.5) }; sh.uniforms.hasGrass = { value: grass ? 1 : 0 };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetUV;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetUV = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap, grassMap; uniform vec3 grassAvg; uniform float hasGrass;\nvarying vec2 vDetUV;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap, grassMap, dirtMap; uniform vec3 grassAvg, dirtAvg; uniform float hasGrass;\nvarying vec2 vDetUV;')
       .replace('#include <map_fragment>', [
         '#include <map_fragment>',
         'float dFine = texture2D(detailMap, vDetUV * 0.45).r, dBig = texture2D(detailMap, vDetUV * 0.012).g;',
-        'vec3 noiseCol = diffuseColor.rgb * (0.94 + 0.12 * dFine) * (0.85 + 0.3 * dBig);',
+        'vec3 dt = texture2D(dirtMap, vDetUV / 3.2).rgb; dt = dt * dt * (dt * 0.3 + 0.7) / max(dirtAvg, vec3(0.01)); float dl = dot(dt, vec3(0.3, 0.6, 0.1)); dt = mix(vec3(dl), dt, 0.25); dt = mix(vec3(1.0), dt * dt * (0.9 + 0.2 * dFine), 0.8);',
+        'vec3 noiseCol = diffuseColor.rgb * dt * (0.8 + 0.4 * dBig);',
         'vec3 gt = texture2D(grassMap, vDetUV / 3.0).rgb; gt = gt * gt * (gt * 0.3 + 0.7);',
-        'vec3 grassCol = diffuseColor.rgb * gt / max(grassAvg, vec3(0.01)) * (0.85 + 0.3 * dBig);',
+        'gt /= max(grassAvg, vec3(0.01)); gt = mix(vec3(dot(gt, vec3(0.35, 0.6, 0.05))), gt, 0.35);        // (its light and shade more than its hues: dividing by the average turned blades pink and blue)',
+        'vec3 grassCol = diffuseColor.rgb * gt * (0.75 + 0.4 * dBig);',
         'float green = hasGrass * smoothstep(0.0, 0.03, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.9);',
         'diffuseColor.rgb = mix(noiseCol, grassCol, green);'].join('\n'));
   };
@@ -845,9 +874,10 @@ function facadeTextures(style, city, seed) {
 // Ground-floor shopfronts: one bay = big glass panes, a door, a sign band and an awning edge. Tinted per building.
 function shopTextures(city, seed) {
   const r = mulberry(seed), W = 512, H = 128, bays = 4, bw = W / bays;
-  const wall = document.createElement('canvas'); wall.width = W; wall.height = H;
-  const lit = document.createElement('canvas'); lit.width = W; lit.height = H;
-  const g = wall.getContext('2d'), gl = lit.getContext('2d');
+  const K = quality === 'low' ? 2 : 4, cvs = [0, 1, 2].map(() => { const c = document.createElement('canvas'); c.width = W * K; c.height = H * K; c.getContext('2d').scale(K, K); return c; }), [wall, lit, rough] = cvs;
+  const g = wall.getContext('2d'), gl = lit.getContext('2d'), gr = rough.getContext('2d');
+  // (roughness: red marks the painted wall, green is how rough it is; the panes are nearly mirrors)
+  gr.fillStyle = 'rgb(255,190,0)'; gr.fillRect(0, 0, W, H);
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
   gl.fillStyle = '#000'; gl.fillRect(0, 0, W, H);
   for (let b = 0; b < bays; b++) {
@@ -857,28 +887,26 @@ function shopTextures(city, seed) {
     g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, 26, bw, 3);
     for (let k = 0; k < bw; k += 12) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + k, 0, 6, 10); }
     // glass
-    g.fillStyle = '#20262e'; g.fillRect(x + 6, 32, bw - 12, H - 40);
-    g.fillStyle = 'rgba(160,190,210,.18)'; g.beginPath(); g.moveTo(x + 6, 32); g.lineTo(x + 40, 32); g.lineTo(x + 6, 80); g.fill();
+    { const q = g.createLinearGradient(0, 32, 0, H - 8); q.addColorStop(0, '#2b3038'); q.addColorStop(0.6, '#181b20'); q.addColorStop(1, '#0e1012'); g.fillStyle = q; g.fillRect(x + 6, 32, bw - 12, H - 40); }
+    gr.fillStyle = 'rgb(0,12,0)'; gr.fillRect(x + 6, 32, bw - 12, H - 40); gr.fillStyle = 'rgb(0,110,0)'; gr.fillRect(x + bw / 2 - 2, 32, 3, H - 40);
     // mullions, door
     g.fillStyle = '#d9d9d9'; g.fillRect(x + bw / 2 - 2, 32, 3, H - 40);
     const dx = x + (r() < 0.5 ? 14 : bw - 44);
     g.fillStyle = '#3a2e26'; g.fillRect(dx, 40, 30, H - 48);
     g.fillStyle = '#c8c8c8'; g.fillRect(x, H - 8, bw, 8);
     // shop goods suggested by a few coloured blocks behind the glass
-    for (let k = 0; k < 5; k++) { g.fillStyle = `hsl(${Math.floor(r() * 360)},45%,45%)`; g.fillRect(x + 12 + r() * (bw - 40), 70 + r() * 30, 8 + r() * 14, 10 + r() * 16); }
+    for (let k = 0; k < 5; k++) { g.fillStyle = `hsl(${Math.floor(r() * 360)},22%,20%)`; g.fillRect(x + 12 + r() * (bw - 40), 70 + r() * 30, 8 + r() * 14, 10 + r() * 16); }
     if (nightCity()) {
       const warm = r() < 0.7, X = x + 6, Wd = bw - 12, gr = gl.createLinearGradient(0, 32, 0, H - 8); gr.addColorStop(0, warm ? '#e8b878' : '#b8cfdc'); gr.addColorStop(0.45, warm ? '#94683a' : '#6c8794'); gr.addColorStop(1, warm ? '#3a2616' : '#28363e');
       gl.fillStyle = gr; gl.fillRect(X, 32, Wd, H - 40);
       for (let k = 0; k < 4; k++) { const lx = X + (k + 0.5) * Wd / 4, q = gl.createRadialGradient(lx, 38, 1, lx, 40, 20); q.addColorStop(0, 'rgba(255,250,235,1)'); q.addColorStop(1, 'rgba(255,230,180,0)'); gl.fillStyle = q; gl.fillRect(X, 32, Wd, 34); }
-      for (const sy of [66, 84]) { gl.fillStyle = 'rgba(10,7,4,.6)'; gl.fillRect(X + 4, sy + 11, Wd - 8, 2); for (let k = X + 6; k < X + Wd - 8;) { const w = 4 + r() * 7, h2 = 5 + r() * 7; gl.fillStyle = `hsla(${r() * 360 | 0},55%,${22 + r() * 34 | 0}%,.9)`; gl.fillRect(k, sy + 11 - h2, w, h2); k += w + 1 + r() * 5; } }
+      for (const sy of [66, 84]) { gl.fillStyle = 'rgba(10,7,4,.6)'; gl.fillRect(X + 4, sy + 11, Wd - 8, 2); for (let k = X + 6; k < X + Wd - 8;) { const w = 4 + r() * 7, h2 = 5 + r() * 7; const hu = r() * 360 | 0, li = 20 + r() * 32 | 0, py = sy + 11 - h2; gl.fillStyle = `hsla(${hu},34%,${li}%,.92)`; gl.fillRect(k, py, w, h2); if (K > 2) { gl.fillStyle = `hsla(${(hu + 40) % 360},25%,${li + 26}%,.8)`; gl.fillRect(k + w * 0.15, py + h2 * 0.3, w * 0.7, h2 * 0.28); gl.fillStyle = 'rgba(0,0,0,.4)'; gl.fillRect(k + w - 0.7, py, 0.7, h2); gl.fillRect(k, py + h2 * 0.7, w, 0.4); gl.fillStyle = 'rgba(255,240,215,.35)'; gl.fillRect(k, py, w, 0.5); } k += w + 1 + r() * 5; } }
       gl.fillStyle = 'rgba(8,6,4,.75)'; for (let k = 0; k < 3; k++) { const w = 10 + r() * 18; gl.fillRect(X + r() * (Wd - w), 98 + r() * 6, w, 24); }
       gl.fillStyle = '#050403'; gl.fillRect(x + bw / 2 - 2, 32, 3, H - 40); gl.fillRect(dx, 40, 2, H - 48); gl.fillRect(dx + 28, 40, 2, H - 48); gl.fillRect(X, 58, Wd, 1.5);
     }
     gl.fillStyle = nightCity() ? '#4a4030' : '#000'; gl.fillRect(x, 18, bw, 8);
   }
-  const tw = new THREE.CanvasTexture(wall), tl = new THREE.CanvasTexture(lit);
-  for (const t of [tw, tl]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
-  return [tw, tl];
+  return cvs.map((c) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; });
 }
 // Floating name tag for landmarks and stations
 function labelTexture(text, sub, color) {

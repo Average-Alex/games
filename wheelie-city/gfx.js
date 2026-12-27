@@ -57,7 +57,7 @@ function makeCloudNoise() {
 
 // ---------------------------------------------------------------- shared uniforms and shader code
 const GU = {
-  tGI: { value: null }, giK: { value: 0 }, ssrK: { value: 0 }, curVP: { value: new THREE.Matrix4() }, time: { value: 0 },
+  tRays: { value: null }, sunUV: { value: new THREE.Vector3() }, rayCol: { value: new THREE.Color() }, tGI: { value: null }, giK: { value: 0 }, ssrK: { value: 0 }, curVP: { value: new THREE.Matrix4() }, time: { value: 0 },
   tColor: { value: null }, tDepth: { value: null }, tCloud: { value: null }, tPano: { value: null }, tNoise: { value: null },
   camPos: { value: new THREE.Vector3() }, camMat: { value: new THREE.Matrix4() }, tanH: { value: new THREE.Vector2() }, logK: { value: 1 }, texel: { value: new THREE.Vector2() },
   sunDir: { value: SUN }, sunCol: { value: new THREE.Color() }, sunK: { value: 1 }, nightK: { value: 0 }, glowCol: { value: new THREE.Color() },
@@ -150,11 +150,31 @@ const giMat = fsMat(GU, [
   '  }',
   '  float fade = 1.0 - smoothstep(130.0, 230.0, z); gl_FragColor = vec4(L / 7.0 * fade, 1.0 - clamp(ao / 7.0 * 2.7, 0.0, 0.8) * fade);',
   '}'].join('\n'));
+// each 4 x 4 block of that holds sixteen different sets of looks: averaging one whole block, kept to the same surface, takes
+// the dots out exactly
+const giBlurMat = fsMat({ ...GU, tRaw: { value: null }, cell: { value: new THREE.Vector2() } }, [
+  GLSL_VIEW, 'uniform sampler2D tRaw; uniform vec2 cell;',
+  'void main() {',
+  '  float z = viewZ(vUv); if (z > 240.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }',
+  '  float dx = viewZ(vUv + vec2(cell.x, 0.0)) - viewZ(vUv - vec2(cell.x, 0.0)), dy = viewZ(vUv + vec2(0.0, cell.y)) - viewZ(vUv - vec2(0.0, cell.y)); vec2 g = clamp(vec2(dx, dy) * 0.5, -z * 0.08, z * 0.08); vec4 s = vec4(0.0); float w = 0.0;',
+  '  for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) { vec2 o = vec2(float(x), float(y)); vec2 uv = vUv + o * cell; float e = abs(viewZ(uv) - z - dot(g, o)), k = 0.002 + 1.0 - smoothstep(0.02 * z + 0.05, 0.05 * z + 0.2, e); s += texture2D(tRaw, uv) * k; w += k; }',
+  '  gl_FragColor = s / w;',
+  '}'].join('\n'));
+
+// ---------------------------------------------------------------- shafts of sunlight: from each point, look along the picture toward the sun; the more
+// open sky on the way, the more light spills over (trees, wires and rooftops cut it into beams). A quarter of the size
+const rayMat = fsMat(GU, [
+  GLSL_VIEW, 'uniform vec3 sunUV;',
+  'void main() {',
+  '  float asp = tanH.x / tanH.y, s = 0.0, w = 1.0, ws = 0.0; vec2 d = (sunUV.xy - vUv) / 40.0, uv = vUv;',
+  '  for (int i = 0; i < 40; i++) { uv += d; vec2 q = (uv - sunUV.xy) * vec2(asp, 1.0); float on = uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 ? 0.0 : step(9.0e5, viewZ(uv)); s += on * exp(-dot(q, q) * 9.0) * w; ws += w; w *= 0.975; }',
+  '  vec2 q = (vUv - sunUV.xy) * vec2(asp, 1.0); gl_FragColor = vec4(vec3(s / ws * exp(-length(q) * 2.2)), 1.0);',
+  '}'].join('\n'));
 
 // ---------------------------------------------------------------- the air: haze that scatters the sky's own light, cloud shadows, clouds
 const airMatPost = fsMat(GU, [
   GLSL_VIEW, GLSL_CLOUD,
-  'uniform sampler2D tGI; uniform float giK, ssrK, time; uniform mat4 curVP;',
+  'uniform sampler2D tRays; uniform vec3 sunUV, rayCol; uniform sampler2D tGI; uniform float giK, ssrK, time; uniform mat4 curVP;',
   'uniform sampler2D tColor, tCloud; uniform vec3 sunDir; uniform vec2 texel; uniform float haze, blueK, hazeH, groundY, shadowK, plFloor; uniform vec4 pl;',
   // how much air of scale height H lies along the ray
   'float column(float y0, float dy, float L, float H) { float a = exp(-max(y0, -200.0) / H), k = dy * L / H; return a * L * (abs(k) < 1e-3 ? 1.0 : (1.0 - exp(-clamp(k, -30.0, 30.0))) / k); }',
@@ -163,7 +183,7 @@ const airMatPost = fsMat(GU, [
   '  vec4 c0 = texture2D(tColor, vUv); vec3 c = c0.rgb; float mask = 0.0, lz = log2(min(z, 40000.0) + 1.0);',
   '  if (giK > 0.0 && z < 240.0) {',
   '    vec4 g = vec4(0.0); float gw = 0.0; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -1.0 : 1.0, (i == 0 || i == 2) ? -1.0 : 1.0) * texel * 2.0; float w = 1.0 / (0.004 + abs(log2(min(viewZ(vUv + o), 40000.0) + 1.0) - lz)); g += texture2D(tGI, vUv + o) * w; gw += w; }',
-  '    g /= gw; float mx = max(c.r, max(c.g, c.b)); vec3 alb = c / (mx + 0.10); c = c * mix(1.0, g.a, 0.8 * (1.0 - 0.6 * smoothstep(0.7, 1.6, mx))) + alb * g.rgb * giK;',
+  '    g /= gw; float mx = max(c.r, max(c.g, c.b)); vec3 alb = c / (mx + 0.45); c = c * mix(1.0, g.a, 0.8 * (1.0 - 0.6 * smoothstep(0.7, 1.6, mx))) + alb * g.rgb * giK;',
   '  }',
   // a wet (or, at night, faintly polished) street: follow the mirrored line of sight through the picture until it goes behind something
   '  float rf = (1.0 - c0.a) * ssrK;',
@@ -205,6 +225,7 @@ const airMatPost = fsMat(GU, [
   '  cl /= ws;',
   '  bool inside = camPos.y > cBase && camPos.y < cTop; float e = ((camPos.y < cBase ? cBase : cTop) - camPos.y) / (abs(rd.y) < 1e-4 ? 1e-4 : rd.y);',
   '  if (inside || (e > 0.0 && L > e)) c = c * (1.0 - cl.a) + cl.rgb;',
+  '  if (sunUV.z > 0.0) c += rayCol * texture2D(tRays, vUv).r * sunUV.z;',
   '  gl_FragColor = vec4(c, 1.0 - mask);',                 // (alpha marks you and what you're riding: the motion blur leaves that sharp)
   '}'].join('\n'));
 
@@ -235,7 +256,7 @@ for (const k of ['tDepth', 'tPano', 'camPos', 'camMat', 'tanH', 'logK', 'prevVP'
 // ---------------------------------------------------------------- the first passes of a frame (core.js puts them in the composer)
 function setupCinema() {
   GFX.on = false; GFX.hasPrev = false;
-  if (GFX.rt) { GFX.rt.dispose(); GFX.cloudRT.dispose(); GFX.giRT.dispose(); GFX.rt = GFX.cloudRT = GFX.giRT = null; }
+  if (GFX.rt) { GFX.rt.dispose(); GFX.cloudRT.dispose(); GFX.giRT.dispose(); GFX.giRaw.dispose(); GFX.rayRT.dispose(); GFX.rt = GFX.cloudRT = GFX.giRT = GFX.giRaw = null; }
   if (!renderer || quality !== 'ultra' || !renderer.capabilities.isWebGL2) { GU.ssrK.value = 0; partHome(); return null; }
   const half = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.HalfFloatType, depthBuffer: false };
   if (!GFX.noise) GFX.noise = makeCloudNoise();
@@ -248,27 +269,29 @@ function setupCinema() {
       .replace('void main() {', 'void main() { float pa = (vUv.x - 0.5) * 6.2831853, pe = (vUv.y - 0.5) * 3.14159265; vDir = vec3(cos(pa) * cos(pe), sin(pe), sin(pa) * cos(pe));');
   }
   // the scene gets its own target with a 24-bit depth texture (three's default 16 bits flickers over a 60 km view)
-  GFX.rt = new THREE.WebGLRenderTarget(4, 4, { ...half, depthBuffer: true });
+  // (four samples a pixel: clean edges on wires, railings and leaves)
+  GFX.rt = new THREE.WebGLMultisampleRenderTarget(4, 4, { ...half, depthBuffer: true }); GFX.rt.samples = 4;
   GFX.rt.depthTexture = new THREE.DepthTexture(4, 4); GFX.rt.depthTexture.type = THREE.UnsignedIntType;
-  GFX.cloudRT = new THREE.WebGLRenderTarget(4, 4, half); GFX.giRT = new THREE.WebGLRenderTarget(4, 4, half); GU.tGI.value = GFX.giRT.texture;
+  GFX.cloudRT = new THREE.WebGLRenderTarget(4, 4, half); GFX.giRT = new THREE.WebGLRenderTarget(4, 4, half); GFX.giRaw = new THREE.WebGLRenderTarget(4, 4, half); giBlurMat.uniforms.tRaw.value = GFX.giRaw.texture; GU.tGI.value = GFX.giRT.texture; GFX.rayRT = new THREE.WebGLRenderTarget(4, 4, half); GU.tRays.value = GFX.rayRT.texture;
   GU.tColor.value = GFX.rt.texture; GU.tDepth.value = GFX.rt.depthTexture; GU.tCloud.value = GFX.cloudRT.texture; GU.tPano.value = GFX.pano.texture; GU.tNoise.value = GFX.noise;
   GFX.on = true; partHome();
   return {
     enabled: true, needsSwap: false, clear: false, renderToScreen: false,
-    setSize(w, h) { w = Math.max(1, Math.floor(w)); h = Math.max(1, Math.floor(h)); GFX.rt.setSize(w, h); const cw = Math.max(1, w >> 1), ch = Math.max(1, h >> 1); GFX.cloudRT.setSize(cw, ch); GFX.giRT.setSize(cw, ch); GU.texel.value.set(0.5 / cw, 0.5 / ch); },
+    setSize(w, h) { w = Math.max(1, Math.floor(w)); h = Math.max(1, Math.floor(h)); GFX.rt.setSize(w, h); const cw = Math.max(1, w >> 1), ch = Math.max(1, h >> 1); GFX.cloudRT.setSize(cw, ch); GFX.giRT.setSize(cw, ch); GFX.giRaw.setSize(cw, ch); GFX.rayRT.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); giBlurMat.uniforms.cell.value.set(1 / cw, 1 / ch); GU.texel.value.set(0.5 / cw, 0.5 / ch); },
     render(r, write, read) {
       r.setRenderTarget(GFX.rt); r.clear(); r.render(scene, camera);
       cinemaUniforms();
       drawFull(GFX.panoMat, GFX.pano);
       const outside = camera.position.y > -400;                  // (rooms are built far below the city: no weather in there)
       if (outside) drawFull(cloudMat, GFX.cloudRT); else { r.setRenderTarget(GFX.cloudRT); r.clear(); }
-      if (GU.giK.value > 0) drawFull(giMat, GFX.giRT);
+      if (GU.giK.value > 0) { drawFull(giMat, GFX.giRaw); drawFull(giBlurMat, GFX.giRT); }
+      if (GU.sunUV.value.z > 0) drawFull(rayMat, GFX.rayRT);
       drawFull(airMatPost, read);
       const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(read); r.render(PART.scene, camera); r.autoClear = ac;
     },
   };
 }
-const _vp = new THREE.Matrix4(), _pl = new THREE.Vector3();
+const _ray = new THREE.Vector3(), _vp = new THREE.Matrix4(), _pl = new THREE.Vector3();
 function cinemaUniforms() {
   const U = GU, cam = camera.position, inRoom = cam.y < -400, now = performance.now() / 1000, dt = Math.max(0.001, now - GFX.lastT); GFX.lastT = now;
   U.camPos.value.copy(cam); U.camMat.value.copy(camera.matrixWorld);
@@ -293,7 +316,12 @@ function cinemaUniforms() {
   U.plMove.value.subVectors(_pl, GFX.prevPl);
   _vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   const jumped = GFX.prevCam.distanceTo(cam) > Math.max(6, 420 * dt);           // a cut (respawn, a new camera): no streaks
-  U.prevVP.value.copy(GFX.prevVP); U.curVP.value.copy(_vp); U.time.value = simTime; U.giK.value = inRoom ? 0 : 4; U.ssrK.value = inRoom ? 0 : 1;
+  U.prevVP.value.copy(GFX.prevVP); U.curVP.value.copy(_vp); U.time.value = simTime;
+  { // where the sun is in the picture, and how strongly it glares (nothing at night, behind you or behind cloud)
+    const f = camera.getWorldDirection(_ray), a = f.dot(SUN); _ray.copy(cam).addScaledVector(SUN, 5000).applyMatrix4(_vp);
+    U.sunUV.value.set(_ray.x * 0.5 + 0.5, _ray.y * 0.5 + 0.5, LIGHT.day > 0.01 && SUN.y > 0 ? smooth(0.15, 0.5, a) * LIGHT.day * clamp(1 - WX.cloud * 1.2 - WX.fog, 0, 1) : 0);
+    U.rayCol.value.copy(DAY.dyn ? DAY.disc : dirL.color).multiplyScalar(0.42);
+  } U.giK.value = inRoom ? 0 : 1.1; U.ssrK.value = inRoom ? 0 : 1;
   U.blurK.value = GFX.blur && GFX.hasPrev && !jumped && !inRoom && state === 'play' && !mapOpen ? Math.min(1.2, 0.012 / dt) : 0;   // (a ~1/80 s shutter whatever the frame rate)
   GFX.prevVP.copy(_vp); GFX.prevCam.copy(cam); GFX.prevPl.copy(_pl); GFX.hasPrev = true;
 }

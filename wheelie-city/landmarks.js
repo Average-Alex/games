@@ -9,7 +9,7 @@ const LMK = { group: new THREE.Group(), disp: [], anim: [] };
 scene.add(LMK.group);
 
 const lmNight = () => !!nightCity();
-function lmStd(o) { const m = new THREE.MeshStandardMaterial(o); LMK.disp.push(m); if (o.emissiveIntensity && !o.emissiveMap) glowReg(m, 0); return m; }
+function lmStd(o) { const m = new THREE.MeshStandardMaterial(o); if (!o.map) surface(m, (o.metalness || 0) >= 0.4 || (o.roughness ?? 1) < 0.35 ? 'hull' : 'stucco'); LMK.disp.push(m); if (o.emissiveIntensity && !o.emissiveMap) glowReg(m, 0); return m; }
 function lmGlow(hex, k = 1) { const m = new THREE.MeshBasicMaterial({ color: hex, toneMapped: false }); m.color.multiplyScalar(k); LMK.disp.push(m); if (k > 1 && k < 2.6) glowReg(m); return m; }
 function lmMesh(geo, mat, x, y, z, parent = LMK.group, shadow = true) {
   const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); me.castShadow = shadow; me.receiveShadow = true; parent.add(me); LMK.disp.push(geo); return me;

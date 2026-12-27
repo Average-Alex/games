@@ -282,7 +282,7 @@ function liftTilt(o) {
 function terrainLift() {
   LIFT.cam = 0;
   if (!HGT.h || state === 'wardrobe' || (typeof FOOT !== 'undefined' && FOOT.on && FOOT.store)) return;
-  if (LIFT.focus.size === 0) { LIFT.focus.add(dirL.target); LIFT.focus.add(headlight.target); }
+  if (LIFT.focus.size === 0) { LIFT.focus.add(headlight.target); }
   const gp = GH(S.x, S.z), L = LIFT.list;
   for (const o of scene.children) {
     if (o.userData.baked || o === WORLD.group) continue;

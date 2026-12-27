@@ -90,9 +90,9 @@ function buildTrains() {
   for (const t of trains) scene.remove(t.g);
   trains.length = 0;
   const L = LIVERY[cityKey] || LIVERY.van, geo = carGeometry(L);
-  trainMats.shell = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.45 });
+  trainMats.shell = surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.45 }), 'hull', { own: 1, dust: 0.25, scr: 0.25 });
   trainMats.glass = new THREE.MeshStandardMaterial({ color: '#1c2a33', roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
-  trainMats.inside = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#2a2a2a' });
+  trainMats.inside = solid('floor', { vertexColors: true, emissive: '#2a2a2a', envMapIntensity: 0 }, { own: 1, gum: 0.4 });
   trainMats.lights = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (let k = 0; k < 6; k++) {
     const g = new THREE.Group(), cars = [];
@@ -186,7 +186,7 @@ function updateTrains(d) {
     updateDoors(t, d);
     placeTrain(t);
     // ground-level trains crossing the street will flatten you
-    if (!S.riding && !S.crashed && Math.abs(t.h) < 0.6 && t.v > 2) {
+    if (!S.riding && !S.crashed && Math.abs(t.h) < 0.6 && t.v > 2 && (S.y || 0) < 3.6) {      // (a big enough jump clears it)
       for (const cg of t.cars) {
         const dx = S.x - cg.position.x, dz = S.z - cg.position.z, a = cg.rotation.y, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
         if (Math.abs(lx) < 1.6 && Math.abs(lz) < CAR_LEN / 2) { crash('Hit by a train', 'car', null, t.v + S.v); break; }

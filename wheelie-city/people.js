@@ -14,7 +14,12 @@ const CLOTH_TOP = ['#2c3e66', '#8a1c2a', '#e8e4dc', '#2a2a2e', '#3f6b3a', '#d8a0
 const CLOTH_LEGS = ['#1f2a44', '#2a3a5a', '#3a3a3e', '#14161a', '#5a4a3a', '#7a7466', '#4a5a6e', '#c8bfa8'];
 const SHOES = ['#f0f0ee', '#1a1a1c', '#6a4a2a', '#2a2a30', '#c8c8c8'];
 
+// the real people of folk.js if they load, or else the bodies made here
 function loadPeople() {
+  if (PEOPLE.promise) return PEOPLE.promise;
+  return (PEOPLE.promise = loadFolk().then(() => { PEOPLE.ready = true; return true; }).catch((e) => { console.warn('new people', e); PEOPLE.err = String(e && e.stack || e); PEOPLE.promise = null; return loadOldPeople(); }));
+}
+function loadOldPeople() {
   if (PEOPLE.promise) return PEOPLE.promise;
   if (!THREE.GLTFLoader || !THREE.SkeletonUtils) { PEOPLE.failed = true; return (PEOPLE.promise = Promise.resolve(false)); }
   const gl = new THREE.GLTFLoader(), tl = new THREE.TextureLoader();
@@ -158,11 +163,12 @@ function makeGarment(body, inside, thick, smooth, fat) {
 // (three r128: a material only follows the skeleton with skinning on)
 function peopleMat(key, make) { if (!PEOPLE.mats[key]) { const m = make(); m.skinning = true; m.morphTargets = true; PEOPLE.mats[key] = m; } return PEOPLE.mats[key]; }
 function clothMat(hex, fabric, rough) {
-  return peopleMat('cloth' + hex + fabric, () => {
+  return peopleMat('cloth' + hex + fabric + (quality === 'low' ? 'low' : ''), () => {
     const t = fabric === 'denim' ? TEX.denim_n : fabric === 'leather' ? TEX.leather_n : TEX.jersey_n;
-    const m = new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: 0, normalMap: t || null, map: fabric === 'denim' && TEX.denim_c ? TEX.denim_c : null });
-    if (m.normalMap) m.normalScale.set(0.6, 0.6);
-    return m;
+    if (quality === 'low') return new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: 0, normalMap: t || null, map: fabric === 'denim' && TEX.denim_c ? TEX.denim_c : null });
+    // woven cloth with creases, at its real scale (materials.js); even a white shirt only gives back three quarters of the light
+    const m = new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: 0, envMapIntensity: 0.7 }); m.color.multiplyScalar(0.74);
+    return surface(m, SURFACES[fabric] ? fabric : 'jersey', { skin: 1 });
   });
 }
 function skinMat(kind, tone, tint) {
@@ -176,6 +182,7 @@ function hairMat(tex, hex) {
 // opts.kids: this person may be a child (pedestrians, families at home). Everyone gets an age, a height and a build:
 // size is the scale to stand them at, build the weight morph (-0.6 slim .. 1 heavy).
 function makePed(r, opts = {}) {
+  if (FOLK.ok) return folkPed(r, opts);
   const kind = r() < 0.5 ? 'male' : 'female';
   const age = opts.kids && r() < 0.11 ? 'kid' : r() < 0.13 ? 'old' : 'adult';
   const root = THREE.SkeletonUtils.clone(PEOPLE[kind].scene);
@@ -206,7 +213,7 @@ function makePed(r, opts = {}) {
     parent.add(h);
   }
   root.traverse((o) => {
-    if (o.isMesh) { o.castShadow = quality === 'ultra' || quality === 'high'; o.receiveShadow = false; }
+    if (o.isMesh) { o.castShadow = quality === 'ultra' || quality === 'high'; o.receiveShadow = quality !== 'low'; }
     if (o.isSkinnedMesh && o.morphTargetInfluences && o.morphTargetInfluences.length) o.morphTargetInfluences[0] = build;
   });
   // a child's head is big for their body (the animations only turn the bones, so a scale here stays)
@@ -258,6 +265,7 @@ function attachRiderModel(r) {
   const B = { pelvis: bone('pelvis'), spine: bone('spine_01'), neck: bone('neck_01'), head: bone('Head'),
     ua: [bone('upperarm_l'), bone('upperarm_r')], la: [bone('lowerarm_l'), bone('lowerarm_r')], hand: [bone('hand_l'), bone('hand_r')],
     th: [bone('thigh_l'), bone('thigh_r')], ca: [bone('calf_l'), bone('calf_r')], ft: [bone('foot_l'), bone('foot_r')] };
+  if (fig.folk) { folkGrip(fig); r.head.scale.setScalar(0.86); }      // (the helmet, down to a real head's size)
   const rest = []; root.traverse((o) => { if (o.isBone) rest.push([o, o.quaternion.clone(), o.position.clone()]); });
   r.rider.add(root);
   // size the body to the guide: hips to neck
@@ -267,11 +275,21 @@ function attachRiderModel(r) {
   root.scale.setScalar(guideSpan / (modelSpan || 1));
   // the guide's own meshes go invisible, all but the helmet
   r.rider.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) { let p = o, inHead = false; while (p) { if (p === r.head) { inHead = true; break; } p = p.parent; } if (!inHead) o.visible = false; } });
-  r.model = { root, B, rest };
+  r.model = { root, B, rest, folk: fig.folk };
 }
+const _rgrip = new THREE.Vector3(), _ragM = new THREE.Matrix4(), _ragN = new THREE.Matrix4(), _ragQ = new THREE.Quaternion(), _ragQ2 = new THREE.Quaternion(), _ragP = new THREE.Vector3(), _ragS = new THREE.Vector3(), _ragO = new THREE.Vector3(1, 1, 1);
+const _ragH = (o, m) => { o.matrixWorld.decompose(_ragP, _ragQ, _ragS); return m.compose(_ragP, _ragQ, _ragO); };      // where something is and how it's turned, without its size
 function updateRiderModel(r) {
   const M = r && r.model; if (!M) return;
   const { root, B } = M, mk = r.mk;
+  // thrown off: the body goes limp (folk.js), and takes the helmet with it
+  if (M.folk && r.ragdoll && S.cr) {
+    const F = M.folk, now = performance.now(), w = r.ragdoll.position, d = Math.min(0.05, (now - (M.ragT || now)) / 1000); M.ragT = now; r.rider.updateWorldMatrix(true, false); root.updateMatrixWorld(true);
+    if (!F.rag) { M.helmet = [r.head.position.clone(), r.head.quaternion.clone()]; ragStart(F, w.x, w.z, [S.cr.vx, S.cr.vy, S.cr.vz], S.cr.ax || 0, S.cr.ry); }
+    ragStep(F, d, w.x, w.z, S.cr.x, S.cr.z);
+    r.head.parent.updateWorldMatrix(true, false); _ragM.copy(r.head.parent.matrixWorld).invert().multiply(_ragH(B.head, _ragN)).multiply(M.helmetOn).decompose(r.head.position, r.head.quaternion, _ra); B.head.scale.setScalar(r.head.visible ? 0.9 : 0.001); return;
+  }
+  if (M.helmet) { r.head.position.copy(M.helmet[0]); r.head.quaternion.copy(M.helmet[1]); M.helmet = null; M.folk.rag = null; M.ragT = 0; }
   for (const [b, q, p] of M.rest) { b.quaternion.copy(q); b.position.copy(p); }
   r.rider.updateWorldMatrix(true, false);
   root.updateMatrixWorld(true);
@@ -279,14 +297,32 @@ function updateRiderModel(r) {
   const hip = mk.hip.getWorldPosition(_re), pel = B.pelvis.getWorldPosition(new THREE.Vector3());
   root.position.add(r.rider.worldToLocal(hip.clone()).sub(r.rider.worldToLocal(pel)));
   root.updateMatrixWorld(true);
+  // (feet up on the bars: the hips roll back, as they do in life, or the seat of the trousers is torn out of shape)
+  if (M.folk) {
+    const up = Math.max(0, mk.knee.reduce((n, k, s) => { _rgrip.copy(r.rider.worldToLocal(k.getWorldPosition(_rgrip))).sub(r.rider.worldToLocal(hip.clone())); return n + Math.atan2(_rgrip.y, Math.abs(_rgrip.z)); }, 0) / 2);
+    if (up > 0.02) {
+      const w = r.rider.getWorldQuaternion(_ragQ), t = w.clone().multiply(_ragQ2.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.min(0.8, up * 1.1))).multiply(w.invert()), pq = B.pelvis.parent.getWorldQuaternion(new THREE.Quaternion());
+      const nk = mk.neck.getWorldPosition(new THREE.Vector3()), hb = mk.headBase.getWorldPosition(new THREE.Vector3()), sq = B.spine.quaternion.clone(), nq = B.neck.quaternion.clone();
+      aimBone(B.spine, B.neck, nk); aimBone(B.neck, B.head, hb); const was = B.head.getWorldPosition(new THREE.Vector3()); B.spine.quaternion.copy(sq); B.neck.quaternion.copy(nq);
+      B.pelvis.quaternion.premultiply(pq.clone().invert().multiply(t).multiply(pq)); B.pelvis.updateMatrixWorld(true);
+      // (and the head stays in the helmet)
+      aimBone(B.spine, B.neck, nk); aimBone(B.neck, B.head, hb); const is = B.head.getWorldPosition(new THREE.Vector3());
+      root.position.add(r.rider.worldToLocal(was).sub(r.rider.worldToLocal(is))); root.updateMatrixWorld(true);
+    }
+  }
   // lean the body to the guide's chest, then the neck to the helmet
   aimBone(B.spine, B.neck, mk.neck.getWorldPosition(new THREE.Vector3()));
   aimBone(B.neck, B.head, mk.headBase.getWorldPosition(new THREE.Vector3()));
   // arms to the bars (or wherever a trick put the hands), legs to the pegs
   for (let s = 0; s < 2; s++) {
-    twoBoneIK(B.ua[s], B.la[s], B.hand[s], mk.hand[s].getWorldPosition(new THREE.Vector3()), mk.elbow[s].getWorldPosition(new THREE.Vector3()));
+    const hw = mk.hand[s].getWorldPosition(new THREE.Vector3()), ew = mk.elbow[s].getWorldPosition(new THREE.Vector3());
+    // (a real hand closes round the grip: the wrist sits behind and above it)
+    if (M.folk) { hw.add(_rgrip.subVectors(ew, hw).setLength(0.075)); hw.y += 0.035; }
+    twoBoneIK(B.ua[s], B.la[s], B.hand[s], hw, ew);
     twoBoneIK(B.th[s], B.ca[s], B.ft[s], mk.foot[s].getWorldPosition(new THREE.Vector3()), mk.knee[s].getWorldPosition(new THREE.Vector3()));
   }
+  // (how the helmet sits on the head, for when the body goes limp)
+  if (M.folk) { r.head.updateWorldMatrix(true, false); M.helmetOn = _ragH(B.head, M.helmetOn || new THREE.Matrix4()).invert().multiply(_ragH(r.head, _ragN)); }
   // first person: no head in front of the camera
   B.head.scale.setScalar(r.head.visible ? 0.9 : 0.001);
 }
@@ -299,12 +335,13 @@ function aimHeld(holder, hand, yaw, pitch) {
   holder.quaternion.copy(_heldQ.invert()).multiply(_heldW);
 }
 function personPlay(m, name, fade = 0.3, speed = 1) {
-  const a = m.actions[name]; if (!a) return;
+  if (m.folk) m.folk.cur = name;
+  if (m.cur === name) { const c = m.curA || m.actions[name]; if (c) c.timeScale = speed; return; }
+  const a = m.actions[m.folk ? folkPick(m, name) : name]; if (!a) return;
   a.timeScale = speed;
-  if (m.cur === name) return;
-  const prev = m.cur ? m.actions[m.cur] : null;
+  const prev = m.cur ? m.curA || m.actions[m.cur] : null; m.curA = a;
   a.reset().play();
-  if (prev) a.crossFadeFrom(prev, fade, false);
+  if (prev && prev !== a) a.crossFadeFrom(prev, fade, false);
   // (no current one known, e.g. dying or a hold-up: fade out whatever was playing, or it keeps its full weight and
   // the two poses blend: a dead body half standing, floating over the ground)
   else for (const k in m.actions) { const o = m.actions[k]; if (o !== a && o.isRunning() && o.getEffectiveWeight() > 0) o.fadeOut(fade); }

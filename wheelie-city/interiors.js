@@ -226,7 +226,7 @@ function buildBank(shop) {
   // the vault: a round steel door in the back wall behind the counter
   const vx = -7, vz = z1 - 0.15;
   const door = new THREE.Group(); door.position.set(vx, 1.45, vz); ROOM.g.add(door);
-  const steel = new THREE.MeshStandardMaterial({ color: '#9aa0a8', roughness: 0.35, metalness: 0.9 }); ROOM.disp.push(steel);
+  const steel = surfaceFor(new THREE.MeshStandardMaterial({ color: '#9aa0a8', roughness: 0.35, metalness: 0.9 })); ROOM.disp.push(steel);
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.3, 32).rotateX(Math.PI / 2), steel); disc.position.x = 1.25; door.add(disc);
   for (let a = 0; a < 3; a++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.07, 0.07), steel); sp.position.set(1.25, 0, -0.22); sp.rotation.z = a * Math.PI / 3; door.add(sp); }
   door.position.x = vx - 1.25;

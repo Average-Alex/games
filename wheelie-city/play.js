@@ -61,7 +61,7 @@ povSel.addEventListener('change', () => setPov(povSel.value));
 $('#sens').value = sens;
 $('#sens').addEventListener('input', (e) => { sens = parseFloat(e.target.value); store.set('wc-sens', sens); });
 const qualSel = $('#quality'); qualSel.value = quality;
-qualSel.addEventListener('change', () => { quality = qualSel.value; store.set('wc-quality3', quality); applyQuality(); setupSky(); if (MAP) { clearTiles(); setupMapMaterials(); setupWorld(); applyWeather(0, true); updateTiles(S.x, S.z, true); } });
+qualSel.addEventListener('change', () => { quality = qualSel.value; store.set('wc-quality3', quality); applyQuality(); srfRebuild(); setupSky(); if (MAP) { clearTiles(); setupMapMaterials(); setupWorld(); applyWeather(0, true); updateTiles(S.x, S.z, true); } });
 let bikeBeam = null;
 const daySel = $('#daySel'); daySel.value = DAY.mode;
 daySel.addEventListener('change', () => {
@@ -96,7 +96,7 @@ async function loadCity(key) {
   if (MAP && MAP.key !== key) MAP = null;
   try {
     // streets, photo textures, skies and the terrain round the city all load together
-    const [m] = await Promise.all([loadMap(key, mapStatus), loadTextures(), loadSkies(key), loadTerrain(key), loadHeights(key)]);
+    const [m] = await Promise.all([loadMap(key, mapStatus), loadTextures(), loadSkies(key), loadTerrain(key), loadHeights(key), loadCars()]);
     if (loadingKey !== key) return;
     C = CITIES[key];
     setupCity();
@@ -635,7 +635,7 @@ function crash(reason, kind = 'wall', other = null, relSpeed) {
   if (kind !== 'water') spawnDebris(at, [bvx * 0.4, bvz * 0.4], Math.round(6 + sev * 16), [rig.paint, rig.accent, carMats.copBlack]);
   if (kind === 'car' && other) {
     spawnDebris([at[0], 1.0, at[2]], [bvx * 0.3, bvz * 0.3], Math.round(10 + sev * 14), [FX.glassMat], true);
-    other.hitT = 4; other.v = 0; other.rock = 0.06 + 0.06 * sev; { const mb = B.mass + 75, k = 1.1 * mb / (mb + unitMass(other)); shove(other, (bvx - Math.sin(other.yaw) * 0) * k, bvz * k, 0, side * sev * 0.4); } other.mode === 'free' || (other.next = null);
+    dentCar(other, S.x - other.x, S.z - other.z, 4 + sev * 12); other.hitT = 4; other.v = 0; other.rock = 0.06 + 0.06 * sev; { const mb = B.mass + 75, k = 1.1 * mb / (mb + unitMass(other)); shove(other, (bvx - Math.sin(other.yaw) * 0) * k, bvz * k, 0, side * sev * 0.4); } other.mode === 'free' || (other.next = null);
   }
   if (kind === 'water') { spawnSplash(S.x, S.z, 120); sfx.splash(); }
   else sfx.crash(kind, sev);
@@ -827,7 +827,7 @@ function updateHurtVeil(d) {
 }
 FX.pools = [];
 FX.skids = (() => {
-  const N = 700, im = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.42).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0b0b0c', transparent: true, opacity: 0.55, depthWrite: false }), N);
+  const N = 700, im = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.42).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0b0b0c', transparent: true, opacity: 0.6, depthWrite: false, alphaMap: (() => { const c = document.createElement('canvas'); c.width = 32; c.height = 32; const q = c.getContext('2d'), a = q.createLinearGradient(0, 0, 32, 0); a.addColorStop(0, '#000'); a.addColorStop(0.2, '#ddd'); a.addColorStop(0.5, '#777'); a.addColorStop(0.8, '#ddd'); a.addColorStop(1, '#000'); q.fillStyle = a; q.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })() }), N);
   im.count = 0; im.frustumCulled = false; im.userData.baked = true; scene.add(im);
   return { im, N, next: 0 };
 })();
@@ -1011,14 +1011,14 @@ function updateUnits(d) {
       let target = u.hitT > 0 ? 0 : graphTarget(u);
       // you (or your wreck) in front of the bumper
       const dx = px - u.x, dz = pz - u.z, ahead = dx * fx + dz * fz, lat = Math.abs(-dx * fz + dz * fx);
-      if (ahead > 1.5 && ahead < 14 && lat < 2) {
-        target = Math.min(target, Math.max(0, (ahead - 5.5) * 0.9)); u.blockT += d;
+      if (ahead > 1.5 && ahead < 14 + longer(u) && lat < 2) {
+        target = Math.min(target, Math.max(0, (ahead - 5.5 - longer(u)) * 0.9)); u.blockT += d;
         if (!S.crashed && u.blockT > 1.0 && u.honkCd <= 0) { u.honkCd = 3; sfx.horn(u); say(u, pick(Math.random, CURSES_BLOCKED), true); }
       } else u.blockT = 0;
       for (const o of units) {
         if (o === u || !o.on) continue;
-        const ox = o.x - u.x, oz = o.z - u.z, a = ox * fx + oz * fz;
-        if (a <= 0 || a > 24) continue;
+        const ox = o.x - u.x, oz = o.z - u.z, a = ox * fx + oz * fz - longer(u) - longer(o);
+        if (a <= -4 || a > 24) continue;
         if (Math.abs(-ox * fz + oz * fx) > 1.8) continue;
         if (Math.sin(o.yaw) * fx + Math.cos(o.yaw) * fz < 0.3) continue;   // only cars going our way
         target = a < 7 ? 0 : Math.min(target, o.v + (a - 9) * 0.5);
@@ -1121,6 +1121,7 @@ const CURSES_BLOCKED = ['MOVE!', 'Get off the road!', 'GREEN means GO!', 'Some o
 const CURSES_HIT = ['MY CAR!!', 'You @#$%&!!', 'That\'s coming out of your pocket!', 'Are you blind?!', 'Somebody call 911!'];
 const bubbles = [];
 function say(u, text, honk) {
+  if (!honk && u && u.model && u.model.folk) u.model.folk.talk = 1.8;      // (their mouth moves: folk.js)
   const el = document.createElement('div');
   el.className = `bubble${honk ? ' honk' : ''}`; el.textContent = honk ? `HONK! ${text}` : text;
   $('#bubbles').appendChild(el);
@@ -1346,10 +1347,7 @@ function updateCamera(dt) {
   sky.position.copy(camera.position);
   backdrop.position.set(camera.position.x, 0, camera.position.z);
   clouds.grp.position.set(camera.position.x, 0, camera.position.z);
-  // sunlight from the photographed sky's sun (a low sun still lights from low, but not from under the horizon)
-  const sy = Math.max(0.12, SUN.y);
   updateWorld();
-  dirL.position.set(S.x + SUN.x * 200, sy * 200, S.z + SUN.z * 200); dirL.target.position.set(S.x, 0, S.z);
   headlight.position.set(S.x + fx * 0.9, 1.0 + (S.y || 0), S.z + fz * 0.9); headlight.target.position.set(S.x + fx * 25, 0, S.z + fz * 25);
   if (quality !== 'low' && nightCity()) {
     if (!bikeBeam) { bikeBeam = headBeam({ L: 1.5 }); const h = new THREE.Group(); h.add(bikeBeam); h.userData.tilt = true; scene.add(h); bikeBeam = h; }

@@ -5,12 +5,12 @@
 'use strict';
 
 // ---------------------------------------------------------------- photo textures
-// name: maps (c colour, n normal, r roughness, e night windows)
+// name: maps (c colour, n normal, r roughness, e night windows, m packed: red shade in the crevices, green roughness, blue metal; w wear)
 const TEX_LIST = {
-  asphalt: 'cnr', sidewalk: 'cnr', grass: 'cn', brickwall: 'cn', plaster: 'cn', siding: 'cn', concwall: 'cn', corrugated: 'cn',
-  roofgravel: 'cn', rooftiles: 'cn', bark: 'cn', palmbark: 'cn', leaves1: 'c', leaves2: 'c',
-  glass1: 'cnr', glass2: 'cnr', office: 'cnr', tower: 'cne', brickt: 'cne', brickt2: 'cne',
-  denim: 'cn', jersey: 'cn', leather: 'cn', rubber: 'n',
+  asphalt: 'cnm', sidewalk: 'cnm', grass: 'cn', brickwall: 'cnm', plaster: 'cnm', siding: 'cnm', concwall: 'cnm', corrugated: 'cnm',
+  roofgravel: 'cnm', rooftiles: 'cnm', concrete: 'cnm', paintmetal: 'cnm', wood: 'cnm', dirt: 'c', wear: 'w', grime: 'w', folds: 'n', bark: 'cn', palmbark: 'cn', leaves1: 'c', leaves2: 'c',
+  glass1: 'cnr', glass2: 'cnr', office: 'cnr', tower: 'cnre', brickt: 'cnre',
+  denim: 'cnm', jersey: 'cnm', leather: 'cnm', rubber: 'n',
 };
 const TEX = {};          // TEX.asphalt_c etc. (THREE.Texture), filled by loadTextures
 let TEX_AVG = {};
@@ -18,7 +18,7 @@ let texPromise = null;
 function loadTextures(onStatus) {
   if (texPromise) return texPromise;
   const loader = new THREE.TextureLoader(), jobs = [];
-  const aniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
+  const aniso = renderer ? Math.min(quality === 'low' ? 4 : 16, renderer.capabilities.getMaxAnisotropy()) : 1;
   let done = 0, total = 0;
   for (const [name, maps] of Object.entries(TEX_LIST)) for (const k of maps) {
     total++;
@@ -35,7 +35,7 @@ function loadTextures(onStatus) {
   jobs.push(fetch('wheelie-city/assets/tex/avg.json').then((r) => r.json()).catch(() => ({})).then((a) => { TEX_AVG = a; }));
   texPromise = Promise.all(jobs).then(() => {
     for (const [k, v] of Object.entries(TEX_AVG)) if (TEX[k]) TEX[k].wcAvg = v;
-    TEX.ready = true;
+    TEX.ready = true; srfLoaded();
   });
   return texPromise;
 }
@@ -388,13 +388,13 @@ function gridNightTex(cols, rows, share, seed) {
   }
   return canvasTex(cv, true);
 }
+// what each composed wall is made of: [photo, metres it covers]
+const facadeBase = (style, key) => { const warm = key === 'la' || key === 'miami' || key === 'vegas'; return { house: warm ? ['plaster', 3] : ['siding', 2.4], mid: [warm ? 'plaster' : 'concwall', 3], brick: ['brickwall', 2.2], stone: ['concwall', 3], industrial: ['corrugated', 2.2] }[style]; };
 function composedFacade(style, city, seed) {
   // canvas = 8 bays x 8 floors
   const N = 8, S = 128, W = N * S, r = mulberry(seed);
   const [fw, fh] = FACADE_SIZE[style], bayW = fw / N, flH = fh / N, pxX = S / bayW, pxY = S / flH;
-  const warmCity = city.key === 'la' || city.key === 'miami' || city.key === 'vegas';
-  const base = { house: warmCity ? ['plaster', 3] : ['siding', 2.4], mid: [warmCity ? 'plaster' : 'concwall', 3],
-    brick: ['brickwall', 2.2], stone: ['concwall', 3], industrial: ['corrugated', 2.2] }[style];
+  const base = facadeBase(style, city.key), low = quality === 'low';
   const col = document.createElement('canvas'), nor = document.createElement('canvas'), rgh = document.createElement('canvas'), lit = document.createElement('canvas');
   for (const c of [col, nor, rgh, lit]) { c.width = c.height = W; }
   const gc = col.getContext('2d'), gn = nor.getContext('2d'), gr = rgh.getContext('2d'), gl = lit.getContext('2d');
@@ -404,12 +404,15 @@ function composedFacade(style, city, seed) {
   gc.fillStyle = '#c8c8c8'; gc.fillRect(0, 0, W, W);
   if (img) {
     if ('filter' in gc) gc.filter = style === 'brick' ? 'grayscale(0.55) brightness(1.25) contrast(1.05)' : 'grayscale(0.85) brightness(1.18) contrast(1.1)';
-    for (let y = 0; y < W; y += th) for (let x = 0; x < W; x += tw) gc.drawImage(img, x, y, tw + 1, th + 1);
+    // (only the wall's average colour goes in the picture: the photo itself is laid on at full sharpness by the surface
+    // shader, wherever the red of the roughness map says wall: materials.js)
+    if (!low && TEX_AVG[base[0] + '_c']) { const a = TEX_AVG[base[0] + '_c']; gc.fillStyle = `rgb(${a.map((v) => Math.round(v * 255)).join(',')})`; gc.fillRect(0, 0, W, W); }
+    else for (let y = 0; y < W; y += th) for (let x = 0; x < W; x += tw) gc.drawImage(img, x, y, tw + 1, th + 1);
     gc.filter = 'none';
   }
   gn.fillStyle = 'rgb(128,128,255)'; gn.fillRect(0, 0, W, W);
-  if (nimg) for (let y = 0; y < W; y += th) for (let x = 0; x < W; x += tw) gn.drawImage(nimg, x, y, tw + 1, th + 1);
-  gr.fillStyle = 'rgb(225,225,225)'; gr.fillRect(0, 0, W, W);
+  if (nimg && low) for (let y = 0; y < W; y += th) for (let x = 0; x < W; x += tw) gn.drawImage(nimg, x, y, tw + 1, th + 1);
+  gr.fillStyle = 'rgb(255,225,225)'; gr.fillRect(0, 0, W, W);
   gl.fillStyle = '#000'; gl.fillRect(0, 0, W, W);
   const litShare = DAY.dyn ? 0.42 : city.night ? 0.5 : city.dusk ? 0.35 : 0;
   // window: [x, y, w, h] in metres within a bay (y from the top of the floor)
@@ -430,7 +433,7 @@ function composedFacade(style, city, seed) {
     gn.fillStyle = 'rgb(128,128,255)'; gn.fillRect(x - 4, y - 4, w + 8, h + 8);
     gn.fillStyle = 'rgb(128,70,230)'; gn.fillRect(x, y, w, 4); gn.fillStyle = 'rgb(128,186,230)'; gn.fillRect(x, y + h - 4, w, 4);
     gn.fillStyle = 'rgb(70,128,230)'; gn.fillRect(x, y, 4, h); gn.fillStyle = 'rgb(186,128,230)'; gn.fillRect(x + w - 4, y, 4, h);
-    gr.fillStyle = 'rgb(18,18,18)'; gr.fillRect(x, y, w, h);
+    gr.fillStyle = 'rgb(0,130,0)'; gr.fillRect(x - 4, y - 4, w + 8, h + 8); gr.fillStyle = 'rgb(0,18,0)'; gr.fillRect(x, y, w, h);
     if (r() < litShare) { const b = 140 + Math.floor(r() * 115); gl.fillStyle = `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.55)})`; gl.fillRect(x, y, w, h); }
   }
   return { map: canvasTex(col, true), normalMap: canvasTex(nor, false), roughnessMap: canvasTex(rgh, false), emissiveMap: canvasTex(lit, true) };
@@ -439,28 +442,31 @@ function composedFacade(style, city, seed) {
 function facadeMaterials() {
   const out = {}, night = nightCity(), low = quality === 'low';
   const disp = [];
-  const mk = (st, maps, look) => {
+  const mk = (st, maps, look, srf) => {
     const em = night && maps.emissiveMap ? { emissive: '#ffe2b0', emissiveMap: maps.emissiveMap, emissiveIntensity: C.night ? 0.9 : 0.6 } : {};
     if (low) out[st] = new THREE.MeshLambertMaterial({ map: maps.map, vertexColors: true, side: THREE.DoubleSide, ...em });
     else {
       out[st] = new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap || null, roughnessMap: maps.roughnessMap || null, vertexColors: true, side: THREE.DoubleSide,
         roughness: look[0], metalness: look[1], envMapIntensity: look[2], ...em });
       if (out[st].normalMap) out[st].normalScale.set(0.8, 0.8);
+      surface(out[st], 'castconc', { uv: FACADE_SIZE[st], ...srf });
     }
   };
   for (const [st, [tex, grid]] of Object.entries(PHOTO_FACADE)) {
     const maps = { map: TEX[tex + '_c'] || null, normalMap: TEX[tex + '_n'] || null, roughnessMap: TEX[tex + '_r'] || null, emissiveMap: TEX[tex + '_e'] || null };
     if (night && grid) { maps.emissiveMap = gridNightTex(grid[0], grid[1], DAY.dyn ? 0.26 : C.night ? 0.28 : 0.2, st.length * 97); disp.push(maps.emissiveMap); }
     const glassy = st === 'glass' || st === 'glass2' || st === 'office';
-    mk(st, maps, glassy ? [1.0, 0.55, 1.4] : [1.0, 0.0, 0.7]);
+    // glass towers: the sky in the panes, streaks and dust on them, no two patches quite alike; the masonry ones get grain
+    mk(st, maps, glassy ? [1.0, 0.55, 1.4] : [1.0, 0.0, 0.9], glassy ? { t: 'plaster', flat: 1, n: 0.03, r: 0.25, v: 0.45, drip: 0.5, gum: 0.1, g: 12, wet: 0.2 } : { mask: 1, c: 0.45, n: 0.6, drip: 0.6, g: 8 });
   }
   for (const [i, st] of ['house', 'mid', 'brick', 'stone', 'industrial'].entries()) {
     const maps = composedFacade(st, { ...C, key: cityKey }, 1234 + i * 77); disp.push(maps.map, maps.normalMap, maps.roughnessMap, maps.emissiveMap);
-    mk(st, maps, [1.0, st === 'industrial' ? 0.3 : 0.0, 0.9]);
+    const [bt, bs] = facadeBase(st, cityKey);
+    mk(st, maps, [1.0, st === 'industrial' ? 0.3 : 0.0, 0.9], { t: bt, s: bs, mask: 1, c: 0.95, n: 1, drip: st === 'industrial' ? 0.9 : 0.7, g: 7, rust: st === 'industrial' ? 0.24 : 0 });
   }
   {
-    const [tw, tl] = shopTextures(C, 1234 + 6 * 77); disp.push(tw, tl);
-    mk('shop', { map: tw, emissiveMap: tl }, [0.3, 0.15, 1.0]);
+    const [tw, tl, tr] = shopTextures(C, 1234 + 6 * 77); disp.push(tw, tl, tr);
+    mk('shop', { map: tw, emissiveMap: tl, roughnessMap: tr }, [1.0, 0.05, 1.5], { t: 'plaster', s: 2, mask: 1, c: 0.6, n: 0.6, drip: 0.6, g: 4 });
   }
   return { mats: out, disp };
 }

@@ -135,6 +135,8 @@ function spring(s, target, k, c, d) { s.v += ((target - s.p) * k - s.v * c) * d;
 // ---------------------------------------------------------------- the bike
 // how hard a landing each bike takes (m/s straight into the ground) and how far its suspension moves (m)
 function bikeSusp(B) { return B.style === 'scooter' ? { max: 4.6, travel: 0.03 } : B.style === 'grom' ? { max: 8, travel: 0.09 } : B.knobby ? { max: 13.5, travel: 0.26 } : B.style === 'smc' ? { max: 11.5, travel: 0.2 } : { max: 9, travel: 0.11 }; }
+// how far the wheels are above the ground at x, z (somebody standing there is about 1.7 m tall)
+const bikeAbove = (x, z) => S.vb ? S.vb.Y - GH(x, z) : S.y || 0;
 const bikeAirborne = () => !!(S.vb && S.vb.air && S.vb.airT > 0.1);
 function bikeInit() { const f = floorRel(S.x, S.z, S.y || 0); S.vb = vbody(GH(S.x, S.z) + f); S.cy = Math.max(0, (S.y || 0) - f); if (S.cy > 0.4) S.cy = 0; S.hv = { p: 0, v: 0 }; S.gp = Math.atan(bikeSlope()); S.pitch = S.gp; S.pitchV = 0; }
 function bikeSlope() {
@@ -189,7 +191,7 @@ function bikeAir(d, B) {
     if (h < 1.3) { if (u.kind === 'car') { offense(0.8); say(u, pick(Math.random, CURSES_HIT), false); sfx.horn(u); } else if (!u.chasing) addHeat(1); crash(h > 0.8 ? 'Landed on a car' : 'Hit a car', 'car', u, Math.hypot(fx * S.v - Math.sin(u.yaw) * u.v, fz * S.v - Math.cos(u.yaw) * u.v)); return; }
     S.overCars.add(u);
   }
-  if (h < 1.5) for (const p of peds) if (p.on && !p.dead && !p.knock && !p.kid && Math.hypot(p.x - S.x, p.z - S.z) < 0.7) { hitPed(p); if (S.crashed) return; }
+  for (const p of peds) if (p.on && !p.dead && !p.knock && !p.kid && p.hitCd <= 0 && Math.hypot(p.x - S.x, p.z - S.z) < 0.7 && bikeAbove(p.x, p.z) < 1.5) { hitPed(p); if (S.crashed) return; }
   for (const t of TRICKS) if (T[t.key].on) { T[t.key].cur += d; S.airPts += t.rate * 1.6 * d; S.airTricks.add(t.name); }
   const ev = vstep(o, GH(S.x, S.z) + floorRel(S.x, S.z, h), d); S.y = o.Y - GH(S.x, S.z) + S.cy;
   S.gp = Math.atan(bikeSlope()); S.theta = clamp(wrapPi(S.pitch - S.gp), 0, 1.6); S.omega = 0;
@@ -229,7 +231,7 @@ function bikeLand(ev, B) {
 }
 
 // ---------------------------------------------------------------- cars
-const CAR_MASS = { hatch: 1200, sedan: 1500, suv: 2100, van: 2300, pickup: 2050, lux: 1900, coupe: 1550, super: 1450 };
+const CAR_MASS = { hatch: 1200, sedan: 1500, suv: 2100, van: 2300, pickup: 2050, muscle: 1750, truck: 4200, bus: 11000, lux: 1900, coupe: 1550, super: 1450 };
 const unitMass = (u) => (u.kind === 'moto' ? 330 : u.kind === 'cop' ? 1950 : CAR_MASS[u.T.type] || 1550);
 // how the ground lies under a car: rise along it and across it
 function carLie(x, z, yaw, T, out) {
@@ -253,7 +255,7 @@ function carBody(u, D, d, a, yawRate, base) {
     if (waterAt(u.x, u.z)) { D.hp = 0; D.v = 0; popup('Drove into the water', 'bad'); spawnSplash(u.x, u.z, 60); sfx.splash && sfx.splash(); }
     if (hard > 1.5) { sfx.thump(Math.min(1, hard / 9)); S.shake = Math.max(S.shake, Math.min(0.4, hard * 0.03)); for (let i = 0; i < hard * 1.4; i++) spawnSmoke(u.x + (Math.random() - 0.5) * 2, o.Y - g0 + 0.2, u.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, 0.7); }
     if (hard > 6) { D.hp -= (hard - 6) * 5; sfx.metal(Math.min(1, hard / 14)); spawnSparks(u.x, o.Y - g0 + 0.2, u.z, Math.sin(D.yaw) * D.v * 0.6, Math.cos(D.yaw) * D.v * 0.6, 18); }
-    if (rel > 0.75) { D.hp -= rel * 22; D.v *= 0.4; sfx.crash && sfx.crash('car', 0.7); popup('Nosed it in', 'bad'); }
+    if (rel > 0.75) { dentCar(u, Math.sin(D.yaw), Math.cos(D.yaw), 12); D.hp -= rel * 22; D.v *= 0.4; sfx.crash && sfx.crash('car', 0.7); popup('Nosed it in', 'bad'); }
     const dist = Math.hypot(u.x - D.airFrom[0], u.z - D.airFrom[1]); if (ev.t > 0.55) { const pts = Math.round((ev.t * 300 + dist * 8) * heatMult()); banked += pts; popup(`Car jump ${ev.t.toFixed(1)}s · ${Math.round(dist)} m +${pts}`, 'good'); }
   }
   // the body on its springs: squats under power, dives under braking, leans out of corners, floats and bounces
@@ -267,6 +269,7 @@ function unitBody(u, d) {
   const gp = u.g.position, g1 = GH(gp.x, gp.z), base = u.mode === 'graph' && u.e >= 0 && !u.parked ? roadY(RC[MAP.eCls[u.e]].rank) : 0.05; let o = u.vb;
   if (u.parked && o && !o.air && !u.push && o.still && Math.abs(o.g - g1) < 0.01) return;
   if (!o || (!o.air && Math.abs(g1 - o.Y) > 3) || Math.abs(g1 - o.Y) > 200) { o = u.vb = vbody(g1); o.pitch = null; u.hv = { p: 0, v: 0 }; u.dv = { p: 0, v: 0 }; u.lastV = u.v; }
+  if (!u.hv || !u.dv) { u.hv = { p: 0, v: 0 }; u.dv = { p: 0, v: 0 }; u.lastV = u.v; }      // (a car you've driven, or one thrown in the air, has a body but no springs yet)
   const ev = vstep(o, g1, d); carLie(gp.x, gp.z, u.g.rotation.y, u.T, _lie);
   if (o.pitch == null) { o.pitch = _lie.p; o.roll = _lie.r; }
   if (o.air) o.pitch -= 0.3 * d; else { const k = Math.min(1, d * 10); o.pitch += (_lie.p - o.pitch) * k; o.roll += (_lie.r - o.roll) * k; }
@@ -302,14 +305,14 @@ function pushStep(u, d) {
 // your car into another: momentum along the line between them, some of it into bending metal
 function carHit(u, o, D, dx, dz) {
   const L = Math.hypot(dx, dz) || 1, nx = dx / L, nz = dz / L, fx = Math.sin(D.yaw), fz = Math.cos(D.yaw), op = o.push || { vx: 0, vz: 0 };
-  const rel = (fx * D.v - Math.sin(o.yaw) * o.v - op.vx) * nx + (fz * D.v - Math.cos(o.yaw) * o.v - op.vz) * nz; if (rel <= 0.2) return 0;
+  const rel = (fx * D.v - Math.sin(o.yaw) * o.v - op.vx) * nx + (fz * D.v - Math.cos(o.yaw) * o.v - op.vz) * nz; if (rel <= 0.2) return 0; dentCar(u, dx, dz, rel * 0.7); dentCar(o, -dx, -dz, rel);
   const m1 = unitMass(u), m2 = unitMass(o), j = 1.22 * rel * m1 * m2 / (m1 + m2), side = nx * Math.cos(o.yaw) - nz * Math.sin(o.yaw), end = Math.sign(-(nx * Math.sin(o.yaw) + nz * Math.cos(o.yaw)));
   shove(o, nx * j / m2 + Math.sin(o.yaw) * o.v * 0.6, nz * j / m2 + Math.cos(o.yaw) * o.v * 0.6, rel > 17 ? (rel - 14) * 0.28 : 0, side * end * rel * 0.13); o.v = 0; o.rock = Math.min(0.12, rel * 0.008);
   D.v -= j / m1 * (nx * fx + nz * fz); return rel;
 }
 // an explosion throws cars and people
 function blastShove(x, z, R = 26, k = 1) {
-  for (const u of units) { if (!u.on || u.player) continue; const dx = u.x - x, dz = u.z - z, r = Math.hypot(dx, dz) || 1; if (r > R) continue; const f = (1 - r / R) * 11 * k * 1500 / unitMass(u); shove(u, dx / r * f, dz / r * f, f * 0.55, (Math.random() - 0.5) * f * 0.4); }
+  for (const u of units) { if (!u.on || u.player) continue; const dx = u.x - x, dz = u.z - z, r = Math.hypot(dx, dz) || 1; if (r > R) continue; const f = (1 - r / R) * 11 * k * 1500 / unitMass(u); shove(u, dx / r * f, dz / r * f, f * 0.55, (Math.random() - 0.5) * f * 0.4); dentCar(u, -dx, -dz, f * 2.2); }
   for (const p of peds) { if (!p.on || p.dead || p.knock || p.kid) continue; const dx = p.x - x, dz = p.z - z, r = Math.hypot(dx, dz) || 1; if (r > R * 0.7) continue; const f = (1 - r / (R * 0.7)) * 11 * k; p.knock = { vx: dx / r * f, vz: dz / r * f, vy: 2 + f * 0.5, y: 0.1, rot: 0, spin: -5, down: 0 }; p.hitCd = 4; }
 }
 

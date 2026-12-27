@@ -2,6 +2,8 @@
 
 Sources: Poly Haven (polyhaven.com) and ambientCG (ambientcg.com), both CC0 / public domain.
 Output: wheelie-city/assets/tex/<name>_{c,n,r,e}.jpg (colour, normal (OpenGL), roughness, night emission)
+        wheelie-city/assets/tex/<name>_m.jpg (packed: red = ambient occlusion, green = roughness, blue = metalness)
+        wear_w.jpg, grime_w.jpg, folds_n.jpg: drawn by this script (cracks, patches, oil; drips, gum, scratches; cloth folds)
         wheelie-city/assets/sky/<name>.jpg (equirectangular, tone mapped from the HDR) + sky.json (sun direction)
 
   games-tools-venv/Scripts/python.exe tools/fetch_assets.py
@@ -14,18 +16,18 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'wheelie-c
 CACHE = os.path.join(os.path.expanduser('~'), 'games-osm', 'asset-cache')
 UA = {'User-Agent': 'wheelie-city-asset-fetch/1.0'}
 
-# name: (source, id, size, maps). maps: c colour, n normal, r roughness
+# name: (source, id, size, maps). maps: c colour, n normal, r roughness, m packed occlusion + roughness + metalness
 TEXTURES = {
-    'asphalt':   ('acg', 'Asphalt031', 1024, 'cnr'),
-    'sidewalk':  ('ph', 'concrete_pavement_02', 1024, 'cnr'),
+    'asphalt':   ('acg', 'Asphalt031', 1024, 'cnrm'),
+    'sidewalk':  ('ph', 'concrete_pavement_02', 1024, 'cnrm'),
     'grass':     ('acg', 'Grass004', 1024, 'cn'),
-    'brickwall': ('ph', 'brick_wall_001', 1024, 'cn'),
-    'plaster':   ('ph', 'plastered_wall_02', 512, 'cn'),
-    'siding':    ('ph', 'exterior_wall_cladding_03', 512, 'cn'),
-    'concwall':  ('ph', 'concrete_wall_008', 512, 'cn'),
-    'corrugated': ('ph', 'corrugated_iron', 512, 'cn'),
-    'roofgravel': ('ph', 'bitumen', 512, 'cn'),
-    'rooftiles': ('ph', 'grey_roof_tiles', 512, 'cn'),
+    'brickwall': ('ph', 'brick_wall_001', 1024, 'cnm'),
+    'plaster':   ('ph', 'plastered_wall_02', 1024, 'cnm'),
+    'siding':    ('ph', 'exterior_wall_cladding_03', 1024, 'cnm'),
+    'concwall':  ('ph', 'concrete_wall_008', 1024, 'cnm'),
+    'corrugated': ('ph', 'corrugated_iron', 1024, 'cnm'),
+    'roofgravel': ('ph', 'gravel_floor_02', 1024, 'cnm'),
+    'rooftiles': ('ph', 'grey_roof_tiles', 1024, 'cnm'),
     'bark':      ('ph', 'bark_brown_02', 512, 'cn'),
     'palmbark':  ('ph', 'palm_bark', 512, 'cn'),
     'leaves1':   ('acg', 'LeafSet009', 1024, 'c'),
@@ -33,13 +35,17 @@ TEXTURES = {
     'glass1':    ('acg', 'Facade001', 1024, 'cnr'),
     'glass2':    ('acg', 'Facade005', 1024, 'cnr'),
     'office':    ('acg', 'Facade006', 1024, 'cnr'),
-    'tower':     ('acg', 'Facade019A', 1024, 'cn'),
-    'brickt':    ('acg', 'Facade018A', 1024, 'cn'),
+    'tower':     ('acg', 'Facade019A', 1024, 'cnr'),
+    'brickt':    ('acg', 'Facade018A', 1024, 'cnr'),
     'brickt2':   ('acg', 'Facade020A', 1024, 'cn'),
-    'denim':     ('ph', 'denim_fabric', 512, 'cn'),
-    'jersey':    ('ph', 'cotton_jersey', 512, 'cn'),
-    'leather':   ('ph', 'fabric_leather_02', 512, 'cn'),
+    'denim':     ('ph', 'denim_fabric', 512, 'cnm'),
+    'jersey':    ('ph', 'cotton_jersey', 512, 'cnm'),
+    'leather':   ('ph', 'fabric_leather_02', 512, 'cnm'),
     'rubber':    ('ph', 'rubber_tiles', 512, 'n'),
+    'concrete':  ('ph', 'concrete_floor_02', 1024, 'cnm'),
+    'paintmetal': ('ph', 'green_metal_rust', 1024, 'cnm'),
+    'wood':      ('ph', 'weathered_planks', 1024, 'cnm'),
+    'dirt':      ('ph', 'dirt_floor', 1024, 'cnm'),
 }
 # Night windows for the brick/concrete towers: the lit ("B") photo minus the daytime ("A") photo
 NIGHT = {'tower': 'Facade019B', 'brickt': 'Facade018B', 'brickt2': 'Facade020B'}
@@ -84,7 +90,7 @@ def acg_maps(aid, res='1K'):
     out = {}
     for n in z.namelist():
         u = n.upper()
-        for key, tag in (('c', '_COLOR'), ('n', '_NORMALGL'), ('r', '_ROUGHNESS'), ('o', '_OPACITY')):
+        for key, tag in (('c', '_COLOR'), ('n', '_NORMALGL'), ('r', '_ROUGHNESS'), ('o', '_OPACITY'), ('a', '_AMBIENTOCCLUSION'), ('t', '_METALNESS')):
             if tag in u and (u.endswith('.JPG') or u.endswith('.PNG')):
                 out[key] = Image.open(io.BytesIO(z.read(n)))
     return out
@@ -93,7 +99,7 @@ def acg_maps(aid, res='1K'):
 def ph_maps(pid):
     files = json.loads(get(f'https://api.polyhaven.com/files/{pid}'))
     out = {}
-    for key, names in (('c', ('Diffuse', 'diff')), ('n', ('nor_gl',)), ('r', ('Rough', 'rough'))):
+    for key, names in (('c', ('Diffuse', 'diff')), ('n', ('nor_gl',)), ('r', ('Rough', 'rough')), ('m', ('arm', 'ARM'))):
         for nm in names:
             if nm in files:
                 res = '1k' if '1k' in files[nm] else sorted(files[nm])[0]
@@ -107,6 +113,9 @@ def textures():
     for name, (src, aid, size, maps) in TEXTURES.items():
         print(name, aid, flush=True)
         m = acg_maps(aid) if src == 'acg' else ph_maps(aid)
+        if 'm' in maps and 'm' not in m and 'r' in m:            # (no packed map to download: pack the separate ones)
+            g = lambda k, v: m[k].convert('L').resize((size, size), Image.LANCZOS) if k in m else Image.new('L', (size, size), v)
+            m['m'] = Image.merge('RGB', (g('a', 255), g('r', 200), g('t', 0)))
         for k in maps:
             if k not in m:
                 print('   missing map', k); continue
@@ -127,6 +136,95 @@ def textures():
             k_ = np.clip((lum(b) - lum(a) - 18) / 60, 0, 1)[..., None]
             e = np.clip(b * k_ * 1.25, 0, 255).astype(np.uint8)
             save(Image.fromarray(e), f'{name}_e', size, 80)
+
+
+def tile_noise(S, n, rng):
+    """Smooth value noise that tiles: an n x n grid of random numbers, S x S pixels."""
+    g = rng.random((n, n)); p = np.arange(S) * n / S; i = p.astype(int); f = p - i; f = f * f * (3 - 2 * f); j = (i + 1) % n
+    a = g[np.ix_(i, i)] * (1 - f) + g[np.ix_(i, j)] * f; b = g[np.ix_(j, i)] * (1 - f) + g[np.ix_(j, j)] * f
+    return a * (1 - f[:, None]) + b * f[:, None]
+
+
+def fbm(S, n, rng, octs=5, gain=0.5):
+    out = np.zeros((S, S)); amp = 1.0; tot = 0.0
+    for _ in range(octs):
+        if n > S // 2: break
+        out += tile_noise(S, n, rng) * amp; tot += amp; amp *= gain; n *= 2
+    return out / tot
+
+
+def drawn():
+    """Our own wear textures, all seamless. wear: red cracks, green repair patches, blue oil and stains (20 m across).
+    grime: red rain streaks, green gum and spatter, blue scratches. folds: a normal map of creased cloth."""
+    from PIL import ImageDraw, ImageFilter
+    rng = np.random.default_rng(7); S = 2048
+
+    def layer(draw_fn, blur=0):
+        im = Image.new('L', (S, S), 0); d = ImageDraw.Draw(im); draw_fn(d)
+        return im
+    def wrapd(d, pts, w, v):
+        for ox in (-S, 0, S):
+            for oy in (-S, 0, S): d.line([(x + ox, y + oy) for x, y in pts], fill=v, width=w)
+    def crack(d, x, y, a, n, w, depth=0):
+        pts = [(x, y)]; a0 = a
+        for k in range(n):
+            a += rng.normal(0, 0.32) + (a0 - a) * 0.22;      # (wanders, but keeps going the way it set out)
+            st = rng.uniform(5, 15); x += np.cos(a) * st; y += np.sin(a) * st; pts.append((x, y))
+            if depth < 2 and rng.random() < 0.07: crack(d, x, y, a + rng.choice([-1, 1]) * rng.uniform(0.6, 1.4), int(n * rng.uniform(0.2, 0.5)), max(1, w - 1), depth + 1)
+        wrapd(d, pts, w, int(rng.uniform(170, 255)))
+    def cracks(d):
+        for _ in range(16): crack(d, *rng.uniform(0, S, 2), rng.uniform(0, 6.28), int(rng.integers(30, 120)), int(rng.integers(2, 4)))
+        # crazed ("alligator") areas: a net of small cracks
+        for _ in range(4):
+            cx, cy = rng.uniform(0, S, 2); P = rng.normal(0, 95, (90, 2)) + (cx, cy)
+            for i, p in enumerate(P):
+                o = np.argsort(((P - p) ** 2).sum(1))[1:4]
+                for q in o: wrapd(d, [tuple(p), tuple((p + P[q]) / 2 + rng.normal(0, 4, 2)), tuple(P[q])], 2, int(rng.uniform(110, 220)))
+    c = np.asarray(layer(cracks).filter(ImageFilter.GaussianBlur(0.7))).astype(float) / 255
+    c = np.clip(c * 1.5 * (0.55 + 0.9 * fbm(S, 16, rng)), 0, 1)
+    pat = np.zeros((S, S)); yy, xx = np.mgrid[0:S, 0:S]; wob = (fbm(S, 32, rng) - 0.5) * 16
+    for _ in range(7):
+        cx, cy = rng.uniform(0, S, 2); hw, hh = rng.uniform(45, 200), rng.uniform(40, 130)
+        dx = np.abs((xx - cx + S / 2) % S - S / 2) - hw + wob; dy = np.abs((yy - cy + S / 2) % S - S / 2) - hh + wob
+        q = np.maximum(dx, dy); inside = np.clip(-q / 3, 0, 1); seam = np.exp(-(q / 4) ** 2)
+        v = rng.uniform(0.35, 0.65); pat = np.maximum(pat, inside * v); c = np.maximum(c, seam * 0.55)
+    oil = np.zeros((S, S)); bl = fbm(S, 24, rng)
+    for _ in range(46):
+        cx, cy = rng.uniform(0, S, 2); r0 = rng.uniform(5, 16) if rng.random() < 0.7 else rng.uniform(25, 62)
+        d = np.hypot((xx - cx + S / 2) % S - S / 2, (yy - cy + S / 2) % S - S / 2) + (bl - 0.5) * r0 * 1.8
+        oil = np.maximum(oil, np.clip((r0 - d) / (r0 * 0.6), 0, 1) * rng.uniform(0.35, 0.95))
+    oil = np.maximum(oil, np.clip((fbm(S, 5, rng) - 0.56) * 2.2, 0, 0.35))
+    im = Image.fromarray((np.dstack([c, pat, oil]).clip(0, 1) * 255).astype(np.uint8))
+    im.save(os.path.join(ROOT, 'tex', 'wear_w.jpg'), quality=82, optimize=True, progressive=True)
+
+    S = 1024; rng = np.random.default_rng(11); yy, xx = np.mgrid[0:S, 0:S]
+    drip = np.zeros((S, S))
+    for _ in range(170):          # rain streaks: start somewhere, run down, fade
+        x0, y0, L, w = rng.uniform(0, S), rng.uniform(0, S), rng.uniform(80, 620), rng.uniform(1.5, 9)
+        dy = (yy - y0) % S; wx = x0 + (tile_noise(S, 8, rng) - 0.5)[:, :1] * 10
+        drip = np.maximum(drip, np.exp(-(((xx - wx + S / 2) % S - S / 2) / w) ** 2) * np.clip(1 - dy / L, 0, 1) * rng.uniform(0.2, 0.8))
+    drip = np.clip(drip * (0.5 + fbm(S, 32, rng)), 0, 1)
+    gum = np.zeros((S, S)); wob = (fbm(S, 64, rng) - 0.5) * 7
+    for _ in range(90):
+        cx, cy, r0 = rng.uniform(0, S), rng.uniform(0, S), rng.uniform(2.2, 6.5)
+        d = np.hypot((xx - cx + S / 2) % S - S / 2, (yy - cy + S / 2) % S - S / 2) + wob * r0 / 7
+        gum = np.maximum(gum, np.clip((r0 - d) / 1.5, 0, 1) * rng.uniform(0.4, 1))
+    sc = Image.new('L', (S, S), 0); d = ImageDraw.Draw(sc)
+    for _ in range(260):
+        x, y, a, L = rng.uniform(0, S), rng.uniform(0, S), rng.normal(0.4, 0.7), rng.exponential(70) + 8
+        for ox in (-S, 0, S):
+            for oy in (-S, 0, S): d.line([(x + ox, y + oy), (x + ox + np.cos(a) * L, y + oy + np.sin(a) * L)], fill=int(rng.uniform(50, 230)), width=1)
+    im = Image.fromarray((np.dstack([drip, gum, np.asarray(sc) / 255.0]).clip(0, 1) * 255).astype(np.uint8))
+    im.save(os.path.join(ROOT, 'tex', 'grime_w.jpg'), quality=84, optimize=True, progressive=True)
+
+
+def folds():
+    """Cloth folds: long soft creases, bent by noise, as a normal map."""
+    S = 512; rng = np.random.default_rng(23); w1 = fbm(S, 3, rng, 3); w2 = fbm(S, 4, rng, 3); yy, xx = np.mgrid[0:S, 0:S] / S * 2 * np.pi
+    h = sum(a * (1 - np.abs(np.sin((xx * kx + yy * ky) / 2 * 2 / 2 + 5.5 * w1 + ph))) ** 2 for a, kx, ky, ph in ((1.0, 2, 1, 0), (0.8, -1, 3, 1.3), (0.5, 4, 2, 2.1))) * (0.35 + 1.1 * w2)
+    h = sum(np.roll(np.roll(h, i, 0), j, 1) for i in range(-2, 3) for j in range(-2, 3)) / 25 / h.max()
+    gx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * 14; gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 14; n = np.dstack([gx, gy, np.ones_like(h)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
+    Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)).save(os.path.join(ROOT, 'tex', 'folds_n.jpg'), quality=88, optimize=True)
 
 
 def read_hdr(data):
@@ -212,6 +310,8 @@ def averages():
 
 if __name__ == '__main__':
     what = sys.argv[1:] or ['textures', 'skies']
-    if 'textures' in what: textures()
+    if 'textures' in what: textures(); drawn(); folds()
+    if 'drawn' in what: drawn(); folds()
+    if 'folds' in what: folds()
     if 'skies' in what: skies()
     averages()

@@ -22,7 +22,7 @@ function dayInit() {
   if (DAY.key !== cityKey || DAY_FIX[DAY.mode] !== undefined) DAY.h = DAY_FIX[DAY.mode] ?? DAY_START[cityKey] ?? 12;
   DAY.key = cityKey; dayStep(0);
 }
-const _dc = Object.fromEntries(Object.entries({ day: '#fff4e2', gold: '#ffc68a', red: '#ff8648', moon: '#bcc8f4', hDay: '#e4edf5', gDay: '#6e675a', hLow: '#d8a8a2', gLow: '#5c4640', hNight: '#8290c0', gNight: '#38343c' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const _dc = Object.fromEntries(Object.entries({ day: '#fff4e2', gold: '#ffc081', red: '#ff8648', moon: '#c2cdec', hDay: '#e4edf5', gDay: '#6e675a', hLow: '#ccb4b0', gLow: '#584c46', hNight: '#8794b4', gNight: '#38363a' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const _dt = new THREE.Color(), _dt2 = new THREE.Color();
 function sunAt(h, out) {
   h = ((h % 24) + 24) % 24; const day = h >= 6 && h <= 19, f = day ? (h - 6) / 13 : ((h - 19 + 24) % 24) / 11, el = (day ? 58 : -46) * Math.sin(Math.PI * f), az = Math.PI * (day ? f : 1 + f), e = el * Math.PI / 180;
@@ -38,7 +38,7 @@ function dayStep(dt) {
   C.night = el < -7; C.dusk = !C.night && el < 3;
   const moonlit = el < -6; SUN.copy(moonlit ? DAY.moon : DAY.sun); if (!moonlit) { SUN.y = Math.max(SUN.y, 0.02); SUN.normalize(); }
   // sunlight: white when it's high, gold, then red through more and more air. Moonlight: faint and blue
-  DAY.disc.copy(_dc.red); lerpC(DAY.disc, _dc.gold, smooth(1, 9, el)); lerpC(DAY.disc, _dc.day, smooth(9, 32, el));
+  DAY.disc.copy(_dc.red); lerpC(DAY.disc, _dc.gold, smooth(1, 9, el)); lerpC(DAY.disc, _dc.day, smooth(14, 50, el));
   if (moonlit) { DAY.dir.copy(_dc.moon); DAY.dirI = 0.46 * smooth(6, 12, -el); } else { DAY.dir.copy(DAY.disc); DAY.dirI = lerp(0, 1.0, smooth(-1.5, 7, el)) * (1 + 0.12 * DAY.low); }
   if (!moonlit && !DAY.was.get(cityKey).night && el > 9) lerpC(DAY.dir, _dt.set(city.dir[0]), 0.35);
   // light from the whole sky, and what the ground gives back
@@ -61,11 +61,11 @@ function glowReg(m, day = 0.2) { DAY.glow.push({ m, day, c: m.color && m.isMeshB
 const wallLit = { house: 0.35, shop: -0.45, industrial: 0.2 };          // (shops switch on early, homes late)
 function dayGlow() {
   const L = DAY.lit; if (!DAY.dyn || !MM.walls) return; const k = (o) => clamp(L * 1.45 - 0.2 - o * 0.4, 0, 1);
-  for (const [st, m] of Object.entries(MM.walls)) if (m.emissiveMap) m.emissiveIntensity = 0.95 * k(wallLit[st] || 0);
+  for (const [st, m] of Object.entries(MM.walls)) if (m.emissiveMap) m.emissiveIntensity = Math.max(st === 'shop' ? 0.5 : 0, 0.95 * k(wallLit[st] || 0));          // (shops keep their lights on all day)
   for (const m of WORLD.lodMats) if (m.emissiveMap) m.emissiveIntensity = 0.95 * k(0);
-  for (const v of signTexCache.values()) if (v.mat.emissiveMap) v.mat.emissiveIntensity = lerp(0.1, 0.95, k(-0.3));
+  for (const v of signTexCache.values()) if (v.mat.emissiveMap) v.mat.emissiveIntensity = lerp(0.4, 0.95, k(-0.3));
   if (MM.lamp) MM.lamp.color.setRGB(lerp(0.7, 2.6, L), lerp(0.68, 1.85, L), lerp(0.6, 0.95, L));
-  if (MM.neon) MM.neon.color.setScalar(lerp(0.45, 2.6, k(-0.3)));
+  if (MM.neon) MM.neon.color.setScalar(lerp(1.1, 2.6, k(-0.3)));
   if (MM.signs) for (const m of MM.signs) m.color.setScalar(lerp(0.6, 1.25, L));
   carMats.lamps.color.setScalar(lerp(1.15, 2.5, L));
   for (const g of DAY.glow) { const q = lerp(g.day, 1, L); if (g.c) g.m.color.copy(g.c).multiplyScalar(q); else g.m.emissiveIntensity = g.e * q; }
