@@ -57,7 +57,7 @@ function makeCloudNoise() {
 
 // ---------------------------------------------------------------- shared uniforms and shader code
 const GU = {
-  tRays: { value: null }, sunUV: { value: new THREE.Vector3() }, rayCol: { value: new THREE.Color() }, tGI: { value: null }, giK: { value: 0 }, ssrK: { value: 0 }, curVP: { value: new THREE.Matrix4() }, time: { value: 0 },
+  tVol: { value: null }, volK: { value: 0 }, tRays: { value: null }, sunUV: { value: new THREE.Vector3() }, rayCol: { value: new THREE.Color() }, tGI: { value: null }, giK: { value: 0 }, ssrK: { value: 0 }, curVP: { value: new THREE.Matrix4() }, time: { value: 0 },
   tColor: { value: null }, tDepth: { value: null }, tCloud: { value: null }, tPano: { value: null }, tNoise: { value: null },
   camPos: { value: new THREE.Vector3() }, camMat: { value: new THREE.Matrix4() }, tanH: { value: new THREE.Vector2() }, logK: { value: 1 }, texel: { value: new THREE.Vector2() },
   sunDir: { value: SUN }, sunCol: { value: new THREE.Color() }, sunK: { value: 1 }, nightK: { value: 0 }, glowCol: { value: new THREE.Color() },
@@ -174,7 +174,7 @@ const rayMat = fsMat(GU, [
 // ---------------------------------------------------------------- the air: haze that scatters the sky's own light, cloud shadows, clouds
 const airMatPost = fsMat(GU, [
   GLSL_VIEW, GLSL_CLOUD,
-  'uniform sampler2D tRays; uniform vec3 sunUV, rayCol; uniform sampler2D tGI; uniform float giK, ssrK, time; uniform mat4 curVP;',
+  'uniform sampler2D tRays, tVol; uniform float volK; uniform vec3 sunUV, rayCol; uniform sampler2D tGI; uniform float giK, ssrK, time; uniform mat4 curVP;',
   'uniform sampler2D tColor, tCloud; uniform vec3 sunDir; uniform vec2 texel; uniform float haze, blueK, hazeH, groundY, shadowK, plFloor; uniform vec4 pl;',
   // how much air of scale height H lies along the ray
   'float column(float y0, float dy, float L, float H) { float a = exp(-max(y0, -200.0) / H), k = dy * L / H; return a * L * (abs(k) < 1e-3 ? 1.0 : (1.0 - exp(-clamp(k, -30.0, 30.0))) / k); }',
@@ -212,10 +212,12 @@ const airMatPost = fsMat(GU, [
   '    }',
   // haze hangs low (dust, moisture); the clean air above it takes out blue light first, which is why far hills go blue
   '    float m = haze * column(camPos.y - groundY, rd.y, L, hazeH), r = blueK * column(camPos.y - groundY, rd.y, L, 8000.0);',
-  '    vec3 T = exp(-vec3(m) - r * vec3(0.42, 1.0, 2.3));',
-  '    vec3 air = panoAt(normalize(vec3(rd.x, max(rd.y, 0.0) + 0.025, rd.z)));',
-  '    vec3 blue = mix(air, air * vec3(0.62, 0.86, 1.18), exp(-m * 2.0) * 0.8);',
-  '    c = c * T + blue * (1.0 - T);',
+  // (two kinds of air: molecules scatter blue light every way, dust and damp scatter all colours, mostly onward from the
+  // sun, so the distance glows gold towards a low sun and stays blue away from it)
+  '    vec3 bR = r * vec3(0.42, 1.0, 2.3), T = exp(-vec3(m) - bR), away = 1.0 - T;',
+  '    vec3 air = panoAt(normalize(vec3(rd.x, max(rd.y, 0.0) + 0.025, rd.z))), high = panoAt(normalize(vec3(rd.x * 0.6, 0.55, rd.z * 0.6)));',
+  '    vec3 sR = mix(air * vec3(0.62, 0.86, 1.18), high * 1.15, 0.35), sM = mix(air, vec3(dot(air, vec3(0.3, 0.59, 0.11))), 0.18);',
+  '    c = c * T + (sR * bR + sM * m) / max(bR + vec3(m), vec3(1e-6)) * away;',
   '    float dp = distance(p, pl.xyz); mask = (1.0 - smoothstep(pl.w * 0.85, pl.w, dp)) * step(plFloor, p.y);',
   '  }',
   // lay the clouds over: four taps averaging one 4 x 4 block, keeping to the same side of any edge
@@ -225,6 +227,7 @@ const airMatPost = fsMat(GU, [
   '  cl /= ws;',
   '  bool inside = camPos.y > cBase && camPos.y < cTop; float e = ((camPos.y < cBase ? cBase : cTop) - camPos.y) / (abs(rd.y) < 1e-4 ? 1e-4 : rd.y);',
   '  if (inside || (e > 0.0 && L > e)) c = c * (1.0 - cl.a) + cl.rgb;',
+  '  if (volK > 0.5) { vec3 v = vec3(0.0); float vw = 0.0; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -0.5 : 0.5, (i == 0 || i == 2) ? -0.5 : 0.5) * texel * 2.0; float w = 1.0 / (0.03 + abs(log2(min(viewZ(vUv + o), 40000.0) + 1.0) - lz)); v += texture2D(tVol, vUv + o).rgb * w; vw += w; } c += v / vw; }',
   '  if (sunUV.z > 0.0) c += rayCol * texture2D(tRays, vUv).r * sunUV.z;',
   '  gl_FragColor = vec4(c, 1.0 - mask);',                 // (alpha marks you and what you're riding: the motion blur leaves that sharp)
   '}'].join('\n'));
@@ -274,10 +277,10 @@ function setupCinema() {
   GFX.rt.depthTexture = new THREE.DepthTexture(4, 4); GFX.rt.depthTexture.type = THREE.UnsignedIntType;
   GFX.cloudRT = new THREE.WebGLRenderTarget(4, 4, half); GFX.giRT = new THREE.WebGLRenderTarget(4, 4, half); GFX.giRaw = new THREE.WebGLRenderTarget(4, 4, half); giBlurMat.uniforms.tRaw.value = GFX.giRaw.texture; GU.tGI.value = GFX.giRT.texture; GFX.rayRT = new THREE.WebGLRenderTarget(4, 4, half); GU.tRays.value = GFX.rayRT.texture;
   GU.tColor.value = GFX.rt.texture; GU.tDepth.value = GFX.rt.depthTexture; GU.tCloud.value = GFX.cloudRT.texture; GU.tPano.value = GFX.pano.texture; GU.tNoise.value = GFX.noise;
-  GFX.on = true; partHome();
+  volSetup(half); GFX.on = true; partHome();
   return {
     enabled: true, needsSwap: false, clear: false, renderToScreen: false,
-    setSize(w, h) { w = Math.max(1, Math.floor(w)); h = Math.max(1, Math.floor(h)); GFX.rt.setSize(w, h); const cw = Math.max(1, w >> 1), ch = Math.max(1, h >> 1); GFX.cloudRT.setSize(cw, ch); GFX.giRT.setSize(cw, ch); GFX.giRaw.setSize(cw, ch); GFX.rayRT.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); giBlurMat.uniforms.cell.value.set(1 / cw, 1 / ch); GU.texel.value.set(0.5 / cw, 0.5 / ch); },
+    setSize(w, h) { w = Math.max(1, Math.floor(w)); h = Math.max(1, Math.floor(h)); GFX.rt.setSize(w, h); const cw = Math.max(1, w >> 1), ch = Math.max(1, h >> 1); GFX.cloudRT.setSize(cw, ch); volSize(cw, ch); GFX.giRT.setSize(cw, ch); GFX.giRaw.setSize(cw, ch); GFX.rayRT.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); giBlurMat.uniforms.cell.value.set(1 / cw, 1 / ch); GU.texel.value.set(0.5 / cw, 0.5 / ch); },
     render(r, write, read) {
       r.setRenderTarget(GFX.rt); r.clear(); r.render(scene, camera);
       cinemaUniforms();
@@ -286,6 +289,7 @@ function setupCinema() {
       if (outside) drawFull(cloudMat, GFX.cloudRT); else { r.setRenderTarget(GFX.cloudRT); r.clear(); }
       if (GU.giK.value > 0) { drawFull(giMat, GFX.giRaw); drawFull(giBlurMat, GFX.giRT); }
       if (GU.sunUV.value.z > 0) drawFull(rayMat, GFX.rayRT);
+      volFrame(!outside); volDraw(r);                              // light in the air (atmos.js)
       drawFull(airMatPost, read);
       const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(read); r.render(PART.scene, camera); r.autoClear = ac;
     },
@@ -320,7 +324,7 @@ function cinemaUniforms() {
   { // where the sun is in the picture, and how strongly it glares (nothing at night, behind you or behind cloud)
     const f = camera.getWorldDirection(_ray), a = f.dot(SUN); _ray.copy(cam).addScaledVector(SUN, 5000).applyMatrix4(_vp);
     U.sunUV.value.set(_ray.x * 0.5 + 0.5, _ray.y * 0.5 + 0.5, LIGHT.day > 0.01 && SUN.y > 0 ? smooth(0.15, 0.5, a) * LIGHT.day * clamp(1 - WX.cloud * 1.2 - WX.fog, 0, 1) : 0);
-    U.rayCol.value.copy(DAY.dyn ? DAY.disc : dirL.color).multiplyScalar(0.42);
+    U.rayCol.value.copy(DAY.dyn ? DAY.disc : dirL.color).multiplyScalar(0.24);
   } U.giK.value = inRoom ? 0 : 1.1; U.ssrK.value = inRoom ? 0 : 1;
   U.blurK.value = GFX.blur && GFX.hasPrev && !jumped && !inRoom && state === 'play' && !mapOpen ? Math.min(1.2, 0.012 / dt) : 0;   // (a ~1/80 s shutter whatever the frame rate)
   GFX.prevVP.copy(_vp); GFX.prevCam.copy(cam); GFX.prevPl.copy(_pl); GFX.hasPrev = true;

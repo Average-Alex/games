@@ -1,0 +1,77 @@
+/* Wheelie City — how the game's screens look. Quiet and sharp, like a film's titles: white type, dark glass, one warm
+   accent, thin lines. Loaded last, and every rule starts at body, so it wins over the older styles in the other files. */
+:root { --pink: #e2a65a; --teal: #d9dcd6; --danger: #d8584a; --siren: #7fa8d8; --night: #0d0e10; --ink: #f2f1ed; --muted: #9b9c9a; --line: rgba(242, 241, 237, .14); --glass: rgba(13, 14, 16, .72);
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif; --digits: "Archivo", "Helvetica Neue", Arial, sans-serif; }
+.ic { width: 1.25em; height: 1.25em; vertical-align: -.27em; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- on the road ---------- */
+body .corner { text-shadow: 0 1px 2px rgba(0, 0, 0, .7); }
+body .score { font-weight: 500; font-size: 28px; letter-spacing: -.01em; }
+body .label { font-weight: 500; font-stretch: 100%; font-size: 12px; letter-spacing: .02em; text-transform: none; color: rgba(242, 241, 237, .72); }
+body .label b { font-weight: 600; }
+body .street { font-style: normal; font-weight: 600; font-stretch: 100%; font-size: 17px; text-transform: none; letter-spacing: 0; }
+body .street .shield { font-size: 11px; font-weight: 700; border-radius: 2px; }
+body .stars { gap: 4px; margin: 3px 0; } body .stars span { color: rgba(242, 241, 237, .28); font-size: 19px; line-height: 1; } body .stars .ic { vertical-align: 0; width: 19px; height: 19px; }
+body .stars span.on { color: #fff; } body .stars span.on .ic { fill: currentColor; }
+body .bails i { width: 9px; height: 9px; border-width: 1.5px; }
+body #minimap { border: 1px solid rgba(242, 241, 237, .3); box-shadow: 0 2px 14px rgba(0, 0, 0, .45); }
+body .keys { font-size: 11px; font-weight: 400; opacity: .75; }
+body #wheelie .w-dist { font-weight: 500; font-size: 34px; } body #wheelie .w-pts { font-weight: 500; font-size: 17px; }
+body #wheelie .w-tag { font-weight: 500; font-stretch: 100%; font-size: 13px; letter-spacing: .02em; text-transform: none; color: var(--ink); }
+body .pop { font-size: 17px; font-weight: 500; font-style: normal; font-stretch: 100%; letter-spacing: 0; text-transform: none; text-shadow: 0 1px 3px rgba(0, 0, 0, .85); animation-name: popIn; }
+body .pop.bad { font-size: 19px; color: #f0a59b; } body .pop.good { color: var(--ink); } body .pop.bank { font-size: 21px; font-weight: 600; } body .pop.cop { font-size: 19px; color: #b9d0ee; } body .pop.place { font-size: 20px; font-stretch: 100%; }
+@keyframes popIn { 0% { opacity: 0; } 10% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+body #hint, body #prompt, body #footHud .fh-prompt { font: 500 14px/1.4 var(--display); background: var(--glass); border: 0; border-radius: 3px; padding: 8px 14px; color: var(--ink); }
+body #prompt b { color: #fff; font-weight: 700; }
+body #nav { background: var(--glass); border: 0; border-radius: 3px; } body #nav svg { color: var(--pink); width: 30px; height: 30px; }
+body .nav-next { font-weight: 600; font-size: 15px; font-stretch: 100%; } body .nav-next b { color: var(--pink); } body .nav-rest { font-weight: 400; letter-spacing: 0; text-transform: none; }
+body #speedo { filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .5)); font-family: var(--display); } body #speedo .num b { font: 500 32px/1 var(--display); } body #speedo .num span { letter-spacing: .04em; } body #speedo .gear { font: 600 15px/1 var(--display); color: var(--ink); }
+body #footHud { font: 500 13px/1.4 var(--display); color: var(--ink); } body #footHud .fh-cash { font-size: 24px; font-weight: 500; color: var(--ink); }
+body #footHud .fh-hp { height: 4px; border: 0; background: rgba(0, 0, 0, .45); } body #footHud .fh-hp i { background: #e9e7e1; } body #footHud .fh-hp.low i { background: var(--danger); }
+body #keyBubble { font: 500 13px/1.3 var(--display); }
+body #keyBubble b { width: 26px; height: 26px; margin-bottom: 5px; border-radius: 3px; background: rgba(13, 14, 16, .78); color: #fff; font: 600 14px/26px var(--display); box-shadow: 0 0 0 1px rgba(255, 255, 255, .55); animation: none; }
+body #keyBubble span { background: none; padding: 0; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, .7); }
+body #jobHud, body #missionHud { background: var(--glass); border: 0; border-radius: 3px; font: 500 14px/1.4 var(--display); text-shadow: none; }
+body #jobHud b, body #missionHud b { color: var(--pink); font-weight: 600; } body #jobHud .late { color: #f0a59b; }
+/* what people say, only if you turn subtitles on */
+#subs { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); z-index: 6; max-width: 70%; text-align: center; pointer-events: none; font: 500 17px/1.45 var(--display); color: #fff; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, .8); }
+
+/* ---------- menus ---------- */
+body .panel { background: linear-gradient(180deg, rgba(8, 9, 11, .25), rgba(8, 9, 11, .8)); }
+body .slab { background: rgba(13, 14, 16, .84); border-left: 0; border-radius: 4px; backdrop-filter: blur(14px); padding: 26px 30px; gap: 18px; }
+body .goRow { margin: 0 -30px -26px; bottom: -26px; padding: 14px 30px 18px; background: rgba(13, 14, 16, .97); border-top: 1px solid var(--line); }
+body .eyebrow { font-weight: 400; font-stretch: 100%; letter-spacing: 0; text-transform: none; font-size: 14px; }
+body h1 { font-style: normal; font-weight: 700; font-stretch: 100%; font-size: clamp(34px, 4.6cqw, 58px); line-height: 1; letter-spacing: -.035em; text-transform: none; } body h1 em { font-style: normal; color: inherit; }
+body h2 { font-style: normal; font-weight: 700; font-stretch: 100%; font-size: 34px; letter-spacing: -.025em; text-transform: none; }
+body h3 { font-size: 15px; font-weight: 600; font-stretch: 100%; letter-spacing: 0; text-transform: none; color: var(--ink); }
+body .card { border: 1px solid var(--line); border-radius: 3px; background: rgba(242, 241, 237, .03); } body .card:hover { background: rgba(242, 241, 237, .07); border-color: rgba(242, 241, 237, .3); }
+body .card[aria-pressed="true"] { border-color: var(--ink); background: rgba(242, 241, 237, .1); box-shadow: none; }
+body .card .nm { font-weight: 600; font-style: normal; font-stretch: 100%; font-size: 16px; line-height: 1.2; text-transform: none; } body .card .br2 { font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 12px; }
+body .stat { font-weight: 400; font-stretch: 100%; letter-spacing: 0; text-transform: none; } body .stat span { height: 3px; } body .stat span i { background: var(--ink); }
+body .rider .opt-row > span { font-weight: 400; font-size: 13px; letter-spacing: 0; text-transform: none; }
+body .rider .sws button { border-width: 1px; } body .rider .sws button[aria-pressed="true"] { border-color: #000; box-shadow: 0 0 0 2px var(--ink); }
+body .seg { border-color: var(--line); border-radius: 3px; } body .seg button { font-weight: 500; }
+body .btn { font-weight: 600; font-style: normal; font-stretch: 100%; font-size: 16px; letter-spacing: 0; text-transform: none; padding: 11px 24px; background: var(--ink); color: #111214; border-radius: 3px; }
+body .btn.ghost, body #wardrobeBtn { background: transparent !important; color: var(--ink) !important; box-shadow: inset 0 0 0 1px rgba(242, 241, 237, .4); }
+body kbd { font-weight: 500; border-width: 1px; border-radius: 3px; } body .results dt { font-weight: 400; font-stretch: 100%; letter-spacing: 0; text-transform: none; font-size: 13px; } body .results dd { font-weight: 500; font-size: 26px; } body .loading { color: var(--muted); font-size: 13px; }
+body #storeMenu { font: 400 14px/1.45 var(--display); background: rgba(13, 14, 16, .93); border-left: 0; border-radius: 4px; padding: 22px; min-width: 340px; box-shadow: 0 16px 50px rgba(0, 0, 0, .55); }
+body #storeMenu h3 { font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
+body #storeMenu button { background: transparent; border: 0; border-top: 1px solid var(--line); margin: 0; padding: 11px 4px; border-radius: 0; } body #storeMenu button:hover:not(:disabled) { background: rgba(242, 241, 237, .07); }
+body #storeMenu button.rob { background: transparent; color: #f0a59b; }
+body #wardrobe { background: rgba(13, 14, 16, .9); border-left: 1px solid var(--line); font-family: var(--display); } body #wardrobe h2 { letter-spacing: -.02em; font-size: 24px; } body #wardrobe h4 { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+body #wardrobe .opts button { background: transparent; border: 1px solid var(--line); border-radius: 3px; } body #wardrobe .opts button[aria-pressed="true"] { background: var(--ink); color: #111214; border-color: var(--ink); }
+body #wardrobe .sw[aria-pressed="true"] { outline: 2px solid var(--ink); } body #wardrobe .done { background: var(--ink) !important; color: #111214; font: 600 15px var(--display); letter-spacing: 0; border-radius: 3px; }
+
+/* ---------- the phone ---------- */
+body #storeMenu.phone { width: 332px; min-width: 0; padding: 14px 16px 18px; border-radius: 38px; background: linear-gradient(200deg, #2c3540 0%, #171b21 45%, #101215 100%); box-shadow: 0 0 0 2px #3c3f44, 0 0 0 10px #0a0a0b, 0 0 0 11px #4a4d52, 0 24px 60px rgba(0, 0, 0, .65); scrollbar-width: none; }
+body #storeMenu.phone .ph-bar { font: 600 13px/1 var(--display); opacity: 1; margin: 4px 10px 16px; align-items: center; } body #storeMenu.phone .ph-bar span:last-child { display: flex; gap: 10px; font-weight: 500; font-size: 12px; opacity: .8; }
+body #storeMenu.phone h3 { font-size: 22px; font-weight: 650; margin: 6px 4px 2px; } body #storeMenu.phone p { margin: 0 4px 14px; font-size: 13px; }
+body #storeMenu.phone .ph-apps { gap: 18px 8px; margin: 18px 0 14px; } body #storeMenu.phone .ph-apps button { border: 0; padding: 0; gap: 7px; font-size: 12px; }
+body #storeMenu.phone .ph-apps button i { width: 58px; height: 58px; border-radius: 14px; font-size: 24px; color: #fff; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .22); background-image: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(0, 0, 0, .14)); }
+body #storeMenu.phone .ph-row { background: rgba(255, 255, 255, .07); border: 0; border-radius: 0; margin: 0 0 1px; padding: 11px 13px; } body #storeMenu.phone .ph-row:hover:not(:disabled) { background: rgba(255, 255, 255, .13); }
+body #storeMenu.phone :not(.ph-row) + .ph-row { border-radius: 11px 11px 0 0; } body #storeMenu.phone .ph-row:last-child { border-radius: 0 0 11px 11px; }
+body #storeMenu.phone > button:not(.ph-row):not(.ph-back) { background: rgba(255, 255, 255, .07); border: 0; border-radius: 0; margin: 0 0 1px; padding: 11px 13px; }
+body #storeMenu.phone button.ph-back { border: 0; color: #9cc3f0; padding: 4px 4px; margin: -4px 0 4px; } body #storeMenu.phone .ph-row .ic { font-size: 17px; margin-right: 6px; opacity: .85; }
+body #storeMenu.phone .ph-pills button { border: 0; background: rgba(255, 255, 255, .09); border-radius: 14px; padding: 6px 11px; } body #storeMenu.phone .ph-pills button.on { outline: 0; background: var(--ink); color: #111214; }
+body #storeMenu.phone .ph-row > span:first-child { display: block; } body #storeMenu.phone .ph-row > span:last-child { white-space: nowrap; } body .keys { max-width: 36cqw; }
+#hud:has(#bigmap:not([hidden])) ~ #keyBubble, #hud:has(#bigmap:not([hidden])) ~ #footHud { display: none !important; }

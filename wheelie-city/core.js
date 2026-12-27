@@ -271,12 +271,12 @@ const GradeShader = {
     shadowTint: { value: new THREE.Color('#1e3a52') }, lightTint: { value: new THREE.Color('#ffd7a0') }, split: { value: 0.12 },
     // (no film grain or sharpening to speak of: on a lowered render resolution both read as a grainy picture)
     texel: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, sharpen: { value: 0.08 }, fringe: { value: 0.0 }, grain: { value: 0.0 }, time: { value: 0 },
-    lift: { value: 0.0 }, exposure: { value: 1 },
+    lift: { value: 0.0 }, exposure: { value: 1 }, gLift: { value: new THREE.Vector3() }, gGamma: { value: new THREE.Vector3(1, 1, 1) }, gGain: { value: new THREE.Vector3(1, 1, 1) },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: [
     'uniform sampler2D tDiffuse; uniform float vignette, saturation, contrast, warmth, split, sharpen, fringe, grain, time, lift;',
-    'uniform vec3 shadowTint, lightTint; uniform vec2 texel; uniform float exposure; varying vec2 vUv;', FILM_GLSL,
+    'uniform vec3 shadowTint, lightTint, gLift, gGamma, gGain; uniform vec2 texel; uniform float exposure; varying vec2 vUv;', FILM_GLSL,
     'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
     'vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }',
     'void main() {',
@@ -287,6 +287,7 @@ const GradeShader = {
     '  vec3 blur = (texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(texel.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, texel.y)).rgb) * 0.25;',
     '  c.rgb = toSRGB(film(c.rgb * exposure)); blur = toSRGB(film(blur * exposure));',
     '  c.rgb += (c.rgb - blur) * sharpen;',
+    '  c.rgb = max(c.rgb, 0.0) * gGain; c.rgb = pow(c.rgb + gLift * (1.0 - min(c.rgb, vec3(1.0))), 1.0 / gGamma);',          // lift, gamma, gain (atmos.js)
     '  float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));',
     '  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = mx - mn;',
     '  c.rgb = mix(vec3(l), c.rgb, saturation + (1.0 - sat) * 0.06);',
@@ -328,7 +329,8 @@ function setupPost() {
     composer = new THREE.EffectComposer(renderer, rt);
     composer.addPass(cine || new THREE.RenderPass(scene, camera));
     if (cine) composer.addPass(new THREE.ShaderPass(new THREE.ShaderMaterial(BlurShader)));
-    bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.6, 1.15);
+    if (bloomPass && bloomPass.dispose) bloomPass.dispose();
+    bloomPass = cine ? new GlowPass() : new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.6, 1.15);      // (atmos.js)
     composer.addPass(bloomPass);
     gradePass = new THREE.ShaderPass(GradeShader);
     composer.addPass(gradePass);
@@ -360,15 +362,17 @@ function renderScene() {
     // grey weather flattens the light: less split toning and contrast under cloud, rain and fog
     const g = GRADE[cityKey] || GRADE.van, dull = Math.max(WX.cloud * 0.6, WX.rain, WX.fog);
     u.split.value = g.split * (1 - 0.5 * dull); u.contrast.value = 1 + (g.contrast - 1) * (1 - 0.4 * dull) + 0.1 * LIGHT.day;
-    u.saturation.value = g.saturation + 0.15 * LIGHT.day; u.split.value += 0.1 * LIGHT.day;
+    u.saturation.value = g.saturation + 0.15 * LIGHT.day; u.split.value += 0.05 * LIGHT.day; gradeFrame(u);
   }
   // the moving things and the camera up onto the hills for the frame (terrain.js)
   if (typeof terrainLift === 'function') terrainLift();
   if (typeof carsFrame === 'function') carsFrame();          // every car, where it now stands (cars.js)
   aimSun();          // shadows (lighting.js)
+  roomFrame();       // indoors, the room's own light (rooms.js)
   cinemaFrame(); updateForest(); flushParticles();
   if (composer) { gradePass.uniforms.exposure.value = LIGHT.exp; bloomPass.strength = DAY.dyn ? lerp(0.28, 0.42, DAY.lit) + 0.08 * WX.wet * (1 - DAY.lit) : C.night ? 0.42 : C.dusk ? 0.32 : 0.2 + 0.08 * WX.wet; composer.render(); }
   else renderer.render(scene, camera);
+  roomAfter();
   if (typeof terrainDrop === 'function') terrainDrop();
 }
 // Hold the frame rate, keeping the picture sharp: when frames run long, ease the render resolution down a little (not
@@ -798,21 +802,22 @@ function addGroundDetail(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.detailMap = { value: detailTex }; sh.uniforms.dirtMap = srfTex('dirt_c'); sh.uniforms.dirtAvg = srfAvg('dirt');
     sh.uniforms.grassMap = { value: grass || detailTex }; sh.uniforms.grassAvg = { value: GRASS_AVG || new THREE.Color(0.5, 0.5, 0.5) }; sh.uniforms.hasGrass = { value: grass ? 1 : 0 };
+    const splat = quality !== 'low'; if (splat) { const E = ecoReady(); Object.assign(sh.uniforms, { splatA: srfTex('splat1_w'), splatB: srfTex('splat2_w'), wornMap: srfTex('erode_w'), ecoMap: E.map, ecoBox: E.box, ecoDry: E.dry, ecoSun: E.sun, ecoImg: E.img, ecoImgBox: E.imgBox, ecoWet: WET, bareCol: { value: new THREE.Color(C.land.none) } }); }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetUV;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetUV = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap, grassMap, dirtMap; uniform vec3 grassAvg, dirtAvg; uniform float hasGrass;\nvarying vec2 vDetUV;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap, grassMap, dirtMap; uniform vec3 grassAvg, dirtAvg; uniform float hasGrass;\nvarying vec2 vDetUV;' + (splat ? (quality === 'med' ? '' : '\n#define SPLAT_FINE') + SPLAT_GLSL : ''))
       .replace('#include <map_fragment>', [
-        '#include <map_fragment>',
+        '#include <map_fragment>', 'float natural = diffuseColor.a; ' + (splat ? 'float wild0 = texture2D(ecoMap, (vDetUV - ecoBox.xy) * ecoBox.zw).a; vec3 seen = texture2D(ecoImg, (vDetUV - ecoImgBox.xy) * ecoImgBox.zw).rgb; seen = seen * seen * (seen * 0.3 + 0.7) * 1.15; vec3 lot = texture2D(ecoImg, (vDetUV - ecoImgBox.xy) * ecoImgBox.zw, 5.0).rgb; lot = lot * lot * (lot * 0.3 + 0.7) * 1.1; float veg0 = smoothstep(0.02, 0.12, 1.0 - max(diffuseColor.r, diffuseColor.b) / max(diffuseColor.g, 0.001)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(diffuseColor.rgb, lot, 0.6 * (1.0 - veg0)), seen, 0.85 * wild0), natural * step(1e-9, ecoImgBox.z));' : '') + ' vec3 land0 = diffuseColor.rgb; diffuseColor.a = 1.0;',
         'float dFine = texture2D(detailMap, vDetUV * 0.45).r, dBig = texture2D(detailMap, vDetUV * 0.012).g;',
         'vec3 dt = texture2D(dirtMap, vDetUV / 3.2).rgb; dt = dt * dt * (dt * 0.3 + 0.7) / max(dirtAvg, vec3(0.01)); float dl = dot(dt, vec3(0.3, 0.6, 0.1)); dt = mix(vec3(dl), dt, 0.25); dt = mix(vec3(1.0), dt * dt * (0.9 + 0.2 * dFine), 0.8);',
         'vec3 noiseCol = diffuseColor.rgb * dt * (0.8 + 0.4 * dBig);',
         'vec3 gt = texture2D(grassMap, vDetUV / 3.0).rgb; gt = gt * gt * (gt * 0.3 + 0.7);',
         'gt /= max(grassAvg, vec3(0.01)); gt = mix(vec3(dot(gt, vec3(0.35, 0.6, 0.05))), gt, 0.35);        // (its light and shade more than its hues: dividing by the average turned blades pink and blue)',
         'vec3 grassCol = diffuseColor.rgb * gt * (0.75 + 0.4 * dBig);',
-        'float green = hasGrass * smoothstep(0.0, 0.03, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.9);',
-        'diffuseColor.rgb = mix(noiseCol, grassCol, green);'].join('\n'));
+        'float green = hasGrass * smoothstep(0.0, 0.1, 1.0 - max(diffuseColor.r, diffuseColor.b) / max(diffuseColor.g, 0.001));',
+        'diffuseColor.rgb = mix(noiseCol, grassCol, green);', splat ? 'diffuseColor.rgb = splatGround(land0, diffuseColor.rgb, mix(dl, dot(gt, vec3(0.33)), green) * 0.5, vDetUV, green, natural);' : ''].join('\n'));
   };
-  mat.customProgramCacheKey = () => 'ground-detail';
+  mat.customProgramCacheKey = () => 'ground-detail' + (quality === 'low' ? 'l' : quality === 'med' ? 'm' : '');
   return mat;
 }
 // Facade textures: an 8 x 8 grid of window bays, white walls (tinted by vertex colour), and a lit-window mask for night
@@ -870,43 +875,6 @@ function facadeTextures(style, city, seed) {
   const tw = new THREE.CanvasTexture(wall), tl = new THREE.CanvasTexture(lit);
   for (const t of [tw, tl]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
   return [tw, tl];
-}
-// Ground-floor shopfronts: one bay = big glass panes, a door, a sign band and an awning edge. Tinted per building.
-function shopTextures(city, seed) {
-  const r = mulberry(seed), W = 512, H = 128, bays = 4, bw = W / bays;
-  const K = quality === 'low' ? 2 : 4, cvs = [0, 1, 2].map(() => { const c = document.createElement('canvas'); c.width = W * K; c.height = H * K; c.getContext('2d').scale(K, K); return c; }), [wall, lit, rough] = cvs;
-  const g = wall.getContext('2d'), gl = lit.getContext('2d'), gr = rough.getContext('2d');
-  // (roughness: red marks the painted wall, green is how rough it is; the panes are nearly mirrors)
-  gr.fillStyle = 'rgb(255,190,0)'; gr.fillRect(0, 0, W, H);
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-  gl.fillStyle = '#000'; gl.fillRect(0, 0, W, H);
-  for (let b = 0; b < bays; b++) {
-    const x = b * bw;
-    // sign band and awning stripe (top of the texture is the top of the ground floor)
-    g.fillStyle = '#ffffff'; g.fillRect(x, 0, bw, 26);
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, 26, bw, 3);
-    for (let k = 0; k < bw; k += 12) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + k, 0, 6, 10); }
-    // glass
-    { const q = g.createLinearGradient(0, 32, 0, H - 8); q.addColorStop(0, '#2b3038'); q.addColorStop(0.6, '#181b20'); q.addColorStop(1, '#0e1012'); g.fillStyle = q; g.fillRect(x + 6, 32, bw - 12, H - 40); }
-    gr.fillStyle = 'rgb(0,12,0)'; gr.fillRect(x + 6, 32, bw - 12, H - 40); gr.fillStyle = 'rgb(0,110,0)'; gr.fillRect(x + bw / 2 - 2, 32, 3, H - 40);
-    // mullions, door
-    g.fillStyle = '#d9d9d9'; g.fillRect(x + bw / 2 - 2, 32, 3, H - 40);
-    const dx = x + (r() < 0.5 ? 14 : bw - 44);
-    g.fillStyle = '#3a2e26'; g.fillRect(dx, 40, 30, H - 48);
-    g.fillStyle = '#c8c8c8'; g.fillRect(x, H - 8, bw, 8);
-    // shop goods suggested by a few coloured blocks behind the glass
-    for (let k = 0; k < 5; k++) { g.fillStyle = `hsl(${Math.floor(r() * 360)},22%,20%)`; g.fillRect(x + 12 + r() * (bw - 40), 70 + r() * 30, 8 + r() * 14, 10 + r() * 16); }
-    if (nightCity()) {
-      const warm = r() < 0.7, X = x + 6, Wd = bw - 12, gr = gl.createLinearGradient(0, 32, 0, H - 8); gr.addColorStop(0, warm ? '#e8b878' : '#b8cfdc'); gr.addColorStop(0.45, warm ? '#94683a' : '#6c8794'); gr.addColorStop(1, warm ? '#3a2616' : '#28363e');
-      gl.fillStyle = gr; gl.fillRect(X, 32, Wd, H - 40);
-      for (let k = 0; k < 4; k++) { const lx = X + (k + 0.5) * Wd / 4, q = gl.createRadialGradient(lx, 38, 1, lx, 40, 20); q.addColorStop(0, 'rgba(255,250,235,1)'); q.addColorStop(1, 'rgba(255,230,180,0)'); gl.fillStyle = q; gl.fillRect(X, 32, Wd, 34); }
-      for (const sy of [66, 84]) { gl.fillStyle = 'rgba(10,7,4,.6)'; gl.fillRect(X + 4, sy + 11, Wd - 8, 2); for (let k = X + 6; k < X + Wd - 8;) { const w = 4 + r() * 7, h2 = 5 + r() * 7; const hu = r() * 360 | 0, li = 20 + r() * 32 | 0, py = sy + 11 - h2; gl.fillStyle = `hsla(${hu},34%,${li}%,.92)`; gl.fillRect(k, py, w, h2); if (K > 2) { gl.fillStyle = `hsla(${(hu + 40) % 360},25%,${li + 26}%,.8)`; gl.fillRect(k + w * 0.15, py + h2 * 0.3, w * 0.7, h2 * 0.28); gl.fillStyle = 'rgba(0,0,0,.4)'; gl.fillRect(k + w - 0.7, py, 0.7, h2); gl.fillRect(k, py + h2 * 0.7, w, 0.4); gl.fillStyle = 'rgba(255,240,215,.35)'; gl.fillRect(k, py, w, 0.5); } k += w + 1 + r() * 5; } }
-      gl.fillStyle = 'rgba(8,6,4,.75)'; for (let k = 0; k < 3; k++) { const w = 10 + r() * 18; gl.fillRect(X + r() * (Wd - w), 98 + r() * 6, w, 24); }
-      gl.fillStyle = '#050403'; gl.fillRect(x + bw / 2 - 2, 32, 3, H - 40); gl.fillRect(dx, 40, 2, H - 48); gl.fillRect(dx + 28, 40, 2, H - 48); gl.fillRect(X, 58, Wd, 1.5);
-    }
-    gl.fillStyle = nightCity() ? '#4a4030' : '#000'; gl.fillRect(x, 18, bw, 8);
-  }
-  return cvs.map((c) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; });
 }
 // Floating name tag for landmarks and stations
 function labelTexture(text, sub, color) {

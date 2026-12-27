@@ -96,7 +96,7 @@ async function loadCity(key) {
   if (MAP && MAP.key !== key) MAP = null;
   try {
     // streets, photo textures, skies and the terrain round the city all load together
-    const [m] = await Promise.all([loadMap(key, mapStatus), loadTextures(), loadSkies(key), loadTerrain(key), loadHeights(key), loadCars()]);
+    const [m] = await Promise.all([loadMap(key, mapStatus), loadTextures(), loadSkies(key), loadTerrain(key), loadHeights(key), loadCars(), loadBike(bikeKey)]);
     if (loadingKey !== key) return;
     C = CITIES[key];
     setupCity();
@@ -106,6 +106,8 @@ async function loadCity(key) {
     const tf = performance.now();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     LOAD_MS.firstFrame = Math.round(performance.now() - tf);
+    if (loadingKey !== key) return;
+    const tw = performance.now(); await roomWarm(); LOAD_MS.rooms = Math.round(performance.now() - tw);          // (rooms.js)
     if (loadingKey !== key) return;
     mapReady = true; $('#go').disabled = false;
     mapStatus(`${C.name}: ${m.E.toLocaleString()} street segments · ${m.B.toLocaleString()} buildings · ${m.N.toLocaleString()} junctions`);
@@ -752,68 +754,7 @@ function makePoints(n, size, color) {
   return { p, pos, col, vel: new Float32Array(n * 3), life: new Float32Array(n), n, next: 0 };
 }
 FX.splash = makePoints(300, 0.16, 'normal');
-FX.blood = makePoints(900, 0.085, 'normal');
-FX.blood.floor = new Float32Array(900); FX.blood.landed = new Uint8Array(900);
-// blood splats on the ground where drops land, and drip trails (instanced decals, recycled oldest first)
-FX.splats = (() => {
-  const N = 600, mat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
-  const im = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2), mat, N);
-  im.count = 0; im.frustumCulled = false; im.renderOrder = 1; im.userData.baked = true; scene.add(im);
-  return { im, N, next: 0, born: new Float32Array(N), size: new Float32Array(N), m4: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), p: new THREE.Vector3(), c: new THREE.Color(), tick: 0 };
-})();
-// blood dries up and is gone after a while: splats shrink away after BLOOD_LIFE seconds, pools fade
-const BLOOD_LIFE = 35;
-function fadeBlood(d) {
-  const S2 = FX.splats, now = performance.now() / 1000;
-  S2.tick -= d;
-  if (S2.tick <= 0 && S2.im.count) {
-    S2.tick = 0.25; let any = false;
-    for (let i = 0; i < S2.im.count; i++) {
-      const age = now - S2.born[i]; if (age < BLOOD_LIFE || S2.size[i] <= 0) continue;
-      S2.im.getMatrixAt(i, S2.m4); S2.m4.decompose(S2.p, S2.q, S2.s);
-      const k = Math.max(0, 1 - (age - BLOOD_LIFE) / 5);
-      if (k <= 0) { S2.size[i] = 0; S2.s.set(0, 0, 0); } else S2.s.multiplyScalar(0.93);
-      S2.im.setMatrixAt(i, S2.m4.compose(S2.p, S2.q, S2.s)); any = true;
-    }
-    if (any) S2.im.instanceMatrix.needsUpdate = true;
-  }
-  for (let i = FX.pools.length - 1; i >= 0; i--) {
-    const m = FX.pools[i]; m.userData.age = (m.userData.age || 0) + d;
-    if (m.userData.age > BLOOD_LIFE + 15) {
-      if (!m.userData.own) { m.material = POOL_MAT.clone(); m.userData.own = true; }
-      m.material.opacity -= d * 0.25;
-      if (m.material.opacity <= 0) { scene.remove(m); m.material.dispose(); FX.pools.splice(i, 1); }
-    }
-  }
-}
-function bloodSplat(x, y, z, size) {
-  const S2 = FX.splats, i = S2.next; S2.next = (S2.next + 1) % S2.N; S2.im.count = Math.max(S2.im.count, i + 1);
-  S2.born[i] = performance.now() / 1000; S2.size[i] = size;
-  S2.q.setFromAxisAngle(THREE.Object3D.DefaultUp, Math.random() * TAU);
-  S2.s.set(size * (0.7 + Math.random() * 0.6), 1, size * (0.7 + Math.random() * 0.6));
-  S2.im.setMatrixAt(i, S2.m4.compose(S2.p.set(x, y + 0.025 + (y > -400 ? GH(x, z) : 0), z), S2.q, S2.s));
-  S2.im.setColorAt(i, S2.c.setRGB(0.28 + Math.random() * 0.12, 0.01, 0.015));
-  S2.im.instanceMatrix.needsUpdate = true; S2.im.instanceColor.needsUpdate = true;
-}
-// a spray of blood from a hit, flying away from the attacker (y is about chest height; it lands on the floor below)
-function spawnBlood(x, y, z, dx, dz, n) {
-  const F = FX.blood, floor = y > -100 ? Math.max(0.02, y - 1.18) : y - 1.18;
-  for (let k = 0; k < n; k++) {
-    const i = F.next = (F.next + 1) % F.n, hard = Math.random() < 0.6;
-    F.pos.set([x + (Math.random() - 0.5) * 0.15, y + (Math.random() - 0.5) * 0.25, z + (Math.random() - 0.5) * 0.15], i * 3);
-    F.vel.set([dx * (hard ? 1.5 + Math.random() * 3.5 : 0.5) + (Math.random() - 0.5) * 2, 0.3 + Math.random() * 2.4, dz * (hard ? 1.5 + Math.random() * 3.5 : 0.5) + (Math.random() - 0.5) * 2], i * 3);
-    F.life[i] = 0.7 + Math.random() * 0.8; F.floor[i] = floor; F.landed[i] = 0;
-  }
-}
-// a dark pool spreading under someone who's down (removed with them)
-const POOL_GEO = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
-const POOL_MAT = new THREE.MeshBasicMaterial({ color: '#3a0306', transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-function bloodPool(x, y, z) {
-  const m = new THREE.Mesh(POOL_GEO, POOL_MAT); m.position.set(x, y + 0.02, z); m.scale.setScalar(0.05); m.renderOrder = 1;
-  m.userData.grow = 0; m.userData.size = 1.1 + Math.random() * 0.6; scene.add(m); FX.pools.push(m);
-  if (FX.pools.length > 24) { const o = FX.pools.shift(); scene.remove(o); if (o.userData.own) o.material.dispose(); }
-  return m;
-}
+// (blood: blood.js)
 // your own wounds: the screen edges go red when you're hit, and stay tinted while you're badly hurt
 const hurtVeil = document.createElement('div'); hurtVeil.id = 'hurtVeil';
 (document.querySelector('#stage') || document.body).append(hurtVeil);
@@ -825,7 +766,6 @@ function updateHurtVeil(d) {
   hurtV = Math.max(0, hurtV - d * 0.7);
   hurtVeil.style.opacity = Math.max(hurtV, low).toFixed(2);
 }
-FX.pools = [];
 FX.skids = (() => {
   const N = 700, im = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.42).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0b0b0c', transparent: true, opacity: 0.6, depthWrite: false, alphaMap: (() => { const c = document.createElement('canvas'); c.width = 32; c.height = 32; const q = c.getContext('2d'), a = q.createLinearGradient(0, 0, 32, 0); a.addColorStop(0, '#000'); a.addColorStop(0.2, '#ddd'); a.addColorStop(0.5, '#777'); a.addColorStop(0.8, '#ddd'); a.addColorStop(1, '#000'); q.fillStyle = a; q.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })() }), N);
   im.count = 0; im.frustumCulled = false; im.userData.baked = true; scene.add(im);
@@ -870,9 +810,8 @@ function updateFX(d) {
     if (p.life < 1) p.m.scale.multiplyScalar(Math.max(0.01, 1 - d * 2));
     if (p.life <= 0) p.m.visible = false;
   }
-  for (const m of FX.pools) if (m.userData.grow < 1) { m.userData.grow = Math.min(1, m.userData.grow + d / 7); m.scale.setScalar((0.1 + 0.9 * Math.sqrt(m.userData.grow)) * (m.userData.size || 1)); }
-  updateHurtVeil(d); fadeBlood(d);
-  for (const [F, grav, hot] of [[FX.splash, 9, false], [FX.blood, 9, 'blood']]) {
+  updateHurtVeil(d); bloodFrame(d);
+  for (const [F, grav, hot] of [[FX.splash, 9, false]]) {
     let any = false;
     for (let i = 0; i < F.n; i++) {
       if (F.life[i] <= 0) { if (F.pos[i * 3 + 1] > -50) { F.pos[i * 3 + 1] = -100; any = true; } continue; }
@@ -897,9 +836,8 @@ function updateFX(d) {
 }
 function clearFX() {
   for (const p of FX.debris) { p.life = 0; p.m.visible = false; }
-  for (const m of FX.pools) scene.remove(m); FX.pools.length = 0;
-  FX.splats.im.count = 0; FX.splats.next = 0; hurtV = 0;
-  for (const F of [FX.splash, FX.blood]) { F.life.fill(0); for (let i = 0; i < F.n; i++) F.pos[i * 3 + 1] = -100; F.p.geometry.attributes.position.needsUpdate = true; }
+  bloodClear(); hurtV = 0;
+  for (const F of [FX.splash]) { F.life.fill(0); for (let i = 0; i < F.n; i++) F.pos[i * 3 + 1] = -100; F.p.geometry.attributes.position.needsUpdate = true; }
   FX.skids.im.count = 0; FX.skids.next = 0;
 }
 let flashV = 0;
@@ -1119,28 +1057,8 @@ function busted() {
 const CURSES = ['WATCH IT!', 'Are you KIDDING me?!', '@#$%&!!', 'Learn to ride!', '#@!% e-bikes!', 'MOVE IT!', 'Unbelievable…', 'Two wheels, zero brains!', 'Nice wheelie, IDIOT!', 'I\'m calling the cops!'];
 const CURSES_BLOCKED = ['MOVE!', 'Get off the road!', 'GREEN means GO!', 'Some of us have JOBS!', '@#$%! Move it!', 'Ride on the sidewalk, genius!'];
 const CURSES_HIT = ['MY CAR!!', 'You @#$%&!!', 'That\'s coming out of your pocket!', 'Are you blind?!', 'Somebody call 911!'];
-const bubbles = [];
-function say(u, text, honk) {
-  if (!honk && u && u.model && u.model.folk) u.model.folk.talk = 1.8;      // (their mouth moves: folk.js)
-  const el = document.createElement('div');
-  el.className = `bubble${honk ? ' honk' : ''}`; el.textContent = honk ? `HONK! ${text}` : text;
-  $('#bubbles').appendChild(el);
-  bubbles.push({ el, u, until: performance.now() + 2300 });
-  while (bubbles.length > 5) { const b = bubbles.shift(); b.el.remove(); }
-}
+// (what people say, and how: voice.js)
 const proj = new THREE.Vector3();
-function updateBubbles() {
-  const now = performance.now(), W2 = stage.clientWidth, H2 = stage.clientHeight;
-  for (let k = bubbles.length - 1; k >= 0; k--) {
-    const b = bubbles[k];
-    if (now > b.until || !b.u.on) { b.el.remove(); bubbles.splice(k, 1); continue; }
-    proj.set(b.u.g.position.x, 2.4, b.u.g.position.z).project(camera);
-    if (proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) { b.el.style.display = 'none'; continue; }
-    b.el.style.display = '';
-    b.el.style.left = `${(proj.x * 0.5 + 0.5) * W2}px`; b.el.style.top = `${(-proj.y * 0.5 + 0.5) * H2}px`;
-    b.el.style.opacity = String(Math.min(1, (b.until - now) / 400));
-  }
-}
 function popup(text, cls) {
   const el = document.createElement('div'); el.className = `pop ${cls || ''}`; el.textContent = text;
   const feed = $('#feed'); feed.prepend(el);
@@ -1164,7 +1082,7 @@ function pause() {
 }
 function toMenu() {
   state = 'menu'; show('#start'); $('#hud').hidden = true; mapOpen = false; $('#bigmap').hidden = true;
-  for (const b of bubbles) b.el.remove(); bubbles.length = 0;
+  subsEl.hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
   buildBike(); if (MAP) resetWorld(); setPov(pov);
 }
@@ -1174,7 +1092,7 @@ function gameOver() {
   store.set(key, best);
   $('#oScore').textContent = banked.toLocaleString();
   $('#oLong').textContent = `${Math.round(longest)} m`;
-  $('#oStars').textContent = '★'.repeat(maxStarsRun) || '0';
+  $('#oStars').textContent = maxStarsRun;
   $('#oTop').textContent = `${Math.round(topSpeed * 3.6)} km/h`;
   $('#oNear').textContent = nearMisses;
   $('#oBest').textContent = best.toLocaleString();
@@ -1225,7 +1143,9 @@ function placeRig(dt) {
     r.rotation.set(bikeAirborne() ? -S.pitch : -(S.theta + (S.gp || 0)), S.psi, roll);
     // the body rides on its springs: the wheels stay on the road while it sinks and rises
     const hv = S.hv ? S.hv.p : 0; rig.body.position.y = hv + (S.theta > 0.05 ? 0 : -Math.abs(S.susp) * 0.3);
-    rig.wheels.forEach((w) => { if (w.userData.homeY === undefined) w.userData.homeY = w.position.y; w.position.y = w.userData.homeY - hv; });
+    // (the bars turn a little with your steering; at walking pace a lot more)
+    if (rig.detailed) { const want = bikeAirborne() ? 0 : clamp(-(S.roll || 0) * (S.v < 6 ? 0.9 : 0.28), -0.5, 0.5); rig.turn = (rig.turn || 0) + (want - (rig.turn || 0)) * Math.min(1, dt * 7); rig.detailed.pose(hv, rig.turn); bikeLamps(rig, keys.has('KeyS')); }
+    else rig.wheels.forEach((w) => { if (w.userData.homeY === undefined) w.userData.homeY = w.position.y; w.position.y = w.userData.homeY - hv; });
     rig.body.rotation.x = S.theta > 0.05 ? 0 : clamp(S.susp, -0.04, 0.04);
     const P = S.vis || freshVis();
     rig.upper.rotation.x = -S.lean * 0.22 + 0.2 * P.stand;
@@ -1424,7 +1344,7 @@ function updateHUD(dt) {
   const hint = $('#hint');
   if (performance.now() < hintUntil && !W.active) { hint.hidden = false; hint.textContent = B.type === 'gas' ? 'Roll in first or second, lean back (pull the mouse toward you), rev it and tap Space to dump the clutch. N opens the city map.' : 'Roll slow, lean back (pull the mouse toward you) and hold W, or tap Space to pop it up. N opens the city map.'; } else hint.hidden = true;
   $('#hud').classList.toggle('transit', WALK.on || RIDE.on);
-  updateBubbles();
+  updateTalk(typeof dt === 'number' ? dt : 1 / 60);
   navTick(dt);
   mapT += dt; if (mapT > 0.1) { mapT = 0; drawMinimap(); }
   // gear / rpm

@@ -22,202 +22,176 @@ const SHELF_LOOT = {
   hardware: [['Cordless drill', 60, 180], ['Tool set', 30, 90], ['Flashlight', 10, 35], ['Tape measure', 8, 20], ['Power bank', 15, 45]],
   gift: [['Souvenir', 8, 25], ['Scented candle', 10, 30], ['Sunglasses', 20, 60], ['Toy', 10, 40], ['Keyring', 4, 12]],
 };
+// each kind of shop has a few characters: how it's lit, floored, panelled and what it's made of
 const SHOP_LOOKS = {
-  grocery: { floor: ['tiles', 'checker', 'tiles'], floorC: ['#d8d6d0', '#c8ccd0', '#e4e0d4', '#d0c8b8'], wall: ['#e4dccb', '#d8e8e0', '#f2e8d0', '#e0e4ec', '#f4f0e8'], shelf: ['#9aa0a6', '#e8e8e8', '#3a6a4a', '#b83a2a', '#2a4a7a'], prods: ['#d8312a', '#2a6ad8', '#f2c230', '#2aa05a', '#e86a1a', '#f2f2f2', '#7a3ad8', '#1a1a1a'], counter: ['#6a4a32', '#2a2a2e', '#b83a2a', '#e8e4dc'] },
-  tech: { floor: ['marble', 'tiles'], floorC: ['#f2f2f2', '#2a2a2e', '#e8e8ec', '#c8ccd0'], wall: ['#f4f4f6', '#1a1c22', '#e8eef4', '#20242c'], shelf: ['#f2f2f2', '#1a1a1e', '#c8ccd0'], prods: ['#1a1a1e', '#e8e8ec', '#3a6ad8', '#c8ccd0', '#d83a3a', '#2a2a2e'], counter: ['#f2f2f2', '#1a1a1e', '#8a8e94'] },
-  bikes: { floor: ['planks', 'tiles'], floorC: ['#5a5e64', '#8a6a4a', '#3a3e44', '#a89a84'], wall: ['#e8e4dc', '#2a2e36', '#d8c8a8', '#c8d0d8'], shelf: ['#3a3e44', '#8a8e94', '#6a4a30'], prods: ['#e8402a', '#2a6ad8', '#1a1a1a', '#f2c230', '#2aa05a', '#f2f2f2'], counter: ['#3a3e44', '#6a4a30', '#8a8e94'] },
-  books: { floor: ['carpet', 'planks'], floorC: ['#6a2a2a', '#8a6a4a', '#2a3a5a', '#5a4a3a'], wall: ['#efe4d2', '#d8c8a8', '#2a3a2a', '#e8dcc8'], shelf: ['#5a3a22', '#3a2a1a', '#8a6a4a', '#2a2a2e'], prods: ['#8a2a2a', '#2a4a6a', '#2a5a3a', '#c8a040', '#e8e4dc', '#3a2a4a', '#1a1a1a', '#c86a2a'], counter: ['#5a3a22', '#3a2a1a'] },
-  pharmacy: { floor: ['tiles', 'marble'], floorC: ['#f2f2f2', '#e8eef0', '#eef0ea'], wall: ['#ffffff', '#e8f4f0', '#f4ecf4', '#eef4fa'], shelf: ['#f2f2f2', '#d8e8e4', '#e8d8e4'], prods: ['#f2f2f2', '#e86a9a', '#3ab0d8', '#2aa05a', '#f2c230', '#c83a5a', '#8a5ad8'], counter: ['#f2f2f2', '#2aa05a', '#3ab0d8'] },
-  hardware: { floor: ['tiles'], floorC: ['#8a8e94', '#a8a49a', '#9a9a92'], wall: ['#e8e4dc', '#d8d4c8', '#c8ccc8'], shelf: ['#e86a1a', '#3a5a8a', '#5a5e64', '#c83a2a'], prods: ['#e86a1a', '#f2c230', '#3a3e44', '#c83a2a', '#2a6ad8', '#8a8e94', '#2aa05a'], counter: ['#5a5e64', '#e86a1a', '#3a5a8a'] },
-  gift: { floor: ['planks', 'tiles', 'checker'], floorC: ['#c8a880', '#d8d6d0', '#a87a5a', '#e0d0c0'], wall: ['#f2e8d8', '#e8d8e8', '#d8e8f2', '#f4e4d4'], shelf: ['#e8e4dc', '#6a4a30', '#2a2a2e', '#a8c8d8'], prods: ['#e86a9a', '#3ab0d8', '#f2c230', '#7a3ad8', '#2aa05a', '#e8402a', '#f2f2f2'], counter: ['#6a4a30', '#e8e4dc', '#2a2a2e'] },
+  grocery: [
+    { floor: 'terrazzo', floorC: '#d8d2c6', wall: '#e9e4d6', trim: '#2f5a44', body: 'ply', rack: 'white', rail: '#2f5a44', sign: ['#2f5a44', '#f4efdf'] },
+    { floor: 'checker', floorC: '#e4dccb', wall: '#ece2c8', trim: '#8a2a22', body: 'white', rack: 'dark', rail: '#8a2a22', sign: ['#8a2a22', '#f6ead0'], dado: 'tile', dadoCol: '#e2ddd0' },
+    { floor: 'concrete', floorC: '#8d8c88', wall: '#d8dad6', trim: '#17181a', body: 'walnut', rack: 'dark', rail: '#2a2c2e', sign: ['#17181a', '#efe9da'], ceil: 'open', fit: 'pendant', H: 3.8 },
+  ],
+  tech: [
+    { floor: 'concrete', floorC: '#9a9b9c', wall: '#e6e8ea', trim: '#c4c6c8', body: 'white', rack: 'white', sign: ['#101114', '#e8eef4'], fit: 'track', ceil: 'plain', table: 'ply' },
+    { floor: 'oak', floorC: '#a87c50', wall: '#2a2e35', trim: '#101114', body: 'dark', rack: 'dark', sign: ['#0c0d10', '#9fd0ff'], fit: 'track', ceil: 'open', ceiling: '#1c1e21', table: 'walnut', H: 3.6 },
+  ],
+  bikes: [
+    { floor: 'concrete', floorC: '#7c7b78', wall: '#d9d5cc', trim: '#17181a', body: 'ply', rack: 'dark', sign: ['#17181a', '#e8a23a'], ceil: 'open', fit: 'pendant', H: 3.9 },
+    { floor: 'planks', floorC: '#8a6a4a', wall: '#2f3a40', trim: '#17181a', body: 'walnut', rack: 'dark', sign: ['#efe9da', '#1c2a30'], ceil: 'open', fit: 'track', H: 3.6 },
+  ],
+  books: [
+    { floor: 'oak', floorC: '#7a5232', wall: '#27382f', trim: '#4a2c18', body: 'walnut', rack: 'walnut', sign: ['#1c2a22', '#d9b468'], fit: 'pendant', ceil: 'plain', power: 0.72, lights: '#ffdcae' },
+    { floor: 'planks', floorC: '#a88256', wall: '#e8dcc4', trim: '#5a3a24', body: 'wood', rack: 'wood', sign: ['#5a3a24', '#f4ead4'], fit: 'pendant', ceil: 'plain', power: 0.85, lights: '#ffe4bf' },
+    { floor: 'carpet', floorC: '#5a2f2c', wall: '#d8cbb0', trim: '#3a2418', body: 'walnut', rack: 'walnut', sign: ['#3a1a18', '#e8cf9a'], dado: 'panel', dadoCol: '#4a2a18', fit: 'pendant', ceil: 'plain', power: 0.7, lights: '#ffd8a4' },
+  ],
+  pharmacy: [
+    { floor: 'vinyl', floorC: '#dfe2e0', wall: '#f0f2ef', trim: '#2f7a62', body: 'white', rack: 'white', rail: '#2f7a62', sign: ['#2f7a62', '#ffffff'] },
+    { floor: 'marble', floorC: '#dcdad4', wall: '#e4ecee', trim: '#2b6f8a', body: 'ply', rack: 'white', rail: '#2b6f8a', sign: ['#2b6f8a', '#ffffff'] },
+  ],
+  hardware: [
+    { floor: 'concrete', floorC: '#86857f', wall: '#cfccc2', trim: '#c2601c', body: 'ply', rack: 'dark', rail: '#c2601c', sign: ['#c2601c', '#ffffff'], ceil: 'open', H: 4.2 },
+    { floor: 'planks', floorC: '#7a624a', wall: '#c4bca8', trim: '#2f4a5e', body: 'wood', rack: 'wood', rail: '#2f4a5e', sign: ['#2f4a5e', '#f2e8d2'], ceil: 'open', fit: 'pendant', H: 3.8 },
+  ],
+  gift: [
+    { floor: 'oak', floorC: '#a8804f', wall: '#e8dccb', trim: '#4a5a4a', body: 'wood', rack: 'ply', sign: ['#4a5a4a', '#f4ead8'], fit: 'pendant', ceil: 'plain', lights: '#ffe8c8' },
+    { floor: 'checker', floorC: '#d8d0c0', wall: '#c9d6d4', trim: '#f0ece2', body: 'white', rack: 'white', sign: ['#8a3f4a', '#f8ecdc'], fit: 'track', ceil: 'plain', lights: '#fff0dc' },
+    { floor: 'terrazzo', floorC: '#d8cfc2', wall: '#d9b9a0', trim: '#6a3a28', body: 'walnut', rack: 'walnut', sign: ['#6a3a28', '#f8ead6'], fit: 'pendant', ceil: 'plain', lights: '#ffe2bc' },
+  ],
 };
-
-// the room's stock: one instanced mesh of boxes, each with its own size and colour
-function shopStock(n) {
-  const geo = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshBasicMaterial({ color: '#d4d4d4' });   // (rooms are lit by glow, not lights: unlit, so each box shows its own colour) ROOM.disp.push(geo, mat);
-  const im = new THREE.InstancedMesh(geo, mat, n); ROOM.g.add(im);
-  // (the colour buffer must be sized for all n before count drops to 0: setColorAt would size it by count)
-  im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.count = 0;
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
-  return (x, y, z, w, h, d, col) => { if (im.count >= n) return; m4.compose(v.set(x, y, z), q, s.set(w, h, d)); im.setMatrixAt(im.count, m4); im.setColorAt(im.count, c.set(col)); im.count++; };
+// a display table with things set out on it (registered for shoplifting)
+function shopTable(x, z, w, d, mat, h = 0.82) {
+  const P = RP(mat); P.box(w, 0.045, d, x, h - 0.022, z, 0, 0.006); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P.box(0.055, h - 0.045, 0.055, x + a * (w / 2 - 0.05), (h - 0.045) / 2, z + b * (d / 2 - 0.05)); P.box(w - 0.1, 0.025, d - 0.1, x, 0.24, z);
+  const R = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }; ROOM.shelves.push(R); ROOM.solids.push({ ...R }); return h;
 }
-// shelving: a run of shelves along z (at x) or along x (at z), stocked on one or both faces; registered for shoplifting
-function shopRack(put, o) {
-  const { x, z, len, along, H, col, item, sides, ledge = col, levels } = o, alongZ = along === 'z', depth = sides.length > 1 ? 0.55 : 0.35;
-  if (alongZ) ixBox(depth, H, len, col, x, H / 2, z); else ixBox(len, H, depth, col, x, H / 2, z);
-  ROOM.shelves.push({ x0: alongZ ? x - 0.5 : x - len / 2, x1: alongZ ? x + 0.5 : x + len / 2, z0: alongZ ? z - len / 2 : z - 0.5, z1: alongZ ? z + len / 2 : z + 0.5 });
-  const lv = levels || Math.max(2, Math.floor((H - 0.1) / 0.42));
-  for (let l = 0; l < lv; l++) {
-    const y = 0.14 + l * (H - 0.25) / lv;
-    if (alongZ) ixBox(depth + 0.5, 0.03, len, ledge, x, y, z, false); else ixBox(len, 0.03, depth + 0.5, ledge, x, y, z, false);
-    for (const side of sides) {
-      // the price strip along the shelf's front edge
-      const se = depth / 2 + 0.27;
-      if (alongZ) put(x + side * se, y + 0.018, z, 0.012, 0.035, len - 0.04, l % 2 ? '#f4f0d8' : '#ffe14a'); else put(x, y + 0.018, z + side * se, len - 0.04, 0.035, 0.012, l % 2 ? '#f4f0d8' : '#ffe14a');
-      let t = -len / 2 + 0.08;
-      while (t < len / 2 - 0.1) {
-        const [w, h, d, c, gap = 0.02] = item(l, side);
-        if (t + w > len / 2 - 0.06) break;
-        const off = depth / 2 + d / 2 + 0.01, px = alongZ ? x + side * off : x + t + w / 2, pz = alongZ ? z + t + w / 2 : z + side * off;
-        put(px, y + 0.015 + h / 2, pz, alongZ ? d : w, h, alongZ ? w : d, c);
-        t += w + gap;
-      }
-    }
-  }
-}
-// a display table with things laid out on it (registered for shoplifting)
-function shopTable(put, x, z, w, d, col, item, n) {
-  ixBox(w, 0.8, d, col, x, 0.4, z);
-  ROOM.shelves.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
-  for (let i = 0; i < n; i++) { const [iw, ih, id, c] = item(i); const fx = (i % 3 - 1) * w / 3.4, fz = (Math.floor(i / 3) % 2 - 0.5) * d / 2.2; put(x + fx, 0.8 + ih / 2, z + fz, iw, ih, id, c); }
-}
-// a bike, for the bike shop floor and wall
+// a city bike: round tubes, spoked wheels, saddle, bars, cranks. lean and height for ones hung on the wall
 function shopBike(x, y, z, yaw, col, r) {
-  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; ROOM.g.add(g);
-  const tyre = roomMat('#1a1a1a', 0.15), frame = roomMat(col, 0.35), wr = 0.3 + r() * 0.06;
-  const wheel = new THREE.TorusGeometry(wr, 0.035, 6, 18); ROOM.disp.push(wheel);
-  for (const wz of [-0.52, 0.52]) { const w = new THREE.Mesh(wheel, tyre); w.position.set(0, wr, wz); w.rotation.y = Math.PI / 2; g.add(w); }
-  const bar = (len, px, py, pz, rx) => { const geo = new THREE.BoxGeometry(0.04, 0.04, len); ROOM.disp.push(geo); const m = new THREE.Mesh(geo, frame); m.position.set(px, py, pz); m.rotation.x = rx; g.add(m); };
-  bar(0.62, 0, wr + 0.32, 0.02, 0); bar(0.62, 0, wr + 0.12, -0.2, -0.85); bar(0.55, 0, wr + 0.12, 0.28, 0.9); bar(0.5, 0, wr + 0.06, -0.3, 0.2);
-  bar(0.1, 0, wr + 0.48, -0.26, Math.PI / 2); bar(0.36, 0, wr + 0.55, 0.36, 0);
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; const keep = ROOM.g, F = roomMat(col, 0, { rough: 0.22, metal: 0.25 }); keep.add(g); ROOM.g = g;
+  try {
+    const f = rmParts(F), k = rmParts(roomMat('#141516', 0, { rough: 0.6 })), s = rmParts(rmSteel('#c2c4c6', 0.25)), R = 0.335, V = (a) => new THREE.Vector3(0, a[1], a[0]), up = new THREE.Vector3(0, 1, 0);
+    const tube = (p, a, b, r0) => { const A = V(a), B = V(b), L = A.distanceTo(B), geo = new THREE.CylinderGeometry(r0, r0, L, 10).toNonIndexed(); geo.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(up, B.clone().sub(A).normalize()))); const m = A.add(B).multiplyScalar(0.5); p(geo, m.x, m.y, m.z); };
+    const bb = [-0.08, 0.28], seat = [-0.24, 0.8], head = [0.36, 0.86], h2 = [0.4, 0.74], rear = [-0.51, R], front = [0.53, R];
+    tube(f, seat, [0.37, 0.83], 0.016); tube(f, bb, h2, 0.02); tube(f, bb, seat, 0.016); tube(f, head, h2, 0.022); tube(f, bb, rear, 0.01); tube(f, [-0.22, 0.74], rear, 0.009); tube(f, h2, [0.45, 0.6], 0.016); tube(f, [0.45, 0.6], front, 0.012);
+    tube(s, seat, [-0.275, 0.93], 0.012); k(bevelBox(0.13, 0.05, 0.25, 0.02), 0, 0.95, -0.28); tube(s, head, [0.34, 0.95], 0.013); s.cyl(0.012, 0.012, 0.62, 0, 0.96, 0.38, 0, Math.PI / 2); for (const e of [-1, 1]) k.cyl(0.017, 0.017, 0.12, e * 0.25, 0.96, 0.38, 0, Math.PI / 2);
+    for (const c of [rear, front]) { k(new THREE.TorusGeometry(R - 0.02, 0.022, 8, 40).rotateY(Math.PI / 2).toNonIndexed(), 0, c[1], c[0]); s(new THREE.TorusGeometry(R - 0.045, 0.01, 6, 40).rotateY(Math.PI / 2).toNonIndexed(), 0, c[1], c[0]); s.cyl(0.02, 0.02, 0.1, 0, c[1], c[0], 0, Math.PI / 2, 8); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; tube(s, [c[0] + Math.sin(a) * 0.02, c[1] + Math.cos(a) * 0.02], [c[0] + Math.sin(a + 0.12) * (R - 0.05), c[1] + Math.cos(a + 0.12) * (R - 0.05)], 0.0012); } }
+    s(new THREE.CylinderGeometry(0.09, 0.09, 0.006, 28).rotateZ(Math.PI / 2).toNonIndexed(), 0.05, bb[1], bb[0]); tube(s, bb, [bb[0] + 0.12, bb[1] - 0.12], 0.01); k.box(0.1, 0.02, 0.07, 0.1, bb[1] - 0.125, bb[0] + 0.12); void r; f.done(); k.done(); s.done();
+  } finally { ROOM.g = keep; }
   return g;
 }
-
+// loose goods in a crate, heaped: fruit, vegetables, loaves
+function heap(name, x, y, z, w, d, r, n, size, lift = 0.05) { for (let i = 0; i < n; i++) { const a = (r() - 0.5), b = (r() - 0.5); prop(name, x + a * w, y + (0.25 - a * a - b * b) * lift * 4, z + b * d, r() * 6.3, { s: size || 1, rx: (r() - 0.5) * 1.6, rz: (r() - 0.5) * 1.6 }); } }
+function produce(x, z, r, len) {               // a stepped stand of crates of fruit
+  const P = RP('ply'), n = Math.floor(len / 0.62), items = [['food_apple_01', 26, 0.09], ['lemon', 30, 0.07], ['food_avocado_01', 22, 0.08], ['food_lime_01', 36, 0.06], ['yellow_onion', 30, 0.07], ['sweet_potato', 24, 0.07], ['food_kiwi_01', 34, 0.06], ['food_pomegranate_01', 16, 0.1], ['food_pears_asian_01', 12, 0.08]].sort(() => r() - 0.5);
+  for (const [dz, y] of [[-0.3, 0.52], [0.28, 0.82]]) { P.box(len, 0.04, 0.6, x, y - 0.02, z + dz); P.box(len, y - 0.04, 0.03, x, (y - 0.04) / 2, z + dz - 0.28); for (let i = 0; i < n; i++) { const cx = x - len / 2 + (i + 0.5) * len / n, it = items[(i + (y > 0.7 ? n : 0)) % items.length]; for (const e of [-1, 1]) { P.box(0.56, 0.11, 0.016, cx, y + 0.055, z + dz + e * 0.26); P.box(0.016, 0.11, 0.52, cx + e * 0.28, y + 0.055, z + dz); } heap(it[0], cx, y + 0.04, z + dz, 0.4, 0.38, r, it[1]); stock()('box', null, cx, y + 0.02, z + dz - 0.272, 0.16, 0.08, 0.004, Math.PI, '#17231c', { rough: 0.8 }); } }
+  const R = { x0: x - len / 2, x1: x + len / 2, z0: z - 0.62, z1: z + 0.6 }; ROOM.solids.push(R); ROOM.shelves.push({ ...R });
+}
 function buildShop(shop) {
   ROOM.kind = 'store';
-  const th = shopTheme(shop.kind), L = SHOP_LOOKS[th], r = mulberry(shop.bi * 13 + 5), P = (a) => a[Math.floor(r() * a.length)];
-  const lights = P(['#ffffff', '#fff4e0', '#f0f6ff']);
-  roomShell(shop.bi, P(L.floorC), P(L.wall), { floor: P(L.floor), glow: th === 'tech' || th === 'pharmacy' ? 0.5 : 0.42, lights, H: th === 'hardware' ? 4.2 : 3.2 });
+  const th = shopTheme(shop.kind), r = mulberry(shop.bi * 13 + 5), P = (a) => a[Math.floor(r() * a.length)], K = P(SHOP_LOOKS[th]);
+  roomShell(shop.bi, K.floorC, K.wall, { ...K, lights: K.lights || P(['#fffaf0', '#fff4e0', '#f4f8ff']), H: K.H || 3.2 });
   ROOM.items = SHELF_LOOT[th];
-  const put = shopStock(1800), shelfC = P(L.shelf), prods = L.prods, { x0, x1, z1 } = ROOM.box;
-  const pc = () => prods[Math.floor(r() * prods.length)];
+  const { x0, x1, z0, z1 } = ROOM.box, st = stock(), H = ROOM.H, wall = [];
   // aisle positions and lengths differ shop to shop
-  const aisles = P([[-5, -2], [-5.4, -3, -0.6], [-4.5, -1.5], [-5.2, -2.2, 0.6]]), az0 = -2.6 + r() * 0.8, az1 = 2.4 + r() * 0.9;
-  const alen = az1 - az0, azc = (az0 + az1) / 2;
+  const aisles = P([[-5, -2], [-5.4, -2.7], [-4.6, -1.5], [-4.9, -1.9]]), az0 = -2.4 + r() * 0.6, az1 = 1.9 + r() * 0.6;
+  const alen = az1 - az0, azc = (az0 + az1) / 2, rack = (o) => gondola({ r, col: K.rack, rail: K.rail, sides: [-1, 1], along: 'z', z: azc, len: alen, H: 1.62, list: (CATALOG[th] || CATALOG.hardware), ...o });
 
   if (th === 'grocery') {
-    // aisles of packets and cans, a wall of glowing drink fridges at the back
-    const sizes = [[0.18, 0.24, 0.14], [0.1, 0.16, 0.1], [0.26, 0.3, 0.18], [0.12, 0.28, 0.12]];
-    for (const ax of aisles) shopRack(put, { x: ax, z: azc, len: alen, along: 'z', H: 1.7, col: shelfC, sides: [-1, 1], item: () => { const s = P(sizes); return [s[0], s[1], s[2], pc()]; } });
-    const fw = 4.8 + r() * 1.2, fx = x0 + 0.3 + fw / 2;
-    ixBox(fw, 2.2, 0.8, '#d8dde2', fx, 1.1, z1 - 0.45);
-    for (let i = 0; i < Math.floor(fw / 0.9); i++) roomAdd(new THREE.PlaneGeometry(0.82, 1.9), ixGlowMat(P(['#cfe9f5', '#dff2ff', '#e8f6ee'])), x0 + 0.3 + 0.45 + i * 0.9, 1.1, z1 - 0.86).rotation.y = Math.PI;
-    for (let i = 0; i < 40; i++) put(x0 + 0.5 + r() * (fw - 0.4), 0.3 + Math.floor(r() * 4) * 0.45, z1 - 0.95, 0.07, 0.22, 0.07, pc());
-    if (r() < 0.6) { ixBox(0.6, 1.4, 0.5, P(['#e8402a', '#2a6ad8']), 1.6, 0.7, z1 - 0.4); ixBox(0.5, 0.3, 0.05, '#cfe9f5', 1.6, 1.1, z1 - 0.67, false, 0.8); }   // a slushie machine
-    if (r() < 0.5) ixSign([P(['FRESH', 'OPEN 24H', 'HOT COFFEE', 'ATM INSIDE', 'LOTTO'])], 1.6, 0.4, P(['#d8312a', '#2a6ad8', '#2aa05a']), '#ffffff', x0 + 3, 2.7, z1 - 0.03);
+    const G = CATALOG.grocery; aisles.forEach((ax, i) => rack({ x: ax, H: 1.55, list: (l) => G.filter((_, k) => (k * 7 + i * 3 + l) % 3 !== 0) }));
+    const n = 5 + Math.floor(r() * 3); coolers(x0 + 0.15, n, z1 - 0.01, r);
+    if (r() < 0.7) produce(2.6, -3.6, r, 2.5); else { for (const [cx, cz, s] of [[2.0, -3.9, 0.2], [2.6, -4.0, -0.1], [2.3, -3.3, 0.1]]) { prop('plastic_crate_02', cx, 0, cz, s, { solid: [0.26, 0.22] }); prop('plastic_crate_02', cx, 0.25, cz, s + 0.06); } plantAt(3.4, -4.3, 1); }
+    // bread and pastries by the till, cleaning things and bags on a wall rack, a few boxes still to unpack
+    const bx = x1 - 0.45, bz = -0.6; gondola({ x: x1 - 0.03, z: bz, len: 2.6, along: 'z', H: 1.9, sides: [-1], r, col: K.rack, rail: K.rail, depth: 0.4, fill: (s, l, a, b, y, cl, dep, at, yaw) => { const N = ['all_purpose_cleaner', 'bleach_bottle', 'multi_cleaner_bottle', 'drain_cleaner', 'plastic_bottle_gallon', 'long_life_food', 'russian_food_cans_01'], W = [0.17, 0.11, 0.11, 0.19, 0.19, 0.54, 0.16], H0 = [0.32, 0.29, 0.23, 0.18, 0.28, 0.24, 0.09]; let t = a + 0.05; while (t < b - 0.08) { const k = Math.floor(r() * N.length); if (H0[k] > cl - 0.01 || t + W[k] > b) { t += 0.05; continue; } for (let i = 0; i < 3 && t + W[k] < b; i++, t += W[k]) { const [px, pz] = at(t + W[k] / 2, 0.12); prop(N[k], px, y, pz, yaw); } } } }); void bx;
+    prop('cardboard_box_01', -6.4, 0, -4.2, 0.3, { solid: [0.25, 0.3] }); prop('cardboard_box_01', -6.35, 0.34, -4.25, 1.2); prop('hand_truck', -5.7, 0, -4.55, 0.4); prop('metal_trash_can', x1 - 1.0, 0, z0 + 0.4, 0, { s: 0.8 });
+    wall.push(P([['Fresh today'], ['Hot coffee', '$1.79'], ['Open 24 hours'], ['Deli', 'made to order']]));
   } else if (th === 'tech') {
-    // a wall of TVs, demo tables with phones and laptops, boxed stock along the back
-    const tvRows = 2 + (r() < 0.5 ? 1 : 0), tvCols = 3;
-    ixBox(0.12, 2.4, 6, '#1a1a1e', x0 + 0.06, 1.4, 0.5, false);
-    for (let i = 0; i < tvCols; i++) for (let j = 0; j < tvRows; j++) {
-      const tv = roomAdd(new THREE.PlaneGeometry(1.7, 0.95), ixGlowMat(P(['#3a6ad8', '#2aa05a', '#d86a3a', '#8a3ad8', '#1a8ad8', '#e8e8ec'])), x0 + 0.14, 0.75 + j * 1.05, -1.5 + i * 1.9);
-      tv.rotation.y = Math.PI / 2;
-    }
-    const tables = P([[[-2.6, -1.8], [-2.6, 1.6], [0.6, 0]], [[-2.4, 0], [0.8, -1.6], [0.8, 1.8]], [[-3, -1], [-3, 2], [0, -1], [0, 2]]]);
-    const tc = P(['#f2f2f2', '#c8b090', '#2a2a2e']);
-    for (const [tx, tz] of tables) {
-      shopTable(put, tx, tz, 2.0, 1.0, tc, () => [0.08, 0.012, 0.15, '#1a1a1e'], 6);
-      for (let i = 0; i < 6; i++) { const fx = (i % 3 - 1) * 2.0 / 3.4, fz = (Math.floor(i / 3) % 2 - 0.5) * 1.0 / 2.2; roomAdd(new THREE.PlaneGeometry(0.07, 0.13).rotateX(-Math.PI / 2), ixGlowMat(P(['#3a6ad8', '#e8eef2', '#2aa05a', '#8a3ad8'])), tx + fx, 0.818, tz + fz); }
-    }
-    shopRack(put, { x: -1.5, z: z1 - 0.3, len: 5.5, along: 'x', H: 2.0, col: shelfC, sides: [-1], item: () => [0.2 + r() * 0.15, 0.2 + r() * 0.12, 0.08, pc()] });
-    ixSign([P(['NEW', 'SALE', '5G', 'GAMING', 'TRADE-IN'])], 1.4, 0.45, '#1a1a1e', P(['#3ab0ff', '#ff3d7f', '#3dff8a']), x0 + 0.14, 2.75, 0.5, Math.PI / 2);
+    // a wall of televisions (one shows the street from the shop's own camera), demo tables, boxed stock along the back
+    for (let i = 0; i < 3; i++) { tvSet(x0 + 0.06, 1.75, -1.9 + i * 1.95, 1.72, Math.PI / 2, i + shop.bi, i === 1); if (i < 2) tvSet(x0 + 0.06, 2.62, -0.9 + i * 1.95, 0.9, Math.PI / 2, i + 3); }
+    RP(K.table).box(0.45, 0.5, 6, x0 + 0.23, 0.25, 0, 0, 0.01); ROOM.solids.push({ x0, x1: x0 + 0.5, z0: -3, z1: 3 }); for (const [n, z, s, yw] of [['gaming_console', -2.2, 1, 0], ['boombox', -0.6, 1, 0], ['gamepad', 0.7, 1, 0], ['cassette_player', 1.6, 1, 0], ['Camera_01', 2.4, 1, 0]]) prop(n, x0 + 0.26, 0.5, z, Math.PI / 2 + yw, { s });
+    const tables = P([[[-3.4, -1.6], [-3.4, 1.5], [0.2, -0.2]], [[-3.2, 0], [0.4, -1.7], [0.4, 1.4]]]);
+    tables.forEach(([tx, tz], ti) => {
+      const y = shopTable(tx, tz, 2.1, 1.05, K.table, 0.92), D = RP('black'), S = RP('steel');
+      for (let i = 0; i < 6; i++) { const px = tx + (i % 3 - 1) * 0.62, f = i < 3 ? 1 : -1, pz = tz + f * 0.27, what = (ti + i % 3) % 3;
+        if (what === 0) { S.cyl(0.018, 0.03, 0.09, px, y + 0.045, pz); D(bevelBox(0.075, 0.15, 0.008, 0.004), px, y + 0.13, pz, f > 0 ? 0 : Math.PI, -0.5); RP('screen')(new THREE.BoxGeometry(0.068, 0.14, 0.001).toNonIndexed(), px, y + 0.13 + 0.002, pz + f * 0.0045, f > 0 ? 0 : Math.PI, -0.5); }
+        else if (what === 1) { S(bevelBox(0.32, 0.012, 0.22, 0.004), px, y + 0.006, pz, f > 0 ? 0 : Math.PI); D.box(0.28, 0.002, 0.1, px, y + 0.0128, pz - f * 0.03, 0, 0); S(bevelBox(0.32, 0.21, 0.008, 0.003), px, y + 0.115, pz - f * 0.135, f > 0 ? 0 : Math.PI, -0.2); RP('screen')(new THREE.BoxGeometry(0.3, 0.19, 0.001).toNonIndexed(), px, y + 0.117, pz - f * 0.13, f > 0 ? 0 : Math.PI, -0.2); }
+        else prop(P(['Camera_01', 'portable_cassette_player', 'vintage_video_camera']), px, y, pz, f > 0 ? 0 : Math.PI);
+        st('box', null, px + 0.2, y, pz + f * 0.12, 0.07, 0.045, 0.003, f > 0 ? 0 : Math.PI, '#e8e8e4', { rx: -0.3 * f }); }
+    });
+    gondola({ x: -1.6, z: z1 - 0.03, len: 6.2, along: 'x', H: 2.1, col: K.rack, sides: [-1], r, list: CATALOG.tech, rail: '#8b8f94' });
+    prop('Television_01', 3.2, 0.0, -4.0, 0.3, { solid: [0.32, 0.25] }); prop('television_02', 3.15, 0.46, -4.0, 0.15); wall.push(P([['Trade in', 'any phone, any state'], ['Repairs', 'while you wait']]));
   } else if (th === 'bikes') {
-    // bikes in rows on the floor and hung on the wall, helmets and parts on shelves, a workbench
-    const bcol = () => P(['#e8402a', '#2a6ad8', '#1a1a1a', '#f2c230', '#2aa05a', '#f2f2f2', '#8a3ad8']);
-    const rows = P([[-5, -2.4], [-4.6, -1.6, 1.2], [-4.2, -0.8]]);
-    for (const rx of rows) {
-      for (let bz = az0 + 0.3; bz < az1 - 0.2; bz += 0.75 + r() * 0.3) shopBike(rx, 0, bz, Math.PI / 2, bcol(), r);
-      ROOM.solids.push({ x0: rx - 0.65, x1: rx + 0.65, z0: az0, z1: az1 });
-    }
-    for (let i = 0; i < 4; i++) shopBike(x0 + 0.18, 1.35, -2.4 + i * 1.5, 0, bcol(), r).rotation.z = 0;
-    shopRack(put, { x: -1.2, z: z1 - 0.25, len: 4.4, along: 'x', H: 2.0, col: shelfC, sides: [-1], item: (l) => l > 1 ? [0.26, 0.2, 0.26, bcol()] : [0.14 + r() * 0.12, 0.08 + r() * 0.12, 0.14, P(['#1a1a1a', '#3a3e44', '#e8402a', '#f2c230'])] });
-    ixBox(2.2, 0.9, 0.7, '#6a4a30', 1.6, 0.45, -3.6); ixBox(1.6, 0.9, 0.04, '#3a3e44', 1.6, 1.4, -3.95, false);   // workbench and tool board
-    for (let i = 0; i < 8; i++) put(1.0 + i * 0.17, 1.4 + (i % 2) * 0.25, -3.9, 0.05, 0.22, 0.03, P(['#c83a2a', '#3a3e44', '#e8e8ec']));
+    const cols = ['#a8261c', '#1f3f6e', '#141516', '#c99a2a', '#2f5a44', '#d8d6d0', '#5a2f5e'];
+    for (const rx of P([[-4.6, -1.6], [-4.9, -2.2]])) { for (let bz = az0; bz < az1; bz += 0.62) shopBike(rx, 0.02, bz, Math.PI / 2 + 0.12, P(cols), r).rotation.z = 0; RP('steel').box(1.0, 0.03, 0.03, rx - 0.1, 0.02, azc); RP('dark').box(0.05, 0.05, alen + 0.6, rx - 0.5, 0.025, azc); ROOM.solids.push({ x0: rx - 0.9, x1: rx + 0.9, z0: az0 - 0.2, z1: az1 + 0.1 }); }
+    for (let i = 0; i < 3; i++) { shopBike(x0 + 0.22, 1.55, -2.4 + i * 1.9, 0, P(cols), r); RP('steel').cyl(0.012, 0.012, 0.3, x0 + 0.15, 2.3, -2.4 + i * 1.9, 0, Math.PI / 2); }
+    gondola({ x: -1.8, z: z1 - 0.03, len: 6, along: 'x', H: 2.1, col: K.rack, sides: [-1], r, list: CATALOG.hardware.filter((_, i) => i !== 2 && i !== 5), rail: '#8b8f94' });
+    // the workshop corner
+    const y = shopTable(2.4, -3.9, 2.3, 0.75, 'wood', 0.9); prop('tool_cart', 4.6, 0, -4.2, 0, { solid: [0.6, 0.35] }); prop('metal_toolbox', 1.7, y, -3.95, 2.8); prop('tire_pump', 3.75, 0, -3.5, 0.6); prop('lubricant_spray', 2.4, y, -4.05, 3); prop('small_oil_can_01', 2.75, y, -3.95, 1); prop('combination_wrench', 2.3, y, -3.7, 1.2); prop('screwdriver', 2.95, y + 0.015, -3.7, 0.4, { rz: Math.PI / 2 }); prop('pliers', 3.2, y + 0.01, -3.75, 0.9, { rx: Math.PI / 2 });
+    for (let i = 0; i < 4; i++) prop('old_tyre', x1 - 0.4, i * 0.17, -2.3, i, { rx: Math.PI / 2, solid: i ? null : [0.3, 0.3] }); wall.push(P([['Workshop', 'full service $49'], ['Ride more'], ['Tune-ups', 'same day']]));
   } else if (th === 'books') {
-    // tall bookcases round the walls, low ones in the middle, a reading corner
-    const spine = () => [0.035 + r() * 0.035, 0.2 + r() * 0.12, 0.17, pc(), 0.004];
-    shopRack(put, { x: x0 + 0.2, z: 0, len: 9.2, along: 'z', H: 2.5, col: shelfC, sides: [1], item: spine, levels: 6 });
-    shopRack(put, { x: -2.2, z: z1 - 0.2, len: 6.5, along: 'x', H: 2.5, col: shelfC, sides: [-1], item: spine, levels: 6 });
-    for (const ax of aisles.slice(1)) shopRack(put, { x: ax, z: azc - 0.4, len: alen - 0.8, along: 'z', H: 1.3, col: shelfC, sides: [-1, 1], item: spine, levels: 3 });
-    const rc = P(['#8a2a2a', '#2a4a3a', '#6a4a30']);
-    ixBox(0.9, 0.45, 0.9, rc, 1.6, 0.25, -3.2); ixBox(0.9, 0.5, 0.18, rc, 1.6, 0.7, -3.6, false); ixPlant(2.8, -4.3);
-    if (r() < 0.6) shopTable(put, 1.4, -0.8, 1.6, 0.9, P(['#5a3a22', '#e8e4dc']), () => [0.2, 0.05, 0.28, pc()], 6);
+    const f = bookFill(r), o = { r, col: K.rack, wood: true, fill: f, depth: 0.3 };
+    gondola({ ...o, x: x0 + 0.03, z: 0.2, len: 8.4, along: 'z', H: 2.45, sides: [1], levels: 7 }); gondola({ ...o, x: -2.4, z: z1 - 0.03, len: 7.4, along: 'x', H: 2.45, sides: [-1], levels: 7 }); gondola({ ...o, x: aisles[1] - 1.2, z: azc - 0.2, len: alen - 0.9, along: 'z', H: 1.3, sides: [-1, 1], levels: 3 });
+    // the front table: piles of what the staff like
+    const y = shopTable(0.6, -0.6, 1.7, 1.0, 'wood', 0.78); for (let i = 0; i < 8; i++) { const px = 0.6 + (i % 4 - 1.5) * 0.4, pz = -0.6 + (i < 4 ? -0.25 : 0.25), n = 2 + Math.floor(r() * 6); for (let k = 0; k < n; k++) st('box', [6, i], px, y + k * 0.03, pz, 0.15, 0.028, 0.22, 0, ['#5a1f1c', '#1f3348', '#d8d0be', '#2c4632'][i % 4]); st('box', [6, i], px, y + n * 0.03, pz, 0.15, 0.215, 0.026, Math.PI + (r() - 0.5) * 0.3, '#fff', { rx: 0 }); }
+    // somewhere to sit and read
+    prop(P(['ArmChair_01', 'modern_arm_chair_01', 'GreenChair_01']), 2.7, 0, -3.7, 0.5, { solid: [0.42, 0.4] }); prop('side_table_01', 3.6, 0, -4.0, 0, { solid: [0.28, 0.23] }); prop('desk_lamp_arm_01', 3.6, 0.55, -4.05, 0.4, { s: 0.7 }); prop('book_encyclopedia_set_01', -0.2, 1.31, azc - 0.2, Math.PI / 2, { s: 0.9 }); plantAt(4.5, -4.3, 0); prop('standing_chalkboard_01', -2.2, 0, -4.1, Math.PI - 0.3, { s: 0.8, solid: [0.35, 0.3] }); prop('mantel_clock_01', aisles[1] - 1.2, 1.35, azc + 0.6, Math.PI / 2); prop('fancy_picture_frame_01', x1 - 0.03, 1.8, -1, -Math.PI / 2, { s: 1.5 });
+    RP('red')(bevelBox(2.4, 0.012, 1.7, 0.004), 2.9, 0.006, -3.5); wall.push(P([['Staff picks'], ['Read slowly'], ['Used & new']]));
   } else if (th === 'pharmacy') {
-    // bright white aisles of small boxes, a pharmacy counter at the back with its own sign and pharmacist
-    const sizes = [[0.1, 0.14, 0.06], [0.08, 0.2, 0.08], [0.14, 0.1, 0.06], [0.06, 0.16, 0.06]];
-    for (const ax of aisles) shopRack(put, { x: ax, z: azc - 0.5, len: alen - 1, along: 'z', H: 1.6, col: shelfC, sides: [-1, 1], item: () => { const s = P(sizes); return [s[0], s[1], s[2], pc()]; } });
-    ixBox(4.6, 1.05, 0.7, P(L.counter), -3.6, 0.52, z1 - 1.3);
-    shopRack(put, { x: -3.6, z: z1 - 0.2, len: 5, along: 'x', H: 2.2, col: '#f2f2f2', sides: [-1], item: () => [0.1, 0.14, 0.06, P(['#f2f2f2', '#e8e8ec', '#3ab0d8'])] });
-    ixSign([P(['PHARMACY', 'PRESCRIPTIONS', 'BEAUTY', 'HEALTH'])], 2.6, 0.45, P(['#2aa05a', '#3ab0d8', '#e86a9a']), '#ffffff', -3.6, 2.55, z1 - 0.03);
-    addRoomPerson(4300 + shop.bi, -3.6, z1 - 0.8, Math.PI, 'pharmacist');
+    for (const ax of aisles) rack({ x: ax, H: 1.5, len: alen - 0.6, z: azc - 0.5 });
+    serviceDesk(-3.6, z1 - 1.45, 4.6, 0.6, { body: K.body, top: 'white', h: 1.1 }); gondola({ x: -3.6, z: z1 - 0.03, len: 5.2, along: 'x', H: 2.3, sides: [-1], r, col: 'white', rail: '#cdd2d4', list: CATALOG.pharmacy.filter((p) => p[0] !== 'can') }); posTill(-2.4, 1.12, z1 - 1.45); prop('medical_box', -4.9, 1.12, z1 - 1.5, Math.PI);
+    ixSign([P(['Pharmacy', 'Prescriptions'])], 2.8, 0.42, K.sign[0], K.sign[1], -3.6, 2.72, z1 - 0.03); addRoomPerson(4300 + shop.bi, -3.6, z1 - 0.8, Math.PI, 'pharmacist');
+    prop('wheelchair_01', 5.9, 0, -3.9, -0.5, { solid: [0.42, 0.5] }); for (const e of [0, 0.7]) prop('plastic_monobloc_chair_01', 3.2 + e, 0, -4.4, 0, { solid: [0.3, 0.3] }); plantAt(4.6, -4.4, 1); wall.push(P([['Flu shots', 'walk in today'], ['Ask us', 'free advice']]));
   } else if (th === 'hardware') {
-    // tall orange racking with boxes up high, paint cans, a pegboard of tools, plants by the door
-    for (const ax of aisles) shopRack(put, { x: ax, z: azc, len: alen, along: 'z', H: 2.9, col: '#3a3e44', ledge: shelfC, sides: [-1, 1], item: (l) => l >= 4 ? [0.5, 0.36, 0.4, P(['#b8946a', '#a8845a'])] : l === 0 ? [0.2, 0.24, 0.2, pc(), 0.03] : [0.12 + r() * 0.2, 0.1 + r() * 0.2, 0.15, pc()], levels: 6 });
-    ixBox(0.05, 1.6, 4.5, '#b8946a', x0 + 0.03, 1.3, 1, false);
-    for (let i = 0; i < 26; i++) put(x0 + 0.08, 0.7 + (i % 5) * 0.28, -1.0 + Math.floor(i / 5) * 0.85 + (r() - 0.5) * 0.2, 0.04, 0.06 + r() * 0.2, 0.05 + r() * 0.2, P(['#c83a2a', '#e86a1a', '#3a3e44', '#2a6ad8', '#f2c230']));
-    ixPlant(-1.2, -4.2); ixPlant(0.9, -4.3); if (r() < 0.5) ixPlant(2.4, -4.2);
-    ixSign([P(['TOOLS', 'PAINT', 'GARDEN', 'LUMBER', 'PLUMBING'])], 1.8, 0.45, '#e86a1a', '#ffffff', aisles[0], 3.4, azc, Math.PI / 2);
+    aisles.forEach((ax, i) => rack({ x: ax, H: 2.3, depth: 0.5, levels: 5, list: (l) => (l > 3 ? [CATALOG.hardware[0], CATALOG.hardware[3]] : i ? CATALOG.hardware : CATALOG.hardware.filter((_, k) => k !== 5)) })); aisles.forEach((ax) => { for (let i = 0; i < 5; i++) if (r() < 0.75) prop('cardboard_box_01', ax + (r() - 0.5) * 0.3, 2.32, az0 + 0.5 + i * alen / 5.2, r() * 6, { s: 0.9 }); });
+    // the tool wall: real tools on a board
+    RP('ply').box(0.02, 1.7, 5.2, x0 + 0.03, 1.55, 0.6, 0, 0.002); const T = [['wooden_hammer_01', 0.28], ['cross_pein_hammer', 0.3], ['pliers', 0.18], ['screwdriver', 0.21], ['bolt_cutters_01', 0.8], ['crowbar_01', 0.56], ['hatchet', 0.29], ['sledgehammer_01', 1.0], ['trowel_01', 0.1], ['screwdriver', 0.21]];
+    for (let i = 0; i < 26; i++) { const t = T[(i * 3 + 1) % T.length], big = t[1] > 0.5; if (big && i % 2) continue; prop(t[0], x0 + 0.075, big ? 0.95 : 1.05 + (i % 3) * 0.45, -1.8 + i * 0.19, Math.PI / 2); }
+    for (const [n, x, z, s] of [['cement_bag', 3.2, -4.1, 1], ['cement_bag', 3.75, -4.15, 1], ['wooden_ladder', 5.6, -4.4, 1.3], ['metal_tool_chest', 2.1, -4.3, 1], ['garden_gnome', 1.75, -3.7, 1], ['watering_can_metal_01', 2.4, -3.6, 1.3]]) prop(n, x, 0, z, (r() - 0.5) * 0.5, { s, solid: [0.28, 0.25] }); for (let k = 1; k < 4; k++) { prop('cement_bag', 3.2, k * 0.17, -4.1, r() * 0.3); prop('cement_bag', 3.75, k * 0.17, -4.15, r() * 0.3); }
+    prop('garden_hose_wall_mounted_01', x1 - 0.02, 1.2, -2.6, -Math.PI / 2); prop('Drill_01', 4.0, 1.03, 2.05, 2.6); prop('spray_paint_bottles', 3.4, 1.03, 2.1, 3); for (let i = 0; i < 5; i++) prop('planter_pot_clay', -6.5 + (i % 3) * 0.3, i > 2 ? 0.24 : 0, -4.4, i); plantAt(-5.3, -4.4, 1); wall.push(P([['Keys cut'], ['Paint mixed', 'any colour'], ['Tool hire']]));
   } else {
-    // a gift shop: round display tables, wall shelves, a rack of postcards
-    const t = P([[[-3.5, -1.5], [-3.5, 1.8], [0, 0.2]], [[-4, 0], [-1, -1.8], [-1, 1.8]], [[-2.2, -1], [-2.2, 2]]]);
-    for (const [tx, tz] of t) { ixCyl(0.75, 0.75, 0.05, P(L.shelf), tx, 0.82, tz); ixCyl(0.15, 0.25, 0.8, '#2a2a2e', tx, 0.4, tz, true); ROOM.shelves.push({ x0: tx - 0.75, x1: tx + 0.75, z0: tz - 0.75, z1: tz + 0.75 }); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; put(tx + Math.sin(a) * 0.45, 0.92, tz + Math.cos(a) * 0.45, 0.14, 0.16 + r() * 0.1, 0.14, pc()); } }
-    shopRack(put, { x: x0 + 0.2, z: 0, len: 8, along: 'z', H: 2.2, col: shelfC, sides: [1], item: () => [0.12 + r() * 0.15, 0.1 + r() * 0.18, 0.14, pc(), 0.06] });
-    ixBox(0.5, 1.6, 0.5, '#8a8e94', 1.6, 0.8, -3.6); for (let i = 0; i < 12; i++) put(1.6 + (i % 2 ? 0.26 : -0.26), 0.5 + Math.floor(i / 2) * 0.2, -3.6, 0.02, 0.15, 0.2, pc());
+    // a gift shop: tables of odd things, shelves of candles and mugs, old furniture
+    const V = ['ceramic_vase_01', 'ceramic_vase_02', 'ceramic_vase_03', 'brass_vase_01', 'brass_vase_03', 'concrete_cat_statue', 'rubber_duck_toy', 'mantel_clock_01', 'alarm_clock_01', 'horse_head', 'potted_plant_04', 'brass_goblets', 'chess_set', 'Lantern_01', 'wicker_basket_01', 'marble_bust_01', 'wooden_bowl_01', 'standing_picture_frame_01', 'tea_set_01'];
+    P([[[-3.4, -1.3], [0.3, 0.4]], [[-3.0, 0], [0.4, -1.4]]]).forEach(([tx, tz], ti) => { prop('round_wooden_table_01', tx, 0, tz, 0, { s: 0.92, solid: [0.6, 0.6] }); ROOM.shelves.push({ x0: tx - 0.7, x1: tx + 0.7, z0: tz - 0.7, z1: tz + 0.7 }); for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, q = i ? 0.42 : 0; prop(V[(i * 5 + ti * 7 + shop.bi) % V.length], tx + Math.sin(a) * q, 0.92, tz + Math.cos(a) * q, a, { s: 0.8 }); } });
+    gondola({ x: x0 + 0.03, z: 0, len: 7.4, along: 'z', H: 2.2, sides: [1], wood: true, col: K.rack, r, depth: 0.36, levels: 5, fill: (s, l, a, b, y, cl, dep, at, yaw) => { if ((l + Math.floor(a * 3)) % 2) return shelfFill(s, r, CATALOG.gift, a, b, y, cl, dep, at, yaw, { n: () => 1 + Math.floor(r() * 3), rows: 2 }); for (let t = a + 0.15; t < b - 0.1; t += 0.3) { const [px, pz] = at(t, 0.16), n = V[Math.floor(r() * 7)]; prop(n, px, y, pz, yaw + (r() - 0.5), { h: Math.min(cl - 0.05, 0.16 + r() * 0.16) }); } } });
+    gondola({ x: -2.2, z: z1 - 0.03, len: 5.4, along: 'x', H: 2.2, sides: [-1], wood: true, col: K.rack, r, depth: 0.34, levels: 5, fill: (s, l, a, b, y, cl, dep, at, yaw) => shelfFill(s, r, l % 2 ? CATALOG.gift : CATALOG.books, a, b, y, cl, dep, at, yaw, { n: () => 1 + Math.floor(r() * 2), rows: 2 }) });
+    prop('postcard_set_01', x1 - 0.02, 1.5, -1.4, -Math.PI / 2, { s: 1.4 }); prop('Ukulele_01', x1 - 0.05, 1.5, -2.6, -Math.PI / 2); prop('ornate_mirror_01', x1 - 0.03, 1.4, -3.3, -Math.PI / 2, { s: 1.3 }); prop('Sofa_01', 3.2, 0, -4.2, 0, { solid: [0.8, 0.36] }); prop('throw_pillows_01', 3.2, 0.42, -4.15, 0, { s: 0.8 }); plantAt(4.8, -4.3, 2); prop('vintage_suitcase', -5.6, 0, -4.3, 0.2, { solid: [0.8, 0.25] }); wall.push(P([['Small joys'], ['Gift wrap', 'on the house'], ['Made nearby']]));
   }
 
-  // the counter at the back right: its own colour, the till, the shop's name over it, and the cashier
-  const c = ROOM.counter, cc = P(L.counter);
-  ixBox(3.2, 1.0, 0.8, cc, c.x, 0.5, c.z - 0.6);
-  ixBox(0.4, 0.25, 0.3, '#202226', c.x + 0.6, 1.13, c.z - 0.6, false);
-  if (r() < 0.6) for (let i = 0; i < 10; i++) put(c.x - 1.2 + (i % 5) * 0.18, 1.07, c.z - 0.75 - Math.floor(i / 5) * 0.14, 0.12, 0.14, 0.04, pc());   // impulse buys
-  const signBg = P(['#14151a', cc, '#f2efe6']), signFg = signBg === '#f2efe6' ? '#14151a' : '#f2efe6';
-  ixSign([shop.name], 3.8, 0.55, signBg, signFg, c.x, 2.55, z1 - 0.03);
+  // the right-hand wall: more of what they sell
+  if (th !== 'grocery') gondola({ x: x1 - 0.03, z: 0.1, len: 2.8, along: 'z', H: 2.05, sides: [-1], r, col: K.rack, rail: K.rail, wood: ['walnut', 'wood', 'ply'].includes(K.rack), depth: 0.34, list: th === 'bikes' ? CATALOG.hardware : (CATALOG[th] || CATALOG.hardware), ...(th === 'books' ? { fill: bookFill(r), depth: 0.28 } : {}) });
+
+  // the counter at the back right, with the shop's name over it, and the cashier
+  const c = ROOM.counter; serviceDesk(c.x, c.z - 0.6, 3.2, 0.72, { body: K.body, top: K.body === 'white' ? 'ply' : 'stone', led: r() < 0.5 }); posTill(c.x + 0.75, 1.02, c.z - 0.62);
+  for (let i = 0; i < 3; i++) shelfFill(st, r, th === 'grocery' ? CATALOG.grocery.filter((p) => p[2] < 0.15) : (CATALOG[th] || CATALOG.hardware).filter((p) => p[2] < 0.2), -1.5, -0.7, 1.02 + i * 0.001, 0.22, 0.12, (t, v) => [c.x - t - 1.9, c.z - 0.9 + v + i * 0.09], Math.PI, { rows: 1, stack: 1 });
+  prop('potted_plant_04', c.x - 0.1, 1.02, c.z - 0.5, 0, { s: 0.8 });
+  gondola({ x: c.x + 0.2, z: z1 - 0.03, len: 3.4, along: 'x', H: 2.0, sides: [-1], col: K.rack, wood: ['walnut', 'wood', 'ply'].includes(K.rack), r, depth: 0.24, list: th === 'grocery' ? CATALOG.drinks.concat(CATALOG.pharmacy) : (CATALOG[th] || CATALOG.hardware) }); ROOM.shelves.pop();
+  const sg = ixSign([shop.name], 3.6, 0.5, K.sign[0], K.sign[1], c.x, Math.min(H - 0.4, 2.62), z1 - 0.06); RP('dark')(bevelBox(3.66, 0.56, 0.04, 0.008), c.x, Math.min(H - 0.4, 2.62), z1 - 0.035); void sg;
   addRoomPerson(4242 + shop.bi, c.x, c.z + 0.25, Math.PI, 'cashier');
-  shopFittings(shop, th, r, P, put, aisles, azc, cc);
+  shopFittings(shop, th, r, P, K, wall, aisles, azc);
   // customers: browsing the aisles, queueing at the till, coming and going through the door
   const n = (th === 'grocery' ? 2 : 1) + (r() < 0.6 ? 1 : 0);
-  for (let i = 0; i < n; i++) addShopper(4250 + shop.bi * 3 + i, aisles[i % aisles.length] + (i % 2 ? -0.95 : 0.95), azc + (r() - 0.5) * 3);
+  for (let i = 0; i < n; i++) addShopper(4250 + shop.bi * 3 + i, aisles[i % aisles.length] + (i % 2 ? -1.3 : 1.35), azc + (r() - 0.5) * 3);
   ROOM.shopSeed = shop.bi; ROOM.shopperT = 8 + r() * 10;
   ROOM.anim.push(shopTraffic);
   sfx.ding && sfx.ding();
 }
 
 // ---------------------------------------------------------------- the details that make a shop a shop
-function shopFittings(shop, th, r, P, put, aisles, azc, cc) {
-  const { x0, x1, z0, z1 } = ROOM.box, c = ROOM.counter, H = th === 'hardware' ? 4.2 : 3.2;
-  // the checkout: a belt, the card reader, bags; behind it the wall of things people buy at the till
-  ixBox(1.6, 0.02, 0.45, '#1a1a1c', c.x - 0.7, 1.01, c.z - 0.6, false, 0.2);
-  ixBox(0.09, 0.03, 0.16, '#2a2c30', c.x + 0.15, 1.03, c.z - 0.85, false, 0.3); roomAdd(new THREE.PlaneGeometry(0.06, 0.05).rotateX(-Math.PI / 2 + 0.4), ixGlowMat('#7ac8ff'), c.x + 0.15, 1.05, c.z - 0.84);
-  ixBox(0.35, 0.3, 0.02, '#f2f2f0', c.x + 1.2, 1.15, c.z - 0.6, false, 0.5);
-  const behind = th === 'grocery' ? ['#e8e8e8', '#d8312a', '#2a6ad8', '#f2c230', '#1a1a1a'] : th === 'pharmacy' ? ['#f2f2f2', '#3ab0d8', '#e86a9a'] : null;
-  if (behind) {
-    ixBox(2.6, 1.1, 0.25, '#3a3e44', c.x, 1.55, z1 - 0.14, false);
-    for (let i = 0; i < 52; i++) put(c.x - 1.2 + (i % 13) * 0.19, 1.1 + Math.floor(i / 13) * 0.27, z1 - 0.3, 0.09, 0.14, 0.05, P(behind));
-  }
-  // the security camera domes and the monitor behind the till (it's watching you)
-  for (const [cx, cz] of [[x0 + 0.5, z0 + 0.5], [x1 - 0.5, z1 - 0.5], [c.x - 1.5, z0 + 0.5]]) { roomAdd(new THREE.SphereGeometry(0.14, 12, 8, 0, TAU, Math.PI / 2, Math.PI / 2), roomMat('#1a1a1e', 0.2), cx, H - 0.02, cz); ixBox(0.2, 0.03, 0.2, '#e8e8e8', cx, H - 0.015, cz, false, 0.5); }
-  ixBox(0.5, 0.34, 0.06, '#141518', c.x + 1.35, 2.0, z1 - 0.05, false, 0.2);
-  roomAdd(new THREE.PlaneGeometry(0.44, 0.28), ixGlowMat('#8aa0a8'), c.x + 1.35, 2.0, z1 - 0.09).rotation.y = Math.PI;
-  ROOM.cctv = true;
-  // hanging signs over the aisles
-  const names = { grocery: ['SNACKS', 'DRINKS', 'CANNED', 'BAKERY', 'HOUSEHOLD', 'DAIRY'], tech: ['PHONES', 'AUDIO', 'GAMING', 'LAPTOPS'], hardware: ['TOOLS', 'PAINT', 'GARDEN', 'ELECTRICAL', 'PLUMBING'], pharmacy: ['HEALTH', 'BEAUTY', 'BABY', 'VITAMINS'], books: ['FICTION', 'TRAVEL', 'KIDS', 'COMICS'], bikes: ['PARTS', 'HELMETS', 'APPAREL'], gift: ['GIFTS', 'CARDS', 'DECOR'] }[th] || ['AISLE'];
-  if (th !== 'bikes' && th !== 'tech' && th !== 'gift') aisles.forEach((ax, i) => { ixBox(0.02, 0.5, 0.02, '#8a8e94', ax, H - 0.25, azc, false); ixSign([`${i + 1} · ${names[i % names.length]}`], 1.5, 0.32, P(['#14151a', cc, '#2a6ad8', '#d8312a']), '#ffffff', ax, H - 0.62, azc); });
-  // promotions on the walls
-  const deals = { grocery: ['2 FOR $5', 'FRESH TODAY', 'MEAL DEAL $6.99', 'NEW FLAVOURS'], tech: ['UP TO 40% OFF', 'TRADE IN & SAVE', 'NEW: 5G PHONES'], pharmacy: ['FLU SHOTS TODAY', 'BUY 1 GET 1 50%', 'NEW SKINCARE'], hardware: ['PRO DEALS', 'SPRING SALE', 'KEYS CUT HERE'], books: ['STAFF PICKS', 'BESTSELLERS', '3 FOR 2'], bikes: ['SERVICE $49', 'E-BIKES IN STOCK', 'CLEARANCE'], gift: ['GIFT WRAP FREE', 'SALE', 'NEW IN'] }[th] || ['SALE'];
-  ixSign([P(deals)], 2.2, 0.75, P(['#d8312a', '#f2c230', '#2aa05a', '#ff3d7f']), '#ffffff', x1 - 0.04, 1.9, z0 + 2.4, -Math.PI / 2);
-  if (r() < 0.7) ixSign([P(deals)], 2.0, 0.65, P(['#2a6ad8', '#14151a', '#e86a1a']), '#ffffff', x0 + 0.04, 2.2, z0 + 1.6, Math.PI / 2);
-  // the way in: a doormat, security gates, a stack of baskets, and (in a corner store) the ATM
-  roomAdd(new THREE.PlaneGeometry(2.4, 1.3).rotateX(-Math.PI / 2), roomMat('#2a2a2e', 0.2), 0, 0.012, z0 + 0.8);
-  if (th === 'tech' || th === 'pharmacy' || th === 'gift' || th === 'books') for (const s of [-1.75, 1.75]) { ixBox(0.08, 1.5, 0.5, '#c8ccd0', s, 0.75, z0 + 1.2, true, 0.5); ixBox(0.02, 1.2, 0.4, '#3ab0d8', s, 0.8, z0 + 1.2, false, 0.6); }
-  if (th === 'grocery' || th === 'pharmacy') for (let i = 0; i < 5; i++) ixBox(0.45, 0.06, 0.32, P(['#d8312a', '#2a6ad8']), -2.4, 0.08 + i * 0.07, z0 + 0.7, i === 0);
+function shopFittings(shop, th, r, P, K, wall, aisles, azc) {
+  const { x0, x1, z0, z1 } = ROOM.box, c = ROOM.counter, H = ROOM.H, D = RP('dark'), W = RP('white');
+  // cameras, a screen behind the till showing them, a smoke alarm, an exit sign, sockets, a thermostat, the fire extinguisher
+  prop('security_camera_01', x0 + 0.05, H - 0.45, z0 + 0.5, Math.PI / 4, { s: 0.7 }); prop('security_camera_01', x1 - 0.05, H - 0.45, z1 - 0.4, Math.PI * 1.2, { s: 0.7 }); tvSet(c.x + 1.75, 2.25, z1 - 0.32, 0.5, Math.PI, 2, true); ROOM.cctv = true;
+  W.cyl(0.07, 0.08, 0.03, 0.6, H - 0.015, 0.4); D.box(0.36, 0.17, 0.05, 0, 2.52, z0 + 0.06); ixSign(['EXIT'], 0.32, 0.13, '#0c3a22', '#dff5e4', 0, 2.52, z0 + 0.09, 0);
+  for (const [sx, sz, a] of [[x0 + 0.006, z0 + 0.7, 1], [x1 - 0.006, z0 + 1.4, 1]]) W.box(a ? 0.012 : 0.08, 0.12, a ? 0.08 : 0.012, sx, 0.35, sz); W.box(0.02, 0.09, 0.12, x1 - 0.01, 1.45, z0 + 1.2); prop('korean_fire_extinguisher_01', x1 - 0.25, 0, z0 + 0.95, -Math.PI / 2, { s: 0.85 });
+  // signs: the shop's own colours, painted boards rather than lit slabs
+  const names = { grocery: ['Snacks · Cereal', 'Canned · Pasta'], hardware: ['Fixings · Tools', 'Paint · Plumbing'], pharmacy: ['Health', 'Skin · Hair'] }[th];
+  if (names) aisles.forEach((ax, i) => { for (const e of [-0.6, 0.6]) RP('steel').cyl(0.003, 0.003, 0.4, ax + e, H - 0.2, azc); D.box(1.4, 0.3, 0.02, ax, H - 0.55, azc); ixSign([names[i % names.length]], 1.36, 0.26, K.sign[0], K.sign[1], ax, H - 0.55, azc - 0.012); const b = ixSign([names[i % names.length]], 1.36, 0.26, K.sign[0], K.sign[1], ax, H - 0.55, azc + 0.012, 0); void b; });
+  wall.forEach((t) => { D.box(0.03, 0.86, 1.36, x1 - 0.015, 2.05, z0 + 2.9); ixSign(t, 1.3, 0.8, K.sign[0], K.sign[1], x1 - 0.035, 2.05, z0 + 2.9, -Math.PI / 2); });
+  // the way in: a ribbed mat, security gates, baskets, and (in a corner store) the cash machine
+  roomAdd(bevelBox(2.4, 0.014, 1.25, 0.004), roomMat('#1b1c1e', 0, { rough: 0.95 }), 0, 0.007, z0 + 0.8); for (let i = 0; i < 22; i++) D.box(0.025, 0.004, 1.15, -1.1 + i * 0.105, 0.0155, z0 + 0.8, 0, 0);
+  if (th === 'tech' || th === 'pharmacy' || th === 'gift' || th === 'books') for (const s of [-1.75, 1.75]) { W(bevelBox(0.05, 1.45, 0.42, 0.02), s, 0.76, z0 + 1.2); D.box(0.1, 0.05, 0.5, s, 0.025, z0 + 1.2); RP('screen').box(0.052, 0.02, 0.3, s, 1.42, z0 + 1.2, 0, 0); ROOM.solids.push({ x0: s - 0.05, x1: s + 0.05, z0: z0 + 0.95, z1: z0 + 1.45 }); }
+  if (th === 'grocery' || th === 'pharmacy') { for (let i = 0; i < 6; i++) prop('plastic_crate_03', -2.3, 0.02 + i * 0.06, z0 + 0.6, 0.02 * i, { s: 0.95, solid: i ? null : [0.24, 0.16] }); }
   if (th === 'grocery' && r() < 0.75) {
-    const ax = x1 - 0.45, az = z0 + 1.0;
-    ixBox(0.7, 1.7, 0.55, '#3a3e44', ax, 0.85, az); roomAdd(new THREE.PlaneGeometry(0.42, 0.3), ixGlowMat('#3ab0d8'), ax - 0.36, 1.3, az).rotation.y = -Math.PI / 2;
-    ixSign(['ATM'], 0.5, 0.2, '#2a6ad8', '#ffffff', ax - 0.36, 1.6, az, -Math.PI / 2);
+    const ax = x1 - 0.38, az = z0 + 1.75; D(bevelBox(0.6, 1.5, 0.55, 0.03), ax, 0.75, az); RP(['#1f4f7a', '#2f5a44', '#7a2a22'][shop.bi % 3])(bevelBox(0.62, 0.22, 0.57, 0.03), ax, 1.58, az); RP('screen').box(0.01, 0.2, 0.28, ax - 0.304, 1.28, az, 0, 0); RP('steel').box(0.05, 0.02, 0.36, ax - 0.31, 1.03, az); for (let k = 0; k < 12; k++) W.box(0.012, 0.022, 0.03, ax - 0.303, 0.98 - Math.floor(k / 3) * 0.032, az - 0.04 + (k % 3) * 0.04, 0, 0.003); RP('black').box(0.02, 0.03, 0.2, ax - 0.3, 0.72, az);
+    ixSign(['ATM'], 0.4, 0.16, '#14202c', '#ffffff', ax - 0.312, 1.58, az, -Math.PI / 2); ROOM.solids.push({ x0: ax - 0.32, x1, z0: az - 0.3, z1: az + 0.3 });
     addSpot(ax - 1.0, az, 'ATM: your bank account', () => (typeof bankApp === 'function' ? bankApp() : null));
   }
-  if (r() < 0.3) { ixBox(0.3, 0.6, 0.03, '#f2c230', 2.4, 0.3, -0.5, false, 0.6); ixSign(['CAUTION', 'WET FLOOR'], 0.28, 0.3, '#f2c230', '#14151a', 2.4, 0.38, -0.53); }
-  void shop;
+  if (r() < 0.35) prop('WetFloorSign_01', 1.9, 0, -1.9, 0.5);
 }
 
 // ---------------------------------------------------------------- customers

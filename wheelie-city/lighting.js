@@ -100,6 +100,8 @@ function aimShadow(l, x, y, z, ext) {
 }
 // once a frame, after everything is up on its hill
 function aimSun() {
+  // indoors the light comes down from the ceiling (rooms.js)
+  if (camera.position.y < -400 && ROOM.g) { const b = ROOM.box; _sz.set(0.16, 1, -0.1).normalize(); _sm.lookAt(_sz, _s0, Yv); _sx.setFromMatrixColumn(_sm, 0); _sy.setFromMatrixColumn(_sm, 1); aimShadow(dirL, (b.x0 + b.x1) / 2, STORE_Y, (b.z0 + b.z1) / 2, SUNSH.near); return; }
   _sz.set(SUN.x, Math.max(0.12, SUN.y), SUN.z).normalize(); _sm.lookAt(_sz, _s0, Yv); _sx.setFromMatrixColumn(_sm, 0); _sy.setFromMatrixColumn(_sm, 1);
   // the sharp layer sits mostly ahead of the camera: what's behind you needs no shadows
   camera.getWorldDirection(_sf); const h = Math.hypot(_sf.x, _sf.z) || 1, k = SUNSH.near * 0.55; const g = HGT.h && camera.position.y > -400 ? GH(S.x, S.z) : 0;

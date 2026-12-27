@@ -8,7 +8,7 @@
 // name: maps (c colour, n normal, r roughness, e night windows, m packed: red shade in the crevices, green roughness, blue metal; w wear)
 const TEX_LIST = {
   asphalt: 'cnm', sidewalk: 'cnm', grass: 'cn', brickwall: 'cnm', plaster: 'cnm', siding: 'cnm', concwall: 'cnm', corrugated: 'cnm',
-  roofgravel: 'cnm', rooftiles: 'cnm', concrete: 'cnm', paintmetal: 'cnm', wood: 'cnm', dirt: 'c', wear: 'w', grime: 'w', folds: 'n', bark: 'cn', palmbark: 'cn', leaves1: 'c', leaves2: 'c',
+  roofgravel: 'cnm', rooftiles: 'cnm', concrete: 'cnm', paintmetal: 'cnm', wood: 'cnm', dirt: 'c', splat1: 'w', splat2: 'w', erode: 'w', wear: 'w', grime: 'w', folds: 'n', bark: 'cnm', palmbark: 'cnm', leaves1: 'c', leaves2: 'c',
   glass1: 'cnr', glass2: 'cnr', office: 'cnr', tower: 'cnre', brickt: 'cnre',
   denim: 'cnm', jersey: 'cnm', leather: 'cnm', rubber: 'n',
 };
@@ -176,6 +176,7 @@ function buildTerrain() {
   ground.visible = true;
   if (!T) return;
   const M = T.meta, near = M.near, far = M.far;
+  if (T.near) { ecoReady().img.value = T.near; ECO.imgBox.value.set(near.x0, near.z0, 1 / (near.x1 - near.x0), 1 / (near.z1 - near.z0)); }
   // the map and a little past it: one plane of sharp imagery just under the streets
   if (T.near) {
     // (split into ~250 m cells: depth interpolated across one 30 km triangle goes wrong and the plane shows through the streets)
@@ -185,7 +186,7 @@ function buildTerrain() {
     // plane uv: u along +x, v along -z after the rotation: flip so north (z1) is at the top of the image
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
     const ncx = (near.x0 + near.x1) / 2, ncz = (near.z0 + near.z1) / 2;
-    if (hills) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, GH(p.getX(i) + ncx, p.getZ(i) + ncz) - 3); g.computeVertexNormals(); g.computeBoundingSphere(); }
+    if (hills) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + ncx, z = p.getZ(i) + ncz; let y = GH(x, z); if (ecoWild(x, z)) for (let a = -45; a <= 45; a += 22.5) for (let b = -45; b <= 45; b += 22.5) y = Math.min(y, GH0(x + a, z + b)); p.setY(i, y - 3); } g.computeVertexNormals(); g.computeBoundingSphere(); }
     const mat = groundMaterial(T.near, false); WORLD.terrainMats.push(mat);
     const me = new THREE.Mesh(g, mat); me.position.set(ncx, hills ? 0 : -0.45, ncz); me.receiveShadow = false;
     WORLD.group.add(me); ground.visible = false;
@@ -203,7 +204,7 @@ function buildTerrain() {
     rim.position.set((far.x0 + far.x1) / 2, -1.2, (far.z0 + far.z1) / 2); WORLD.group.add(rim);
   }
   // the height grid is 200 m a cell, which draws mountains as smooth tents: on High and Ultra each cell is split, and
-  // ridges and gullies worked out from noise are cut into the slopes (farHeight below)
+  // ridges and gullies worn by simulated rain (erosion.js) are cut into the slopes (farHeight below)
   const nx = M.nx, nz = M.nz, H = T.h, fine = quality === 'ultra' ? 3 : quality === 'high' ? 2 : 0, stride = fine ? 1 : 2, CH = 48, n1 = fine || 1, step = M.step * stride / n1;
   const hAt = (i, j) => H[Math.min(nz - 1, j) * nx + Math.min(nx - 1, i)];
   for (let cj = 0; cj < nz - 1; cj += CH) for (let ci = 0; ci < nx - 1; ci += CH) {
@@ -235,17 +236,8 @@ function buildTerrain() {
     WORLD.group.add(new THREE.Mesh(g, farMat));
   }
 }
-// The far terrain's height at (x, z): smooth between the grid's points, with ridged noise cut into it. Steep, high
+// The far terrain's height at (x, z): smooth between the grid's points, with rain-worn ridges and gullies (eroded.js) cut into it. Steep, high
 // ground gets the most; the edge of the city's own ground gets none, so the two still meet.
-const RIDGE = (() => { const r = mulberry(909), a = new Float32Array(4096); for (let i = 0; i < 4096; i++) a[i] = r(); return a; })();
-function ridgeNoise(x, z) {
-  let s = 0, amp = 0.5, w = 1;
-  for (let o = 0; o < 4; o++) {
-    const x0 = Math.floor(x), z0 = Math.floor(z), fx = x - x0, fz = z - z0, ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz), at = (i, j) => RIDGE[((z0 + j) & 63) * 64 + ((x0 + i) & 63)];
-    const v = lerp(lerp(at(0, 0), at(1, 0), ux), lerp(at(0, 1), at(1, 1), ux), uz), k = (1 - Math.abs(v * 2 - 1)); s += k * k * amp * w; w = Math.min(1, k * 1.6); amp *= 0.5; const t = x * 1.7 + z * 1.1; z = z * 1.7 - x * 1.1 + 3.7; x = t + 1.3;
-  }
-  return s;
-}
 function farHeight(x, z) {
   const T = TERR[cityKey]; if (!T) return 0;
   const M = T.meta, H = T.h, nx = M.nx, nz = M.nz, fx = clamp((x - M.x0) / M.step, 0, nx - 1.001), fz = clamp((z - M.z0) / M.step, 0, nz - 1.001), i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, k = j * nx + i;
@@ -253,7 +245,7 @@ function farHeight(x, z) {
   if (quality !== 'ultra' && quality !== 'high') return h;
   const rise = Math.max(a, b, c, d) - Math.min(a, b, c, d); if (rise < 12 || h < 4) return h;
   let e = 1; const N = M.near; if (N) { const dx = Math.max(N.x0 - x, x - N.x1, 0), dz = Math.max(N.z0 - z, z - N.z1, 0); e = clamp(Math.hypot(dx, dz) / 700, 0, 1); }
-  return h + (ridgeNoise(x / 620, z / 620) - 0.42) * Math.min(170, rise * 1.25) * e * Math.min(1, h / 60);
+  return h + (wornAt(x / 5200, z / 5200) * 0.62 + wornAt((x * 0.8 + z * 0.6) / 1730, (z * 0.8 - x * 0.6) / 1730) * 0.38 - ERODED.mean) * 1.5 * Math.min(170, rise * 1.25) * e * Math.min(1, h / 60);
 }
 function updateTerrainLook() {
   if (!WORLD.aerialK) WORLD.aerialK = { value: 1 / 30000 };
@@ -466,7 +458,7 @@ function facadeMaterials() {
   }
   {
     const [tw, tl, tr] = shopTextures(C, 1234 + 6 * 77); disp.push(tw, tl, tr);
-    mk('shop', { map: tw, emissiveMap: tl, roughnessMap: tr }, [1.0, 0.05, 1.5], { t: 'plaster', s: 2, mask: 1, c: 0.6, n: 0.6, drip: 0.6, g: 4 });
+    mk('shop', { map: tw, emissiveMap: tl, roughnessMap: tr }, [1.0, 0.05, 1.5], { t: 'plaster', s: 2, mask: 1, c: 0.6, n: 0.6, drip: 0.6, g: 4 }); if (!low) shopGlass(out.shop);
   }
   return { mats: out, disp };
 }

@@ -17,7 +17,7 @@ const missionHud = document.createElement('div'); missionHud.id = 'missionHud'; 
   #missionHud b { color: #ff8ab0; } #missionHud small { display: block; font-weight: 400; opacity: .85; }
   #jobHud { top: 64px !important; }`;
   document.head.appendChild(st); }
-const text = (who, msg) => popup(`📱 ${who}: ${msg}`, 'place');
+const text = (who, msg) => popup(`${who}: ${msg}`, 'place');
 
 function missionGo(p, name) {
   if (!setDestination(p.x, p.z, name)) return false;
@@ -168,7 +168,7 @@ function ninaMeet() {
 
 // ---------------------------------------------------------------- the app
 function guysApp() {
-  phoneScreen('📇 My guys', MISSION.on ? `On a job: ${MISSION.title}` : 'People who pay for the things you take, and jobs worth doing');
+  phoneScreen('My guys', MISSION.on ? `On a job: ${MISSION.title}` : 'People who pay for the things you take, and jobs worth doing');
   if (MISSION.on) phoneBtn('Drop the job', '', { cls: 'rob', fn: () => { missionEnd(false, 'You dropped it'); guysApp(); } });
   const done = (k) => (MISSION_DONE[k] ? ` · done ×${MISSION_DONE[k]}` : '');
   storeMenu.insertAdjacentHTML('beforeend', '<p style="margin-top:6px"><b>Rico</b> · cars</p>');

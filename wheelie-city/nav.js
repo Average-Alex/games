@@ -364,8 +364,8 @@ const LANDMARKS = {
     ['Williamsburg', 'area', 40.7081, -73.9571], ['Barclays Center', 'stadium', 40.6826, -73.9754], ['Yankee Stadium', 'stadium', 40.8296, -73.9262],
   ],
 };
-const LM_COL = { stadium: '#ff9f1a', landmark: '#ffd23a', park: '#3ccf6e', beach: '#4fd2e8', area: '#ff5ca8', mall: '#b58cff', campus: '#8fb3ff', airport: '#d8d4ca' };
-const LM_ICON = { stadium: '◉', landmark: '★', park: '♣', beach: '≈', area: '◆', mall: '▣', campus: '▲', airport: '✈' };
+const LM_COL = { stadium: '#d9a066', landmark: '#e6cf9a', park: '#9dbb8c', beach: '#96bcc4', area: '#d3a7a2', mall: '#b9aec9', campus: '#a5b4cd', airport: '#d8d4ca' };
+const LM_ICON = { stadium: 'stadium', landmark: 'star', park: 'tree', beach: 'wave', area: 'pin', mall: 'market', campus: 'school', airport: 'plane' };
 // Game position of a lat / lon (same projection as the map builder: metres from the box centre, x grows west)
 function latLonToWorld(lat, lon) {
   const [clat, clon] = MAP.meta.center;
@@ -387,7 +387,7 @@ function drawLandmarks(g) {
     // pin: coloured disc with the kind's symbol
     g.fillStyle = 'rgba(12,13,19,.85)'; g.beginPath(); g.arc(x, y, 11, 0, TAU); g.fill();
     g.fillStyle = col; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.fill();
-    g.fillStyle = '#0c0d13'; g.font = '800 11px "Archivo", sans-serif'; g.textAlign = 'center'; g.fillText(LM_ICON[l.kind] || '★', x, y + 0.5);
+    drawIcon(g, LM_ICON[l.kind] || 'star', x, y, 13, '#101114', null);
     // name beside it, unless it would sit on top of one already drawn
     g.font = '800 13px "Archivo", sans-serif'; g.textAlign = 'left';
     const w = g.measureText(l.name).width, box = [x + 14, y - 9, x + 18 + w, y + 9];

@@ -176,10 +176,10 @@ const speedo = document.createElement('div'); speedo.id = 'speedo'; speedo.hidde
 speedo.innerHTML = `<svg viewBox="0 0 200 200" aria-hidden="true">
   <circle cx="100" cy="100" r="93" fill="rgba(10,12,18,.5)"/>
   <path d="M38 158 A80 80 0 1 1 162 158" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="12" stroke-linecap="round"/>
-  <path class="rev" d="M38 158 A80 80 0 1 1 162 158" fill="none" stroke="#ff3d7f" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+  <path class="rev" d="M38 158 A80 80 0 1 1 162 158" fill="none" stroke="#e9e7e1" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
   ${Array.from({ length: 9 }, (_, i) => { const a = (-225 + i * 33.75) * Math.PI / 180; return `<line x1="${100 + Math.cos(a) * 64}" y1="${100 + Math.sin(a) * 64}" x2="${100 + Math.cos(a) * 56}" y2="${100 + Math.sin(a) * 56}" stroke="#fff" stroke-width="2" opacity=".7"/>`; }).join('')}
-  <line class="needle" x1="100" y1="100" x2="100" y2="34" stroke="#ffd24a" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="100" cy="100" r="6" fill="#ffd24a"/></svg>
+  <line class="needle" x1="100" y1="100" x2="100" y2="34" stroke="#f2f1ed" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="100" cy="100" r="6" fill="#f2f1ed"/></svg>
   <div class="num"><b>0</b><span>km/h</span></div><div class="gear">1</div><div class="dmg"><i></i></div>`;
 // (the same dial for every vehicle, bikes and scooters too: top left, where the bike's speed readout was)
 { const tl = document.querySelector('#hud .tl'); if (tl) tl.prepend(speedo); else (document.querySelector('#stage') || document.body).append(speedo); }
@@ -200,10 +200,10 @@ function setSpeedo(kmh, max, rev, red, gear, hp) {
   E.num.textContent = Math.round(kmh);
   E.needle.setAttribute('transform', `rotate(${-135 + Math.min(1, kmh / max) * 270} 100 100)`);
   E.rev.setAttribute('stroke-dasharray', `${clamp(rev * 100, 0, 100).toFixed(1)} 100`);
-  E.rev.setAttribute('stroke', red ? '#ff4a3d' : '#ff3d7f');
+  E.rev.setAttribute('stroke', red ? '#d8584a' : '#e9e7e1');
   E.gear.textContent = gear;
   E.dmg.parentNode.classList.toggle('off', hp == null);
-  if (hp != null) { const h = Math.max(0, hp); E.dmg.style.width = h + '%'; E.dmg.style.background = h > 60 ? '#3dff8a' : h > 30 ? '#ffd24a' : '#ff4a3d'; }
+  if (hp != null) { const h = Math.max(0, hp); E.dmg.style.width = h + '%'; E.dmg.style.background = h > 60 ? '#e9e7e1' : h > 30 ? '#e2a65a' : '#d8584a'; }
 }
 function updateSpeedo() {
   const u = FOOT.car, P = u && (u.perf || CAR_PERF[u.T.type]), max = P ? Math.max(240, Math.ceil(P.top * 3.6 * 1.1 / 20) * 20) : 240;
@@ -246,6 +246,8 @@ function spawnRideable() {
     const px = cx - tz / tl * (q.hw + 1.4) * side, pz = cz + tx / tl * (q.hw + 1.4) * side;
     if (buildingAt(px, pz, 0.8) >= 0 || hitAt(px, pz, 0.6) || RIDE_PARK.some((r) => Math.hypot(r.x - px, r.z - pz) < 6)) continue;
     const key = STREET_RIDES[Math.floor(Math.random() * STREET_RIDES.length)];
+    // (its model has to be here first: ask for it, and put the bike out once it has come)
+    if (!BMODEL.got[BIKE_MODELS[key]] && !BMODEL.asked?.has(key)) { (BMODEL.asked ||= new Set()).add(key); loadBike(key); return; }
     const r = { key, x: px, z: pz, y: CURB, yaw: Math.atan2(tx, tz) + (Math.random() < 0.5 ? 0 : Math.PI), prop: makeBikeProp(key) };
     placeProp(r); RIDE_PARK.push(r);
     return;

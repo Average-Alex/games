@@ -337,6 +337,16 @@ const sfx = (() => {
       if (kind === 'car' || kind === 'wall' || kind === 'pole') this.metal(kind === 'car' ? s * 1.1 : s * 0.8);
       if (kind === 'car') this.glass(s);
     },
+    // a stretch of a recording (somebody's line), from a place in the world: through a loudspeaker, or from inside a car
+    async decode(a) { for (let k = 0; k < 40 && !ctx; k++) await new Promise((f) => setTimeout(f, 250)); return ctx ? ctx.decodeAudioData(a) : null; },
+    clip(buf, at, dur, x, y, z, o = {}) {
+      if (!can()) return null;
+      const s = ctx.createBufferSource(), g = gain(o.vol || 1), p = panner(); s.buffer = buf; s.playbackRate.value = o.rate || 1; setPos(p, x, y, z); p.refDistance = o.mega ? 14 : 3.2; p.rolloffFactor = 1.3; let n = s;
+      if (o.mega) { for (const f of [filt('highpass', 480), filt('peaking', 1700, 1.1), shaper(3.5), filt('lowpass', 3400)]) { if (f.type === 'peaking') f.gain.value = 9; n.connect(f); n = f; } g.gain.value *= 0.55; } else if (o.muffle) { const f = filt('lowpass', 1900, 0.6); n.connect(f); n = f; }
+      n.connect(g); g.connect(p); p.connect(master); s.start(0, at, dur); return { s, g, p };
+    },
+    clipAt(c, x, y, z) { if (c && ctx) setPos(c.p, x, y, z); },
+    hush(c) { if (!c || !ctx) return; try { c.g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); c.s.stop(ctx.currentTime + 0.15); } catch { /* already over */ } },
     horn(u) {
       if (!can()) return;
       const p = panner(); setPos(p, u.x, 1, u.z); p.connect(master);

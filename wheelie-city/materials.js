@@ -52,6 +52,36 @@ const SURFACES = {
   denim: { t: 'denim', s: 0.16, c: 0.4, n: 0.8, r: 0.4, v: 0.3, drip: 0, gum: 0, g: 1, own: 1, folds: 0.8 },
   leather: { t: 'leather', s: 0.22, c: 0.5, n: 0.9, r: 0.8, v: 0.25, drip: 0, gum: 0.08, g: 0.7, scr: 0.3, own: 1, folds: 0.5 },
 };
+// Depth: walls, paving and bark are not flat. Close up (Ultra and High), each line of sight is followed down into the
+// photo's height map (the blue of its _m texture) until it meets the surface, so mortar sits back behind the bricks and
+// shifts as you move. Metres from the highest point to the lowest:
+const DEPTHS = { brickwall: 0.014, siding: 0.022, concwall: 0.006, plaster: 0.005, corrugated: 0.03, roofgravel: 0.03, wood: 0.01, sidewalk: 0.014, bark: 0.03, palmbark: 0.04 };
+const reliefOn = () => (quality === 'ultra' || quality === 'high') && !!renderer && renderer.capabilities.isWebGL2;
+const RELIEF_GLSL = `
+vec2 rlShift( sampler2D hm, vec2 uv, float rep, vec3 N, float D ) {
+  vec3 p0 = -dFdx( vViewPosition ), p1 = -dFdy( vViewPosition ); vec2 a = dFdx( uv ), b = dFdy( uv ); float det = a.x * b.y - a.y * b.x, z = length( vViewPosition ), k = 1.0 - smoothstep( 7.0, 15.0, z );
+  if ( k <= 0.0 || abs( det ) < 1e-14 ) return vec2( 0.0 );
+  vec3 pu = ( p0 * b.y - p1 * a.y ) / det, pv = ( p1 * a.x - p0 * b.x ) / det, V = vViewPosition / z;
+  vec2 st = -vec2( dot( V, pu ) / dot( pu, pu ), dot( V, pv ) / dot( pv, pv ) ) / max( abs( dot( V, N ) ), 0.28 ) * D * k / 9.0, gx = a * rep, gy = b * rep, o = vec2( 0.0 );
+  float d = 0.0, was = 0.0, g = 0.0;
+  for ( int i = 0; i < 10; i++ ) { g = 1.0 - texture2DGradEXT( hm, ( uv + o ) * rep, gx, gy ).b - d; if ( g <= 0.0 ) break; was = g; o += st; d += 1.0 / 9.0; }
+  return g < 0.0 ? o - st * ( -g / ( was - g + 1e-4 ) ) : o;
+}`;
+// the same for a material that wears its photo by its own texture coordinates (paving, tree trunks): m the packed map
+function relief(mat, t) {
+  if (!mat.isMeshStandardMaterial || !TEX[t + '_m']) return mat;
+  const was = mat.onBeforeCompile, wasKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (sh, r) => {
+    if (was) was(sh, r); if (!reliefOn()) return;
+    sh.uniforms.rlM = srfTex(t + '_m'); sh.uniforms.rlD = { value: DEPTHS[t] };
+    let f = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rlM; uniform float rlD;').replace('void main() {', RELIEF_GLSL + '\nvoid main() {');
+    f = f.replace('#include <map_fragment>', 'vec2 rUv = vUv + rlShift( rlM, vUv, 1.0, normalize( vNormal ), rlD );\n#include <map_fragment>');
+    for (const c of ['map_fragment', 'roughnessmap_fragment', 'normal_fragment_maps']) f = f.replace(`#include <${c}>`, THREE.ShaderChunk[c].replace(/\bvUv\b/g, 'rUv'));
+    sh.fragmentShader = f;
+  };
+  mat.customProgramCacheKey = () => wasKey + (reliefOn() ? '|relief' : '');
+  return mat;
+}
 const SRF_VERT = [
   'uniform vec2 srO; varying vec4 vSP; varying vec3 vSN; varying float vSC;',
   '#if defined( SR_OWN ) && !defined( SR_SKIN )\nvarying mat3 vSM;\n#endif'].join('\n');
@@ -101,6 +131,10 @@ void srProject( vec3 p, vec3 n ) {
   vec2 t = a.x > a.z * 2.414 ? vec2( 0.0, 1.0 ) : a.z > a.x * 2.414 ? vec2( 1.0, 0.0 ) : n.x * n.z > 0.0 ? vec2( 0.7071, -0.7071 ) : vec2( 0.7071, 0.7071 );
   srUV = vec2( dot( p.xz, t ), p.y ); srT = vec3( t.x, 0.0, t.y ); srB_ = vec3( 0.0, 1.0, 0.0 );
 }
+#ifdef SR_RELIEF
+uniform float srRl;
+${RELIEF_GLSL}
+#endif
 vec3 srTilt( vec3 N, vec2 uv, vec2 d ) {
   vec3 q0 = dFdx( vViewPosition ), q1 = dFdy( vViewPosition ); vec2 a = dFdx( uv ), b = dFdy( uv ); float det = a.x * b.y - a.y * b.x;
   if ( abs( det ) < 1e-14 ) return N;
@@ -116,6 +150,9 @@ const SRF_BODY = `
 #endif
 #ifdef SR_MASK
   srMk = texelRoughness.r;
+#endif
+#ifdef SR_RELIEF
+  { vec2 rs = rlShift( srMt, srUV, srA.x, normalize( vNormal ), srRl ); srUV += rs * smoothstep( 0.5, 0.9, srMk ); sq = srUV * srA.x; }
 #endif
 #ifdef SR_TOP
   srMk = 0.12 + 0.88 * smoothstep( 0.3, 0.7, abs( sn.y ) );       // (gravel lies on the roof, not up its edges)
@@ -186,7 +223,7 @@ function surface(mat, kind, o = {}) {
   if (!mat.isMeshStandardMaterial) return mat;
   const K = { ...SURFACES[kind], ...o }, was = o.keep ? mat.onBeforeCompile : null, wasKey = was && mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   const hi = () => quality === 'ultra' || quality === 'high';
-  const def = () => [K.own && 'OWN', K.skin && 'SKIN', K.uv && 'UV', K.mask && 'MASK', K.flat && 'FLAT', K.top && 'TOP', K.folds && 'FOLDS', K.flake && hi() && 'FLAKE', kind === 'paint' && K.car && 'CAR', kind === 'wheel' && 'WHEEL', K.worn && 'WORN', K.emis && 'EMIS', hi() && 'HI'].filter(Boolean);
+  const def = () => [K.own && 'OWN', K.skin && 'SKIN', K.uv && 'UV', K.mask && 'MASK', K.flat && 'FLAT', K.top && 'TOP', K.folds && 'FOLDS', K.flake && hi() && 'FLAKE', kind === 'paint' && K.car && 'CAR', kind === 'wheel' && 'WHEEL', K.worn && 'WORN', K.emis && 'EMIS', DEPTHS[K.t] && !K.own && !K.flat && K.n > 0.4 && reliefOn() && 'RELIEF', hi() && 'HI'].filter(Boolean);
   mat.onBeforeCompile = (sh, r) => {
     if (was) was(sh, r);
     if (quality === 'low') return;
@@ -194,6 +231,7 @@ function surface(mat, kind, o = {}) {
     U.srO = SRF.o; U.srDay = SRF.day; U.srWet = WET;
     U.srCt = srfTex(K.t + '_c'); U.srNt = srfTex(K.t + '_n'); U.srMt = srfTex(K.t + '_m'); U.srAvg = srfAvg(K.t); U.srDt = { value: detailTex };
     if (hi()) U.srWt = srfTex('grime_w');
+    if (DEPTHS[K.t]) U.srRl = { value: DEPTHS[K.t] };
     if (K.folds) U.srFt = srfTex('folds_n');
     U.srA = { value: new THREE.Vector4(1 / K.s, K.c, K.n, K.r) }; U.srB = { value: new THREE.Vector4(K.v, K.drip, K.gum, 1 / K.g) };
     U.srC = { value: new THREE.Vector4(K.rust || 0, K.scr || 0, K.dust || 0, K.wet || 0) }; U.srE = { value: new THREE.Vector4(K.own ? 1.5 : 8, K.dustY || 0.75, (K.folds || 0) * 0.62, 0) };

@@ -76,7 +76,7 @@ function updateFootHud(prompt) {
   crosshair.classList.toggle('on', FOOT.on && isGun(FOOT.weapon) && !FOOT.menu && !FOOT.car);
   if (!FOOT.on) return;
   footHud.querySelector('.fh-cash').textContent = '$' + Math.round(cash).toLocaleString();
-  footHud.querySelector('.fh-hp i').style.width = Math.max(0, FOOT.hp) + '%';
+  footHud.querySelector('.fh-hp i').style.width = Math.max(0, FOOT.hp) + '%'; footHud.querySelector('.fh-hp').classList.toggle('low', FOOT.hp < 35);
   const w = WEAPONS[FOOT.weapon];
   footHud.querySelector('.fh-wpn').textContent = (isGun(FOOT.weapon) ? `${w.name} ${FOOT.clip} / ${FOOT.ammo}` : w.name) + (FOOT.armor > 0 ? ` · armour ${Math.round(FOOT.armor)}` : '');
   footHud.querySelector('.fh-prompt').textContent = prompt || '';
@@ -531,79 +531,16 @@ const ROOM_BOX = { x0: -7, x1: 7, z0: -5, z1: 5 };
 const ROOM = { g: null, kind: '', box: { ...ROOM_BOX }, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], door: { x: 0, z: -4.6 }, counter: { x: 4.2, z: 2.8 }, called: 0, alarm: false, disp: [] };
 const STORE = ROOM;                                  // (the store test hooks use this name)
 const robbedTills = new Set(), lootedHomes = new Set();
-function roomMat(c, e = 0.35) { const m = solid('room', { color: c, emissive: c, emissiveIntensity: e, roughness: 0.9, envMapIntensity: 0 }); ROOM.disp.push(m); return m; }
-function roomAdd(geo, mat, x, y, z, solid) { const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); ROOM.g.add(me); ROOM.disp.push(geo); if (solid) ROOM.solids.push(solid); return me; }
+function roomAdd(geo, mat, x, y, z, solid) { const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); if (mat.isMeshStandardMaterial && geo.type !== 'PlaneGeometry') me.castShadow = me.receiveShadow = !mat.transparent; ROOM.g.add(me); ROOM.disp.push(geo); if (solid) ROOM.solids.push(solid); return me; }
 function clearRoom() {
+  propClear(); ROOM.rp = ROOM.st = ROOM.shade = null;
   if (ROOM.g) { scene.remove(ROOM.g); for (const d of ROOM.disp) d.dispose && d.dispose(); }
   for (const p of ROOM.people) scene.remove(p.g);
   Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false, stairs: null });
   if (typeof FCOPS !== 'undefined') for (const p of FCOPS.slice()) if (p.inRoom) removeFootCop(p);
   ROOM.door.z = ROOM.box.z0 + 0.4;
 }
-// The room: floor (tiles, planks, marble or carpet), walls, ceiling and lights, and a glass front with the door.
-// opts: floor pattern, glow (how lit the surfaces are: low for a bar or club), H ceiling height, lights (panel colour)
-function roomShell(seed, floorCol, wallCol, opts = {}) {
-  const g = new THREE.Group(); g.position.y = STORE_Y; scene.add(g); ROOM.g = g;
-  const { x0, x1, z0, z1 } = ROOM.box, W = x1 - x0, D = z1 - z0, H = opts.H || 3.2, glow = opts.glow ?? 0.4;
-  const floor = opts.floor || (ROOM.kind === 'store' ? 'tiles' : 'planks');
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const tg = cv.getContext('2d');
-  // (seeded: the same room looks the same every time you come in)
-  const rnd = mulberry(seed * 7 + 1);
-  tg.fillStyle = floorCol; tg.fillRect(0, 0, 128, 128); tg.strokeStyle = 'rgba(0,0,0,.18)'; tg.lineWidth = 2;
-  if (floor === 'tiles' || floor === 'planks') for (let i = 0; i <= 128; i += 32) { tg.beginPath(); tg.moveTo(i, 0); tg.lineTo(i, 128); if (floor === 'tiles') { tg.moveTo(0, i); tg.lineTo(128, i); } tg.stroke(); }
-  if (floor === 'checker') for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) { tg.fillStyle = 'rgba(0,0,0,.75)'; tg.fillRect(i * 32, j * 32, 32, 32); }
-  if (floor === 'marble') { tg.strokeStyle = 'rgba(90,90,100,.25)'; for (let k = 0; k < 7; k++) { tg.beginPath(); tg.moveTo(rnd() * 128, 0); tg.bezierCurveTo(rnd() * 128, 40, rnd() * 128, 90, rnd() * 128, 128); tg.stroke(); } tg.strokeStyle = 'rgba(0,0,0,.12)'; tg.strokeRect(0, 0, 128, 128); }
-  if (floor === 'carpet') { for (let k = 0; k < 220; k++) { tg.fillStyle = `rgba(${200 + rnd() * 55 | 0},${160 * rnd() | 0},40,.35)`; tg.fillRect(rnd() * 128, rnd() * 128, 3, 3); } }
-  const ft = new THREE.CanvasTexture(cv); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(W / (floor === 'marble' ? 2.4 : 1.2), D / (floor === 'marble' ? 2.4 : 1.2)); ft.encoding = THREE.sRGBEncoding; ROOM.disp.push(ft);
-  const fm = new THREE.MeshLambertMaterial({ map: ft, emissive: '#ffffff', emissiveMap: ft, emissiveIntensity: glow * 0.9 }); ROOM.disp.push(fm);
-  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  roomAdd(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), fm, cx, 0, cz);
-  roomAdd(new THREE.PlaneGeometry(W, D).rotateX(Math.PI / 2), roomMat(opts.ceiling || '#ecebe6', glow * 1.2), cx, H, cz);
-  const wm = roomMat(wallCol, glow);
-  roomAdd(new THREE.PlaneGeometry(W, H), wm, cx, H / 2, z1).rotation.y = Math.PI;
-  roomAdd(new THREE.PlaneGeometry(D, H), wm, x0, H / 2, cz).rotation.y = Math.PI / 2;
-  roomAdd(new THREE.PlaneGeometry(D, H), wm, x1, H / 2, cz).rotation.y = -Math.PI / 2;
-  // the front wall: windows either side of the 2.8 m doorway (or a plain wall: an apartment, a corridor)
-  const front = opts.front || 'glass';
-  const glass = new THREE.MeshBasicMaterial({ color: opts.dark ? '#28303a' : '#9ec4dc', transparent: true, opacity: 0.5 }); ROOM.disp.push(glass);
-  for (const [a, b] of [[x0, -1.4], [1.4, x1]]) {
-    const w = b - a, cx = (a + b) / 2;
-    if (front === 'glass') { roomAdd(new THREE.PlaneGeometry(w, 1.0), wm, cx, 0.5, z0); roomAdd(new THREE.PlaneGeometry(w, H - 1), glass, cx, 1 + (H - 1) / 2, z0 + 0.01); }
-    else roomAdd(new THREE.PlaneGeometry(w, H), wm, cx, H / 2, z0);
-  }
-  roomAdd(new THREE.PlaneGeometry(2.8, H - 2.3), wm, 0, 2.3 + (H - 2.3) / 2, z0);
-  // the doors themselves: they open as you come up to them (glass or wooden double doors that swing in, or an
-  // elevator's steel doors that slide apart)
-  const style = opts.door || (front === 'glass' ? 'glass' : 'wood');
-  const leafM = style === 'glass' ? glass : style === 'steel' ? surfaceFor(new THREE.MeshStandardMaterial({ color: '#a8adb4', roughness: 0.3, metalness: 0.9 })) : roomMat(opts.doorCol || '#6a4a30', 0.35);
-  if (style === 'steel') ROOM.disp.push(leafM);
-  const frameM = roomMat(style === 'steel' ? '#5a5e64' : '#2a2a2e', 0.3);
-  roomAdd(new THREE.BoxGeometry(0.12, 2.3, 0.14), frameM, -1.44, 1.15, z0); roomAdd(new THREE.BoxGeometry(0.12, 2.3, 0.14), frameM, 1.44, 1.15, z0); roomAdd(new THREE.BoxGeometry(3.0, 0.12, 0.14), frameM, 0, 2.32, z0);
-  const leaves = [-1, 1].map((s) => {
-    const hinge = new THREE.Group(); hinge.position.set(s * 1.4, 0, z0 + 0.03); ROOM.g.add(hinge);
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.25, 0.05), leafM); leaf.position.set(-s * 0.69, 1.13, 0); hinge.add(leaf); ROOM.disp.push(leaf.geometry);
-    if (style !== 'steel') { const h = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.3, 0.08), frameM); h.position.set(-s * 1.2, 1.05, 0.04); hinge.add(h); ROOM.disp.push(h.geometry); }
-    return { hinge, s };
-  });
-  ROOM.doorOpen = 1; ROOM.doorT = 1.2;            // (you've just come through it: it starts open and swings shut)
-  ROOM.anim.push((d) => {
-    ROOM.doorT -= d;
-    const near = Math.hypot(FOOT.x, FOOT.z - ROOM.box.z0) < 2.6 || ROOM.doorT > 0;
-    const was = ROOM.doorOpen; ROOM.doorOpen = clamp(ROOM.doorOpen + (near ? d * 3 : -d * 2), 0, 1);
-    if (was === 0 && ROOM.doorOpen > 0 && style === 'steel') sfx.pop && sfx.pop();
-    const e = ROOM.doorOpen * ROOM.doorOpen * (3 - 2 * ROOM.doorOpen);
-    for (const L of leaves) { if (style === 'steel') { L.hinge.rotation.y = 0; L.hinge.position.x = L.s * (1.4 + e * 1.3); } else L.hinge.rotation.y = L.s * e * 1.45; }
-  });
-  // ceiling lights: one instanced draw however big the room
-  if (opts.lights !== false) {
-    const lm = roomMat(opts.lights || '#fffdf2', 1.2), lg = new THREE.PlaneGeometry(1.1, 0.45).rotateX(Math.PI / 2); ROOM.disp.push(lg);
-    const pts = []; for (let x = x0 + 2; x <= x1 - 2; x += 2.5) for (let z = z0 + 2; z <= z1 - 1.5; z += 3) pts.push([x, z]);
-    if (!pts.length) pts.push([(x0 + x1) / 2, (z0 + z1) / 2]);
-    const im = new THREE.InstancedMesh(lg, lm, pts.length), m4 = new THREE.Matrix4();
-    pts.forEach(([x, z], i) => im.setMatrixAt(i, m4.makeTranslation(x, H - 0.01, z))); ROOM.g.add(im);
-  }
-  void seed;
-}
+// (the shell, its light and its surfaces: rooms.js; the things in it: props.js)
 // someone in the room: anim is what they do (idle, sitting, dancing), y lifts them (onto a chair, say)
 function addRoomPerson(seed, x, z, yaw, role, anim = 'Idle_Loop', y = 0) {
   const m = makePed(mulberry(seed), { kids: role === 'family' });
@@ -655,23 +592,17 @@ function buildHomeRoom(home) {
   const { x0, x1, z1 } = ROOM.box;
   // living room: sofa facing the TV, rug, coffee table
   const sofaC = pickC(['#4a5a6e', '#6e4a3a', '#3a3a3e', '#7a6a52']);
-  roomAdd(new THREE.BoxGeometry(2.6, 0.45, 0.9), roomMat(sofaC, 0.3), -3.5, 0.3, 1.6, { x0: -4.85, x1: -2.15, z0: 1.1, z1: 2.1 });
-  roomAdd(new THREE.BoxGeometry(2.6, 0.6, 0.25), roomMat(sofaC, 0.3), -3.5, 0.75, 2.0);
-  roomAdd(new THREE.PlaneGeometry(3.2, 2.2).rotateX(-Math.PI / 2), roomMat(pickC(['#8a2a2a', '#2a4a6a', '#c8b48a']), 0.3), -3.5, 0.01, 0.2);
-  roomAdd(new THREE.BoxGeometry(1.2, 0.4, 0.6), roomMat('#5a3a22', 0.3), -3.5, 0.2, 0.2, { x0: -4.15, x1: -2.85, z0: -0.15, z1: 0.55 });
-  roomAdd(new THREE.BoxGeometry(1.8, 0.5, 0.45), roomMat('#2a2a2e', 0.3), -3.5, 0.25, -2.2, { x0: -4.45, x1: -2.55, z0: -2.5, z1: -1.9 });
+  hmSofa(-3.5, 1.6, Math.PI, 2.5, sofaC); hmRug(3.2, 2.2, pickC(['#8a2a2a', '#2a4a6a', '#a89468', '#4a5a40']), -3.5, 0.2);
+  prop('modern_coffee_table_01', -3.5, 0, 0.2, Math.PI / 2, { solid: [0.62, 0.32] }); prop('modern_wooden_cabinet', -3.5, 0, -2.25, 0, { w: 1.9, solid: [0.95, 0.25] }); hmLamp(-5.4, 1.9); prop(pickC(['ArmChair_01', 'modern_arm_chair_01', 'GreenChair_01']), -5.6, 0, 0.2, Math.PI / 2, { solid: [0.4, 0.4] }); prop('office_notepads', -3.3, 0.4, 0.2, 0.3, { s: 0.35 });
   // kitchen along the back wall, with a table
-  roomAdd(new THREE.BoxGeometry(5.5, 0.9, 0.65), roomMat('#e8e4dc', 0.35), 3.6, 0.45, z1 - 0.35, { x0: 0.8, x1: x1, z0: z1 - 0.7, z1 });
-  roomAdd(new THREE.BoxGeometry(5.5, 0.04, 0.68), roomMat('#3a3a3e', 0.3), 3.6, 0.92, z1 - 0.35);
-  roomAdd(new THREE.BoxGeometry(0.8, 1.9, 0.7), roomMat('#d8dcdf', 0.45), 6.4, 0.95, z1 - 0.4);
-  roomAdd(new THREE.BoxGeometry(1.4, 0.05, 0.9), roomMat('#7a5232', 0.3), 3.2, 0.75, 1.0, { x0: 2.45, x1: 3.95, z0: 0.5, z1: 1.5 });
-  for (const [lx, lz] of [[2.6, 0.6], [3.8, 0.6], [2.6, 1.4], [3.8, 1.4]]) roomAdd(new THREE.BoxGeometry(0.05, 0.75, 0.05), roomMat('#5a3a22', 0.2), lx, 0.37, lz);
-  // bookcase on the side wall
-  roomAdd(new THREE.BoxGeometry(0.4, 2.0, 1.6), roomMat('#6a4a2a', 0.3), x0 + 0.25, 1.0, -1.0, { x0, x1: x0 + 0.5, z0: -1.85, z1: -0.15 });
+  hmKitchen(3.2, z1 - 0.02, Math.PI, 4.4, pickC(['#d9d5ca', '#4a5a50', '#3a4650', '#7a5232', '#b8b2a4'])); ROOM.solids.push({ x0: 0.9, x1, z0: z1 - 0.7, z1 }); RP('steel')(bevelBox(0.74, 1.86, 0.64, 0.012), 6.2, 0.96, z1 - 0.36); for (const [y, h] of [[1.55, 0.4], [0.85, 0.6]]) RP('steel').cyl(0.011, 0.011, h, 5.92, y, z1 - 0.72); RP('dark').box(0.73, 0.006, 0.01, 6.2, 1.25, z1 - 0.682, 0, 0);
+  hmTable(3.2, 1.0, 1.4, 0.9, '#7a5232'); ROOM.solids.push({ x0: 2.45, x1: 3.95, z0: 0.5, z1: 1.5 }); for (const [cx, s] of [[2.85, -1], [3.55, -1], [2.85, 1], [3.55, 1]]) prop('dining_chair_02', cx, 0, 1.0 + s * 0.62, s > 0 ? Math.PI : 0, { s: 0.92 }); prop('potted_plant_04', 3.35, 0.76, 1.05, 0);
+  // bookcase on the side wall, a few pictures, a clock, shoes by the door
+  hmBooks(x0 + 0.03, -1.2, 1.7, 1, r); hmArt(-3.5, 1.85, z1 - 0.04, 1.5, 0.9, Math.PI, home.bi * 3 + 1); prop('wall_clock', 0.2, 2.1, z1 - 0.03, Math.PI); prop('fancy_picture_frame_01', x0 + 0.03, 1.7, 1.4, Math.PI / 2, { s: 1.3 }); shoe(1.7, 0, -4.6, 0.3, '#e0dccf', 0); shoe(1.85, 0, -4.62, 0.1, '#e0dccf', 0); shoe(2.15, 0, -4.6, -0.2, '#3a2416', 1); shoe(2.3, 0, -4.58, -0.1, '#3a2416', 1); ixPlant(-1.2, z1 - 0.5);
   // the stairs up to the bedrooms, along the right wall (floors.js)
   if (!(home.shell && home.shell.front === 'wall') && typeof addStairs === 'function') addStairs(x1 - 0.6, -3.6, 0, 1, 4.4, 1.1, 3.2, pickC(['#8a6a4a', '#e8e4dc', '#6a4a30']));
   // valuables: where they'd really be
-  const spots = [[-3.5, 0.75, -2.2, 'TV'], [3.0, 0.8, 1.0, 'Laptop'], [x0 + 0.45, 1.35, -0.6, 'Jewellery box'], [-3.2, 0.55, -2.15, 'Games console'], [5.0, 0.98, z1 - 0.35, 'Cash stash'], [-3.2, 0.42, 0.25, 'Watch']];
+  const spots = [[-3.5, 0.58, -2.2, 'TV'], [3.0, 0.765, 1.0, 'Laptop'], [x0 + 0.17, 2.03, -0.9, 'Jewellery box'], [-2.75, 0.53, -2.15, 'Games console'], [5.0, 0.98, z1 - 0.35, 'Cash stash'], [-3.2, 0.4, 0.25, 'Watch']];
   for (const [x, y, z, nm] of spots) {
     if (lootedHomes.has(home.bi + nm) || r() < 0.25) continue;
     const t = LOOT_TYPES.find((l) => l[0] === nm), value = Math.round(t[1] + r() * (t[2] - t[1]));
@@ -724,6 +655,7 @@ function buildBuildingRoom(b) {
   if (b.type !== 'mall' && mulberry(b.bi * 97 + 13)() < 0.5) mirrorRoom();          // half the buildings have the layout the other way round
 }
 function enterRoom(b) {
+  streetSnap();
   clearRoom();
   buildBuildingRoom(b);
   ROOM.door.z = ROOM.box.z0 + 0.4;
@@ -731,6 +663,7 @@ function enterRoom(b) {
   FOOT.store = { b, name: b.name, kind: b.kind || 'home', type: b.type, bi: b.bi, door: { x: FOOT.x - fx * 0.6, z: FOOT.z - fz * 0.6, yaw: FOOT.yaw + Math.PI }, wall: MAP && !FOOT.store ? wallPoint() : null, y: FOOT.y };
   FOOT.x = 0; FOOT.z = ROOM.door.z + 0.8; FOOT.yaw = 0; FOOT.camYaw = 0;
   camSnap = true;
+  if (b.type === 'store') greet();
   if (b.type === 'store') popup(ROOM.kind === 'store' ? `${b.name} · E at the counter, E at a shelf to pocket something` : `${b.name} · walk up to things: the key to press shows over them`, '');
   else if (b.type === 'mall') popup(`${b.name} · walk up to a shop to go in`, '');
   else if (b.type === 'tower') popup(`${b.name} · take the elevator up (E)`, '');
@@ -817,7 +750,7 @@ const storeInteract = roomInteract;
 // Order on your phone; it's delivered straight into your inventory.
 function openMarket() {
   FOOT.menu = true;
-  storeMenu.innerHTML = `<h3>📱 Market</h3><p>Delivered instantly · you have $${Math.round(cash).toLocaleString()}</p>`;
+  storeMenu.innerHTML = `<h3>Market</h3><p>Delivered instantly · you have $${Math.round(cash).toLocaleString()}</p>`;
   if (typeof openPhone === 'function') { storeMenu.className = 'phone'; const b = document.createElement('button'); b.type = 'button'; b.className = 'ph-back'; b.innerHTML = '<span>‹ Phone</span><span></span>'; b.onclick = () => openPhone(); storeMenu.prepend(b); }
   const btn = (label, right, dis, fn) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<span>${label}</span><span>${right}</span>`; b.disabled = dis; b.onclick = fn; storeMenu.appendChild(b); };
   const buy = (price, fn, what) => { if (cash < price) return; addCash(-price); fn(); saveGuns(); sfx.cash && sfx.cash(); popup(`${what} delivered`, 'good'); openMarket(); };

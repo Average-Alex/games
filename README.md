@@ -5,7 +5,7 @@ Browser games, published at https://average-alex.github.io/games/
 - `wheelie-city.html` + `wheelie-city/`: Wheelie City, an e-moto wheelie game on real city streets (Vancouver, LA, Las Vegas, Miami, New York).
 - `ridgeline-rush.html`: Ridgeline Rush.
 
-## Wheelie City: graphics overhaul (in progress; 2026-12-26, not committed or pushed yet)
+## Wheelie City: graphics overhaul (in progress; stages 1 to 6 live since 2026-12-27)
 
 Done in stages: lighting, materials, roads, cars, people, bike, buildings, clutter, effects, optimisation.
 
@@ -50,6 +50,45 @@ Car model credits (also on the start screen). Both are [CC BY 4.0](https://creat
 - Files are in `wheelie-city/assets/people/rb/`. To rebuild: `python -I tools/build_people_textures.py <download folder> <work folder>`, then `node tools/build_people.mjs <download folder> <work folder> <node_modules with three 0.128 and fflate> <node_modules with meshoptimizer>`. `tools/people.json` lists who is used.
 
 People and most movements: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence (`wheelie-city/assets/people/rb/LICENSE.md`), simplified and recoloured for this game.
+
+**Stage 6, bikes** (`bikemodels.js`, plus `bike.js`, `play.js`, `drive.js`)
+- Every bike you can ride is a real model with working forks, swingarm, wheels, steering and lamps. `BIKE_MODELS` says which model each bike uses; `modelBike()` puts it together and tells the rider where the grips, seat and pegs are.
+- The dirt helmet is a model too. The street helmet (`fullFaceHelmet`) is made in code.
+- If a model can't load, the old simple bike comes back.
+- Rebuild from the downloaded `.glb` files: `node tools/build_bikes.mjs <glb folder> <meshoptimizer folder> [model…]`. Files are in `wheelie-city/assets/bikes/`.
+
+Bike and helmet credits (also on the start screen). All from Sketchfab, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), simplified, repacked and recoloured for this game, with logos removed:
+- [Talaria Sting](https://sketchfab.com/3d-models/talaria-sting-e-bike-e-moto-cdef74b4658049948b06afdda5ae0638) by rizzidybigmac
+- [Stark Varg](https://sketchfab.com/3d-models/stark-varg-27a2bb8f641c478b81ab37356255d826) by tashatitsworth87
+- [KTM 450 EXC](https://sketchfab.com/3d-models/ktm-450-exc-d4a99a39c0ff48378ba47af8f8b74dea) by Motocross 3D
+- [2 Stroke Dirt-Bike](https://sketchfab.com/3d-models/2-stroke-dirt-bike-703c2391f70c47bea4f86412c8b4738b) by moto man 135
+- [Yamaha YZF-R3 2017](https://sketchfab.com/3d-models/yamaha-yzf-r3-2017-e346487f74504cc780a4aa6b92c5ee24) by e-restrepo1114
+- [CBR600RR](https://sketchfab.com/3d-models/cbr600rr-c55de4b5e63847e188add3736aed58bf) by Digital Sloppy
+- [Z1000 2014](https://sketchfab.com/3d-models/z1000-2014-70cecfa5568347428c5ad72e9a156be9) by e-restrepo1114
+- [Three Cylinder Naked Street Bike](https://sketchfab.com/3d-models/three-cylinder-naked-street-bike-0897a975845647919728095d117a6255) by Jamie Hamel-Smith
+- [Electric Scooter](https://sketchfab.com/3d-models/electric-scooter-low-poly-game-ready-e22bffc784b04a93acc83599fa7a81c0) by Delandi
+- [Dirtbike Helmet](https://sketchfab.com/3d-models/dirtbike-helmet-b9257d77a8ba437b8e4aa2cc1e7eb51e) by moto man 135
+
+**Light and air** (`atmos.js`, plus `gfx.js`)
+- Atmospheric scattering, volumetric light, glow from bright things (`GlowPass`) and a colour grade that follows the time of day (`LOOKS`, `gradeFrame`). Ultra only, because only Ultra has the extra picture passes.
+- Relief on brick, bark, gravel and other surfaces (`relief` in `materials.js`): High and Ultra.
+
+**Shops, homes and rooms** (`rooms.js`, `goods.js`, `furnish.js`, `props.js`, `shops.js`, `interiors.js`, `homes.js`, `levels.js`)
+- `roomShell()` builds a room, `roomLit()` lights it (up to 12 lamps, shade in the corners, reflections of the room itself). `scanMat()` mixes clean, worn and dirty versions of a photographed floor or wall by height, along the paths people walk.
+- `prop()` puts in one of 179 scanned objects; `stock()` and `gondola()` fill shelves with goods in made-up brands (`tools/build_goods.py`); garments are cut from the people models.
+- `roomWarm()` hands the indoor shaders to the graphics driver while the city loads, so doors open without a long freeze. A new kind of indoor material should appear in one of `WARM.rooms`.
+- `shopfront.js`: shop fronts with real frames, and furnished rooms behind the glass. The rooms are pictures with depth, taken in the game and packed by `tools/build_shopwin.py`.
+
+**Ground** (`erosion.js`, plus `terrain.js`, `world.js` and `addGroundDetail` in `core.js`)
+- Hydraulic erosion: `erode()` runs drops of rain down a height grid. It shapes the wild hills as a city loads (`erodeCity`; never within 80 m of a street, building or railway), the far mountains, and the fine gullies on open ground (`tools/build_erosion.mjs` makes that tile).
+- Texture splatting (`SPLAT_GLSL`): rock, gravel, sand, cracked earth, leaf litter, soil and grass, chosen by slope and by where water ran, blended by the height of each. Not on Low.
+
+**Voices, blood, interface** (`voice.js`, `blood.js`, `icons.js`, `ui.css`)
+- People and police speak recorded lines. To add lines: `tools/voice_lines.mjs`, then `tools/build_voices.py`.
+- Blood is drops that fly, land and leave marks, and pools that spread and dry.
+- The phone, menus and map use line icons drawn for this game instead of emoji.
+
+Objects: [Poly Haven](https://polyhaven.com/models) (CC0), simplified by `tools/build_props.py` and `tools/build_props.mjs`. Voices: made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
 
 ## Wheelie City: gravity, day and night, living streets (2026-12-26)
 

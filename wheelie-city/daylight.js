@@ -89,11 +89,16 @@ function poolMaterials() {
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: add ? THREE.OneFactor : THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 0.994);
   };
   const spot = (g) => { const r = g.createRadialGradient(64, 64, 2, 64, 64, 63); r.addColorStop(0, '#ffffff'); r.addColorStop(0.25, '#c8c8c8'); r.addColorStop(0.6, '#404040'); r.addColorStop(1, '#000'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); };
-  return (poolMats = {
+  poolMats = {
     lamp: mk(spot), haze: mk(spot, true),
     // two beams that start at the lamps and spread (the top of the picture is far ahead)
     beam: mk((g) => { g.globalCompositeOperation = 'lighter'; for (const x of [50, 78]) { g.save(); g.translate(x, 122); g.scale(0.42, 1.5); const r = g.createRadialGradient(0, -26, 2, 0, -34, 44); r.addColorStop(0, 'rgba(255,255,255,.9)'); r.addColorStop(0.5, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(-160, -90, 320, 100); g.restore(); } }, true),
-  });
+  };
+  // (a car crossing right in front of you must not sweep a bright bar over the whole picture: beams thin out near the eye)
+  const b = poolMats.beam, was = b.onBeforeCompile, key = b.customProgramCacheKey();
+  b.onBeforeCompile = (sh, r) => { was(sh, r); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vNr;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvNr = -mvPosition.z;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNr;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= smoothstep(3.0, 14.0, vNr);'); };
+  b.customProgramCacheKey = () => key + '|beam';
+  return poolMats;
 }
 function poolGlow(L) {
   const P = poolMaterials(), hdr = GFX.on || !!composer, k = L * (1 - 0.15 * WX.fog); P.lamp.visible = P.haze.visible = P.beam.visible = k > 0.02;

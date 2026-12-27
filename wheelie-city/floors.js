@@ -103,11 +103,11 @@ function upRoom(type, o) {
     if (mine) { addSpot(cx + 1.2, z1 - 2.8, 'Bed: sleep (heal, lie low)', homeSleep); addSpot(rx1 - 1.2, zp + 1.5, 'Wardrobe: change clothes', () => openWardrobe({ fromGame: true })); }
   } else if (type === 'bath') {
     ixBox(Math.min(1.7, rx1 - rx0 - 0.4), 0.55, 0.8, '#f4f4f2', cx, 0.28, z1 - 0.45);
-    roomAdd(new THREE.PlaneGeometry(Math.min(1.5, rx1 - rx0 - 0.6), 0.6).rotateX(-Math.PI / 2), ixGlowMat('#9ad4e8'), cx, 0.5, z1 - 0.45);
+    roomAdd(new THREE.PlaneGeometry(Math.min(1.5, rx1 - rx0 - 0.6), 0.6).rotateX(-Math.PI / 2), rmWater(), cx, 0.5, z1 - 0.45);
     ixBox(0.4, 0.42, 0.6, '#f4f4f2', rx0 + 0.35, 0.21, zp + 1.4); ixBox(0.4, 0.4, 0.18, '#f4f4f2', rx0 + 0.2, 0.62, zp + 1.4, false);
     ixBox(0.5, 0.85, 1.1, wood, rx1 - 0.3, 0.43, zp + 1.6); ixBox(0.52, 0.04, 0.5, '#f4f4f2', rx1 - 0.3, 0.88, zp + 1.6, false, 0.5);
     roomAdd(new THREE.PlaneGeometry(1.0, 0.8), ixGlowMat('#c8d8e0'), rx1 - 0.03, 1.6, zp + 1.6).rotation.y = -Math.PI / 2;
-    roomAdd(new THREE.PlaneGeometry(0.9, 0.6).rotateX(-Math.PI / 2), roomMat(P(['#3a6a9a', '#e8e4dc', '#8a3a4a']), 0.3), cx, 0.012, z1 - 1.3);
+    hmRug(0.9, 0.6, P(['#3a6a9a', '#e8e4dc', '#8a3a4a']), cx, z1 - 1.3);
     const pills = ixBox(0.06, 0.1, 0.06, '#e8a040', rx1 - 0.3, 0.95, zp + 1.3, false, 0.5);
     loot('pills', 'Prescription pills', 20, 90, pills, rx1 - 1.0, zp + 1.3);
   } else if (type === 'kid') {
@@ -122,11 +122,10 @@ function upRoom(type, o) {
     loot('console', 'Games console', 120, 380, cons, rx0 + 0.9, zp + 1.2);
   } else if (type === 'office') {
     ixBox(1.4, 0.75, 0.7, wood, cx, 0.375, z1 - 0.5);
-    const lap = roomAdd(new THREE.PlaneGeometry(0.34, 0.22), ixGlowMat('#9ac8ff'), cx, 0.9, z1 - 0.6); lap.rotation.x = -0.25;
-    ixCyl(0.25, 0.25, 0.5, '#2a2a2e', cx, 0.25, z1 - 1.2, false);
-    ixBox(0.4, 2.0, 1.6, wood, rx0 + 0.25, 1.0, zp + 1.5);
-    for (let i = 0; i < 30; i++) ixBox(0.2, 0.25, 0.05 + r() * 0.04, P(['#8a2a2a', '#2a4a6a', '#2a5a3a', '#c8a040', '#e8e4dc']), rx0 + 0.3, 0.3 + Math.floor(i / 10) * 0.6, zp + 0.9 + (i % 10) * 0.12, false, 0.4);
-    if (mine) addSpot(cx, z1 - 1.5, 'Laptop: homes, cars, jobs, bank', openPhone);
+    const lap = inGroup(cx, 0, 0, 0, () => 0); laptopAt(cx, 0.755, z1 - 0.5, Math.PI); prop('desk_lamp_arm_01', cx - 0.5, 0.75, z1 - 0.4, 2.6, { s: 0.6 }); void lap;
+    shellChair(cx, z1 - 1.25, 0, '#1a1b1d');
+    hmBooks(rx0 + 0.08, zp + 1.5, 1.7, 1, r);
+      if (mine) addSpot(cx, z1 - 1.5, 'Laptop: homes, cars, jobs, bank', openPhone);
     else {
       loot('laptop', 'Laptop', 200, 900, lap, cx, z1 - 1.3);
       if (tier >= 1) {

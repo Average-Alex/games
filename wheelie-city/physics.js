@@ -327,7 +327,8 @@ function chuteMesh() {
 }
 const footAirborne = () => !!(FOOT.vb && FOOT.vb.air && FOOT.vb.airT > 0.12);
 function footFall(d, gy) {
-  const F = FOOT, g0 = GH(F.x, F.z); if (!F.vb) F.vb = vbody(g0 + floorRel(F.x, F.z, F.y)), F.cy = 0, F.fallV = null;
+  const F = FOOT, g0 = GH(F.x, F.z); if (F.vb && !F.vb.air && Math.hypot(F.x - F.lx, F.z - F.lz) > 1) F.vb = null;      // (put somewhere new, not walked there)
+  F.lx = F.x; F.lz = F.z; if (!F.vb) F.vb = vbody(g0 + floorRel(F.x, F.z, F.y)), F.cy = 0, F.fallV = null;
   const o = F.vb, sp = keys.has('Space'); let h = o.Y - g0;
   if (!sp) F.spUp = true;
   if (!o.air && sp && F.spUp && F.downT <= 0 && !F.menu) { o.air = true; o.vy = 4.7; o.airT = 0; o.peak = 0; F.spUp = false; F.jumpV = F.v; personPlay(F.fig, 'Jog_Fwd_Loop', 0.12, 0.35); }

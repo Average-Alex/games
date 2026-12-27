@@ -48,7 +48,7 @@ function buildBike() {
     rig.root.traverse((o) => { if (o.geometry && !o.isSkinnedMesh) o.geometry.dispose(); });
     rig.rider.traverse((o) => { if (o.geometry && !o.isSkinnedMesh) o.geometry.dispose(); });
   }
-  const B = BIKES[bikeKey], R = B.R, Rf = B.Rf || R, L = B.L, ys = B.seat - R;   // ys: seat top above rear axle
+  const B = BIKES[bikeKey], R = B.R, Rf = B.Rf || R, L = B.L, ys0 = B.seat - R;   // seat top above rear axle
   const yF = Rf - R;                                                             // front axle height relative to rear axle
   const gas = B.type === 'gas', st = B.style, road = st === 'sport' || st === 'naked';
   const root = new THREE.Group();                // at the rear axle; pitches for the wheelie
@@ -60,10 +60,18 @@ function buildBike() {
   const black = M('#141518', 0.6, 0.2), rubber = M('#121212', 0.92, 0, gearTex('rubber', 6, 1)), alloy = M('#b3bac0', 0.3, 0.85), gold = M('#d6a64f', 0.25, 0.85);
   const chrome = M('#d8dde2', 0.18, 1.0), engineM = M('#3c3f44', 0.45, 0.7), fin = M('#7d8186', 0.4, 0.8), pipeM = M(st === 'mx2' ? '#3b3632' : '#c9ccd0', 0.35, 0.9);
   const lamp = new THREE.MeshBasicMaterial({ color: '#fff6dc', toneMapped: false }), tailLamp = new THREE.MeshBasicMaterial({ color: '#ff2a2a', toneMapped: false });
-  lamp.color.multiplyScalar(2.2); tailLamp.color.multiplyScalar(1.6);
+  lamp.color.multiplyScalar(2.2); tailLamp.color.multiplyScalar(quality === 'ultra' ? 2.6 : 1.6);
 
+  // The real model if it's here (bikemodels.js), else the simple bike below
+  const D = typeof modelBike === 'function' ? modelBike(body, B, bodyCol) : null, sc = st === 'scooter', ys = D && D.seat ? D.seat - 0.015 : ys0;   // (a kick scooter: stem, deck, small wheels, ridden standing)
+  const dashCv = document.createElement('canvas'); dashCv.width = 256; dashCv.height = 128;
+  const dashTex = new THREE.CanvasTexture(dashCv), dash = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.085), new THREE.MeshBasicMaterial({ map: dashTex }));
+  const wheels = D ? D.wheels : []; let BAR, handX = 0.37;
+  if (D) {
+    BAR = V3(0, D.grip.y, D.grip.z); handX = Math.max(0.2, D.grip.x);
+    dash.scale.setScalar(0.62); dash.position.set(0, D.grip.y + (road ? 0.0 : 0.035) - D.pivot[1], D.grip.z + (road ? 0.09 : 0.075) - D.pivot[2]); dash.rotation.set(-0.65, Math.PI, 0); D.steer.add(dash);
+  } else {
   // Wheels: knobby spoked, or street cast wheels
-  const wheels = [];
   for (const [z, r, y] of [[0, R, 0], [L, Rf, yF]]) {
     const w = new THREE.Group(); w.position.set(0, y, z);
     const fat = st === 'scooter' ? 0.035 : road ? (z ? 0.07 : 0.095) : st === 'grom' ? 0.085 : B.knobby ? 0.065 : 0.075;
@@ -92,7 +100,6 @@ function buildBike() {
   // Fork, clamps, bars
   const AX = V3(0, 0.906, -0.423);                  // 25° rake
   const onF = (t, x = 0) => V3(x, yF + AX.y * t, L + AX.z * t);
-  const sc = st === 'scooter';                     // a kick scooter: stem, deck, small wheels, ridden standing
   const forkLen = sc ? 1.0 : st === 'grom' ? 0.78 : road ? 0.8 : 0.9 + (Rf - 0.33) * 0.6;
   if (sc) {
     // one stem from the front wheel to the bars, with the folding latch
@@ -105,7 +112,7 @@ function buildBike() {
   const qF = new THREE.Quaternion().setFromUnitVectors(Yv, AX);
   if (!sc) for (const t of [forkLen * 0.8, forkLen * 0.97]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.08), alloy); c.position.copy(onF(t)); c.quaternion.copy(qF); body.add(c); }
   axle(body, V3(0, yF, L), 0.016, sc ? 0.1 : 0.24, alloy);
-  const TOP = onF(forkLen), BAR = TOP.clone().add(V3(0, sc ? 0.02 : st === 'grom' ? 0.06 : st === 'sport' ? -0.04 : st === 'naked' ? 0.08 : 0.1, st === 'sport' ? -0.02 : -0.06));
+  const TOP = onF(forkLen); BAR = TOP.clone().add(V3(0, sc ? 0.02 : st === 'grom' ? 0.06 : st === 'sport' ? -0.04 : st === 'naked' ? 0.08 : 0.1, st === 'sport' ? -0.02 : -0.06));
   const barW = sc ? 0.27 : st === 'sport' ? 0.33 : 0.42;
   if (st === 'sport') for (const s of [-1, 1]) seg(body, BAR.clone().setX(s * 0.08), BAR.clone().setX(s * 0.24).add(V3(0, -0.02, -0.03)), 0.016, 0.016, black);   // clip-ons
   else seg(body, BAR.clone().setX(-(barW - 0.02)), BAR.clone().setX(barW - 0.02), 0.016, 0.016, black);
@@ -113,9 +120,6 @@ function buildBike() {
   rcube(body, TOP.clone().add(V3(0, 0.03, 0)), 0.08, 0.06, 0.07, black);
   for (const s of [-1, 1]) { const lv = seg(body, BAR.clone().setX(s * 0.28).add(V3(0, 0, 0.02)), BAR.clone().setX(s * 0.4).add(V3(0, -0.02, 0.09)), 0.007, 0.007, alloy); lv.castShadow = false; }
   // Dash
-  const dashCv = document.createElement('canvas'); dashCv.width = 256; dashCv.height = 128;
-  const dashTex = new THREE.CanvasTexture(dashCv);
-  const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.085), new THREE.MeshBasicMaterial({ map: dashTex }));
   dash.position.copy(BAR.clone().add(V3(0, 0.045, -0.02))); dash.rotation.set(-0.65, Math.PI, 0); body.add(dash);
   // Headlight / number plate, front fender
   if (st === 'sport') {
@@ -267,6 +271,7 @@ function buildBike() {
     for (const s of [-1, 1]) rcube(body, V3(s * 0.17, road ? 0.45 - R : 0.35 - R, road ? 0.52 : 0.64), 0.1, 0.025, 0.05, alloy);     // footpegs (rearsets on road bikes)
   }
   body.traverse((o) => { if (o.isMesh && o.castShadow === false && o.geometry && !o.isInstancedMesh) o.castShadow = true; });
+  }
 
   // Rider, seated on the back of the seat for wheelies. Limbs pivot at hip and shoulder for tricks.
   // Built like a person in riding gear: shaped torso and pelvis, tapered limbs with joints, MX boots, gloves, a real MX helmet.
@@ -287,7 +292,9 @@ function buildBike() {
   const HIP = V3(0, ys + 0.1, 0.36);
   const upper = new THREE.Group(); upper.position.copy(HIP); rider.add(upper);
   const U = (x, y, z) => V3(x, y, z).sub(HIP);
-  const HEADP = V3(0, ys + 0.87, 0.6);
+  // (reaching down to a sports bike's low bars: the shoulders come forward and down)
+  const tuck = D && !sc ? clamp((ys + 0.6 - BAR.y) * 0.9 + BAR.z - 0.52 - 0.72, 0, 0.3) : 0, tz = tuck * 0.85, ty = -tuck * 0.5;
+  const HEADP = V3(0, ys + 0.87 + ty * 1.2, 0.6 + tz * 1.15);
   // pelvis and seat of the pants
   lathe(rider, [[0.0, 0], [0.15, 0.02], [0.175, 0.3], [0.165, 0.7], [0.0, 1]], dark, HIP.clone().add(V3(0, -0.1, -0.02)), HIP.clone().add(V3(0, 0.12, 0.02)), 1.2, 0.85);
   const limbs = {};
@@ -297,7 +304,7 @@ function buildBike() {
   for (const s of [-1, 1]) {
     const side = s > 0 ? 'L' : 'R';
     // (on a scooter you stand on the deck, one foot ahead of the other)
-    const hip = V3(s * 0.1, ys + 0.08, 0.36), foot = sc ? V3(s * 0.07, 0.17 - R, s > 0 ? 0.55 : 0.32) : V3(s * 0.17, 0.37 - R, 0.66);
+    const hip = V3(s * 0.1, ys + 0.08, 0.36), foot = sc ? V3(s * 0.07, 0.17 - R, s > 0 ? 0.55 : 0.32) : D ? V3(s * (D.peg.x - 0.02), D.peg.y + 0.03, D.peg.z + 0.02) : V3(s * 0.17, 0.37 - R, 0.66);
     const knee = hip.clone().lerp(foot, 0.5).add(V3(s * 0.1, 0.2, 0.2));
     const leg = new THREE.Group(); leg.position.copy(hip); rider.add(leg);
     const k = knee.clone().sub(hip), f = foot.clone().sub(hip);
@@ -311,7 +318,7 @@ function buildBike() {
     blob(leg, f.clone().add(V3(0, 0.035, 0.05)), 0.075, bootM, 0.85, 0.65, 1.75);
     rcube(leg, f.clone().add(V3(0, -0.005, 0.05)), 0.12, 0.025, 0.28, bootSole);
     // arm: shoulder cap, upper arm, elbow guard, forearm, glove with knuckles
-    const sh = U(s * 0.2, ys + 0.6, 0.52), hand = U(s * 0.37, BAR.y + 0.01, BAR.z);
+    const sh = U(s * 0.2, ys + 0.6 + ty, 0.52 + tz), hand = U(s * handX, BAR.y + 0.01, BAR.z);
     const elbow = sh.clone().lerp(hand, 0.5).add(V3(s * 0.1, -0.06, -0.06));
     blob(upper, sh, 0.078, jersey, 1.05, 0.95, 1);
     const arm = new THREE.Group(); arm.position.copy(sh); upper.add(arm);
@@ -329,11 +336,11 @@ function buildBike() {
     mk.knee[i] = mark(leg, k.clone().add(V3(s * 0.08, 0.1, 0.4)));
   }
   // torso: waist to chest to shoulders, slightly hunched over the bars; number board on the back
-  const waist = U(0, ys + 0.1, 0.37), neckBase = U(0, ys + 0.68, 0.53);
+  const waist = U(0, ys + 0.1, 0.37), neckBase = U(0, ys + 0.68 + ty, 0.53 + tz);
   lathe(upper, [[0.15, 0], [0.155, 0.12], [0.175, 0.4], [0.19, 0.62], [0.19, 0.78], [0.15, 0.9], [0.07, 0.97], [0.0, 1]], jersey, waist, neckBase, 1.18, 0.72, 20);
   lathe(upper, [[0.158, 0], [0.16, 1]], glove, U(0, ys + 0.3, 0.42), U(0, ys + 0.36, 0.44), 1.19, 0.73, 20);
   const back = rcube(upper, U(0, ys + 0.44, 0.33), 0.2, 0.18, 0.01, glove); back.rotation.x = 0.28;
-  lathe(upper, [[0.055, 0], [0.05, 1]], skinM, neckBase, U(0, ys + 0.78, 0.58), 1, 1, 10);
+  lathe(upper, [[0.055, 0], [0.05, 1]], skinM, neckBase, U(0, ys + 0.78 + ty, 0.58 + tz), 1, 1, 10);
   // MX helmet: shell, long chin bar, peak, goggles on the strap
   const head = new THREE.Group(); head.position.copy(U(HEADP.x, HEADP.y, HEADP.z)); upper.add(head);
   mk.neck = mark(upper, neckBase); mk.headBase = mark(head, V3(0, -0.07, -0.02));
@@ -354,15 +361,18 @@ function buildBike() {
     rcube(head, V3(0, 0.02, 0.172), 0.165, 0.052, 0.008, lens);
   }
   void peak;
+  // the real motocross helmet in place of the simple one (street bikes keep the visor helmet)
+  const street = road || sc || st === 'grom', hm = typeof modelHelmet !== 'function' ? null : street ? fullFaceHelmet(shell.color.getStyle(), D ? '#d8dadb' : gear) : modelHelmet(shell.color.getStyle(), gear);
+  if (hm) { for (const o of head.children) if (o.isMesh) o.visible = false; hm.scale.multiplyScalar(street ? 1.1 : 1); hm.position.set(0, -0.068, 0.012); head.add(hm); }
   rider.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   // Camera anchors
   const eye = new THREE.Object3D(); eye.position.set(0, 0.02, 0.12); head.add(eye);
-  const chest = new THREE.Object3D(); chest.position.copy(U(0, ys + 0.5, 0.62)); upper.add(chest);
+  const chest = new THREE.Object3D(); chest.position.copy(U(0, ys + 0.5 + ty, 0.62 + tz)); upper.add(chest);
   const barCam = new THREE.Object3D(); barCam.position.copy(BAR.clone().add(V3(0, 0.12, 0.05))); body.add(barCam);
 
   root.userData.tilt = true;          // (leans with the hill it's on: terrain.js)
   scene.add(root);
-  rig = { root, body, wheels, rider, upper, head, eye, chest, barCam, dashCv, dashTex, B, paint, accent, ...limbs,
+  rig = { root, body, wheels, rider, upper, head, eye, chest, barCam, dashCv, dashTex, B, detailed: D, paint, accent, ...limbs,
     riderHome: { p: rider.position.clone(), q: rider.quaternion.clone() }, upperHome: upper.rotation.clone(), ragdoll: null, mk };
   // the realistic rider body, once the people models have loaded (else when they do: life.js)
   if (typeof attachRiderModel === 'function' && !(typeof bikePropMode !== 'undefined' && bikePropMode)) attachRiderModel(rig);

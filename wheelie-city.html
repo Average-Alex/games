@@ -75,11 +75,6 @@
   .pop.place { color: var(--ink); font-size: 34px; font-stretch: 70%; }
   @keyframes pop { 0% { opacity: 0; transform: translateY(8px) scale(.9); } 12% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
   #hint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 15px; font-weight: 700; color: var(--ink); background: rgba(16, 17, 25, .72); padding: 8px 14px; border-radius: 4px; text-align: center; max-width: 80cqw; }
-  #bubbles { position: absolute; inset: 0; overflow: hidden; }
-  .bubble { position: absolute; transform: translate(-50%, -100%); background: #fff; color: #111; font-weight: 900; font-stretch: 80%; font-size: 15px; padding: 5px 10px; border-radius: 12px; white-space: nowrap; box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
-  .bubble::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -6px; border: 7px solid transparent; border-top-color: #fff; border-bottom: 0; }
-  .bubble.honk { background: #ffd23a; }
-  .bubble.honk::after { border-top-color: #ffd23a; }
   #flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(255, 255, 255, .0) 35%, rgba(170, 0, 20, .75) 100%); }
   #bigmap { position: absolute; inset: 6%; border-radius: 6px; overflow: hidden; background: #0c0d13; box-shadow: 0 0 0 1px rgba(243, 239, 231, .25), 0 20px 60px rgba(0, 0, 0, .7); pointer-events: auto; }
   #bigmap canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
@@ -167,6 +162,7 @@
   @media (max-width: 640px) { .ctl, .results { grid-template-columns: minmax(0, 1fr); } .speed { font-size: 42px; } .score { font-size: 28px; } }
   @media (prefers-reduced-motion: reduce) { .pop { animation-duration: 2.4s; } .stars.hot span.on { animation: none; color: var(--danger); } }
 </style>
+<link rel="stylesheet" href="wheelie-city/ui.css?v=1236a">
 </head>
 <body>
 <main id="stage">
@@ -174,7 +170,6 @@
   <div id="flash"></div>
 
   <div id="hud" hidden>
-    <div id="bubbles"></div>
     <div class="corner tl">
       <div class="speed"><span id="spd">0</span><small>KM/H</small><span class="gear" id="gear"></span></div>
       <div class="rpm" id="rpmBar" hidden><i id="rpmFill"></i></div>
@@ -188,7 +183,7 @@
     <div class="corner tr">
       <div class="score" id="score">0</div>
       <div class="label">Best <b id="best">0</b> · Longest <b id="longest">0</b> m</div>
-      <div class="stars" id="stars" aria-label="Wanted level"><span>★</span><span>★</span><span>★</span><span>★</span><span>★</span></div>
+      <div class="stars" id="stars" aria-label="Wanted level"><span data-ic="star"></span><span data-ic="star"></span><span data-ic="star"></span><span data-ic="star"></span><span data-ic="star"></span></div>
       <div class="bails" id="bails" aria-label="Bails left"></div>
       <canvas id="minimap" width="170" height="170" aria-label="Minimap"></canvas><div id="clock" class="label" aria-label="Time of day" hidden></div>
     </div>
@@ -203,8 +198,8 @@
     <div id="gauge" aria-hidden="true">
       <svg viewBox="0 0 220 124">
         <path id="gArc" fill="none" stroke="rgba(243,239,231,.25)" stroke-width="10" stroke-linecap="round"></path>
-        <path id="gSweet" fill="none" stroke="#37e0cf" stroke-width="10"></path>
-        <path id="gDanger" fill="none" stroke="#ff5a4e" stroke-width="10"></path>
+        <path id="gSweet" fill="none" stroke="#e9e7e1" stroke-width="10"></path>
+        <path id="gDanger" fill="none" stroke="#d8584a" stroke-width="10"></path>
         <line id="gNeedle" x1="110" y1="112" x2="20" y2="112" stroke="#f3efe7" stroke-width="5" stroke-linecap="round"></line>
         <circle cx="110" cy="112" r="7" fill="#f3efe7"></circle>
         <text id="gText" x="110" y="96" text-anchor="middle" fill="#f3efe7" font-family="Chakra Petch, monospace" font-weight="700" font-size="20">0°</text>
@@ -238,7 +233,7 @@
   <section id="start" class="panel">
     <div class="slab">
       <div class="eyebrow">E-motos &amp; dirt bikes · real city streets · keyboard &amp; mouse</div>
-      <h1>Wheelie <em>City</em></h1>
+      <h1>Wheelie City</h1>
       <div class="pick">
         <h3>City</h3>
         <div class="cards" id="cityCards"></div>
@@ -312,6 +307,12 @@
             <option value="off">Off</option>
           </select>
         </label>
+        <label class="opt" for="subsSel">Subtitles
+          <select id="subsSel">
+            <option value="off">Off</option>
+            <option value="on">On</option>
+          </select>
+        </label>
         <label class="opt" for="sens">Mouse <input id="sens" type="range" min="0.4" max="2.2" step="0.1" value="1"></label>
         <label class="opt" for="size">Window
           <select id="size">
@@ -323,16 +324,15 @@
       </div>
       <p class="note">Every street, highway, bridge, building and park comes from OpenStreetMap, so you can ride the real city and take the highway to the next one. Wheelies, tricks, near misses, red lights and sidewalk riding raise your wanted level when a cop sees it. Lose them for a bonus. Get boxed in while slow and you're busted. Bike stats are approximate.</p>
       <p class="note">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL.</p>
-      <p class="note">Cars by <a href="https://sketchfab.com/DanielZhabotinsky" target="_blank" rel="noopener">DanielZhabotinsky</a>; trucks and buses by <a href="https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465" target="_blank" rel="noopener">comrade1280</a>. Both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified for this game. People: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (MIT), modified.</p>
-      <p class="note">Building heights: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL / CDLA). Textures and skies: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> and <a href="https://ambientcg.com" target="_blank" rel="noopener">ambientCG</a> (CC0). People and their animations: <a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0). Terrain: AWS Terrain Tiles (Mapzen; SRTM, USGS, NRCan). Imagery: USGS The National Map (public domain); Vancouver: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2024 by EOX IT Services GmbH</a> (CC BY-NC-SA 4.0, contains modified Copernicus Sentinel data 2024).</p>
+      <p class="note">Cars by <a href="https://sketchfab.com/DanielZhabotinsky" target="_blank" rel="noopener">DanielZhabotinsky</a>; trucks and buses by <a href="https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465" target="_blank" rel="noopener">comrade1280</a>. Bikes and helmet: <a href="https://sketchfab.com/3d-models/talaria-sting-e-bike-e-moto-cdef74b4658049948b06afdda5ae0638" target="_blank" rel="noopener">Talaria Sting</a> by rizzidybigmac, <a href="https://sketchfab.com/3d-models/stark-varg-27a2bb8f641c478b81ab37356255d826" target="_blank" rel="noopener">Stark Varg</a> by tashatitsworth87, <a href="https://sketchfab.com/3d-models/ktm-450-exc-d4a99a39c0ff48378ba47af8f8b74dea" target="_blank" rel="noopener">KTM 450 EXC</a> by Motocross 3D, <a href="https://sketchfab.com/3d-models/2-stroke-dirt-bike-703c2391f70c47bea4f86412c8b4738b" target="_blank" rel="noopener">2 Stroke Dirt-Bike</a> by moto man 135, <a href="https://sketchfab.com/3d-models/yamaha-yzf-r3-2017-e346487f74504cc780a4aa6b92c5ee24" target="_blank" rel="noopener">Yamaha YZF-R3 2017</a> by e-restrepo1114, <a href="https://sketchfab.com/3d-models/cbr600rr-c55de4b5e63847e188add3736aed58bf" target="_blank" rel="noopener">CBR600RR</a> by Digital Sloppy, <a href="https://sketchfab.com/3d-models/z1000-2014-70cecfa5568347428c5ad72e9a156be9" target="_blank" rel="noopener">Z1000 2014</a> by e-restrepo1114, <a href="https://sketchfab.com/3d-models/three-cylinder-naked-street-bike-0897a975845647919728095d117a6255" target="_blank" rel="noopener">Three Cylinder Naked Street Bike</a> by Jamie Hamel-Smith, <a href="https://sketchfab.com/3d-models/electric-scooter-low-poly-game-ready-e22bffc784b04a93acc83599fa7a81c0" target="_blank" rel="noopener">Electric Scooter</a> by Delandi, <a href="https://sketchfab.com/3d-models/dirtbike-helmet-b9257d77a8ba437b8e4aa2cc1e7eb51e" target="_blank" rel="noopener">Dirtbike Helmet</a> by moto man 135. All <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified for this game. People: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> (MIT), modified. Voices made with <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noopener">Kokoro-82M</a> (Apache 2.0).</p>
+      <p class="note">Building heights: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL / CDLA). Textures, skies and indoor objects: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> and <a href="https://ambientcg.com" target="_blank" rel="noopener">ambientCG</a> (CC0). People and their animations: <a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0). Terrain: AWS Terrain Tiles (Mapzen; SRTM, USGS, NRCan). Imagery: USGS The National Map (public domain); Vancouver: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2024 by EOX IT Services GmbH</a> (CC BY-NC-SA 4.0, contains modified Copernicus Sentinel data 2024).</p>
       <p class="note warn" id="lockNote" hidden></p>
     </div>
   </section>
 
   <section id="pause" class="panel" hidden>
     <div class="slab">
-      <div class="eyebrow">Paused</div>
-      <h2>Kickstand down</h2>
+      <h2>Paused</h2>
       <div class="row">
         <button class="btn" id="resume" type="button">Resume</button>
         <button class="btn ghost" id="toMenu" type="button">Change city or bike</button>
@@ -372,43 +372,55 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-<script src="wheelie-city/core.js?v=1232a"></script>
-<script src="wheelie-city/lighting.js?v=1232a"></script>
-<script src="wheelie-city/materials.js?v=1232a"></script>
-<script src="wheelie-city/gfx.js?v=1232a"></script>
-<script src="wheelie-city/daylight.js?v=1232a"></script>
-<script src="wheelie-city/modular.js?v=1232a"></script>
-<script src="wheelie-city/roads.js?v=1232a"></script>
-<script src="wheelie-city/map.js?v=1232a"></script>
-<script src="wheelie-city/world.js?v=1232a"></script>
-<script src="wheelie-city/terrain.js?v=1232a"></script>
-<script src="wheelie-city/landmarks.js?v=1232a"></script>
-<script src="wheelie-city/vehicles.js?v=1232a"></script>
-<script src="wheelie-city/cars.js?v=1232a"></script>
-<script src="wheelie-city/bike.js?v=1232a"></script>
-<script src="wheelie-city/audio.js?v=1232a"></script>
-<script src="wheelie-city/nav.js?v=1232a"></script>
-<script src="wheelie-city/people.js?v=1232a"></script>
-<script src="wheelie-city/folk.js?v=1232a"></script>
-<script src="wheelie-city/life.js?v=1232a"></script>
-<script src="wheelie-city/transit.js?v=1232a"></script>
-<script src="wheelie-city/foot.js?v=1232a"></script>
-<script src="wheelie-city/interiors.js?v=1232a"></script>
-<script src="wheelie-city/shops.js?v=1232a"></script>
-<script src="wheelie-city/homes.js?v=1232a"></script>
-<script src="wheelie-city/levels.js?v=1232a"></script>
-<script src="wheelie-city/floors.js?v=1232a"></script>
-<script src="wheelie-city/footcops.js?v=1232a"></script>
-<script src="wheelie-city/drive.js?v=1232a"></script>
-<script src="wheelie-city/flow.js?v=1232a"></script>
-<script src="wheelie-city/physics.js?v=1232a"></script>
-<script src="wheelie-city/air.js?v=1232a"></script>
-<script src="wheelie-city/jet.js?v=1232a"></script>
-<script src="wheelie-city/wardrobe.js?v=1232a"></script>
-<script src="wheelie-city/fight.js?v=1232a"></script>
-<script src="wheelie-city/economy.js?v=1232a"></script>
-<script src="wheelie-city/jobs.js?v=1232a"></script>
-<script src="wheelie-city/missions.js?v=1232a"></script>
-<script src="wheelie-city/play.js?v=1232a"></script>
+<script src="wheelie-city/core.js?v=1236a"></script>
+<script src="wheelie-city/icons.js?v=1236a"></script>
+<script src="wheelie-city/lighting.js?v=1236a"></script>
+<script src="wheelie-city/materials.js?v=1236a"></script>
+<script src="wheelie-city/gfx.js?v=1236a"></script>
+<script src="wheelie-city/atmos.js?v=1236a"></script>
+<script src="wheelie-city/daylight.js?v=1236a"></script>
+<script src="wheelie-city/modular.js?v=1236a"></script>
+<script src="wheelie-city/shopfront.js?v=1236a"></script>
+<script src="wheelie-city/roads.js?v=1236a"></script>
+<script src="wheelie-city/map.js?v=1236a"></script>
+<script src="wheelie-city/world.js?v=1236a"></script>
+<script src="wheelie-city/eroded.js?v=1236a"></script>
+<script src="wheelie-city/erosion.js?v=1236a"></script>
+<script src="wheelie-city/terrain.js?v=1236a"></script>
+<script src="wheelie-city/landmarks.js?v=1236a"></script>
+<script src="wheelie-city/vehicles.js?v=1236a"></script>
+<script src="wheelie-city/cars.js?v=1236a"></script>
+<script src="wheelie-city/bikemodels.js?v=1236a"></script>
+<script src="wheelie-city/bike.js?v=1236a"></script>
+<script src="wheelie-city/audio.js?v=1236a"></script>
+<script src="wheelie-city/voice.js?v=1236a"></script>
+<script src="wheelie-city/nav.js?v=1236a"></script>
+<script src="wheelie-city/people.js?v=1236a"></script>
+<script src="wheelie-city/folk.js?v=1236a"></script>
+<script src="wheelie-city/life.js?v=1236a"></script>
+<script src="wheelie-city/transit.js?v=1236a"></script>
+<script src="wheelie-city/foot.js?v=1236a"></script>
+<script src="wheelie-city/props.js?v=1236a"></script>
+<script src="wheelie-city/rooms.js?v=1236a"></script>
+<script src="wheelie-city/goods.js?v=1236a"></script>
+<script src="wheelie-city/furnish.js?v=1236a"></script>
+<script src="wheelie-city/interiors.js?v=1236a"></script>
+<script src="wheelie-city/shops.js?v=1236a"></script>
+<script src="wheelie-city/homes.js?v=1236a"></script>
+<script src="wheelie-city/levels.js?v=1236a"></script>
+<script src="wheelie-city/floors.js?v=1236a"></script>
+<script src="wheelie-city/footcops.js?v=1236a"></script>
+<script src="wheelie-city/drive.js?v=1236a"></script>
+<script src="wheelie-city/flow.js?v=1236a"></script>
+<script src="wheelie-city/physics.js?v=1236a"></script>
+<script src="wheelie-city/air.js?v=1236a"></script>
+<script src="wheelie-city/jet.js?v=1236a"></script>
+<script src="wheelie-city/wardrobe.js?v=1236a"></script>
+<script src="wheelie-city/fight.js?v=1236a"></script>
+<script src="wheelie-city/economy.js?v=1236a"></script>
+<script src="wheelie-city/jobs.js?v=1236a"></script>
+<script src="wheelie-city/missions.js?v=1236a"></script>
+<script src="wheelie-city/blood.js?v=1236a"></script>
+<script src="wheelie-city/play.js?v=1236a"></script>
 </body>
 </html>

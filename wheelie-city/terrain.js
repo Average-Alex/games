@@ -38,7 +38,7 @@ function loadHeights(key) {
 // (after the map has loaded: it knows where the water is)
 const SHORE_RAMP = 300;           // metres over which land eases down to the water's level
 function prepHeights() {
-  HGT.h = null; CREST.head = null; CREST.n = 0; HGT.key = MAP ? MAP.key : '';
+  HGT.h = null; if (ECO.map.value) { ECO.map.value.dispose(); ECO.map.value = null; } CREST.head = null; CREST.n = 0; HGT.key = MAP ? MAP.key : '';
   const R = MAP && HRAW[MAP.key]; if (!R) return;
   const { nx, nz, x0, z0, step } = R.meta, N = nx * nz, H = new Float32Array(N);
   // (the real relief, made a bit more dramatic: city hills read as hills from the saddle, the way a game city's do)
@@ -74,6 +74,7 @@ function prepHeights() {
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; let v = H[k]; if (i > 0) v = Math.min(v, H[k - 1] + md); if (j > 0) { v = Math.min(v, H[k - nx] + md); if (i > 0) v = Math.min(v, H[k - nx - 1] + mdd); if (i < nx - 1) v = Math.min(v, H[k - nx + 1] + mdd); } H[k] = v; }
     for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const k = j * nx + i; let v = H[k]; if (i < nx - 1) v = Math.min(v, H[k + 1] + md); if (j < nz - 1) { v = Math.min(v, H[k + nx] + md); if (i < nx - 1) v = Math.min(v, H[k + nx + 1] + mdd); if (i > 0) v = Math.min(v, H[k + nx - 1] + mdd); } H[k] = v; }
   }
+  erodeCity(H, nx, nz, x0, z0, step);          // rain on the wild hills (erosion.js)
   Object.assign(HGT, { h: H, nx, nz, x0, z0, inv: 1 / step });
   buildCrests();
 }

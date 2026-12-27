@@ -2,7 +2,8 @@
 
 Sources: Poly Haven (polyhaven.com) and ambientCG (ambientcg.com), both CC0 / public domain.
 Output: wheelie-city/assets/tex/<name>_{c,n,r,e}.jpg (colour, normal (OpenGL), roughness, night emission)
-        wheelie-city/assets/tex/<name>_m.jpg (packed: red = ambient occlusion, green = roughness, blue = metalness)
+        wheelie-city/assets/tex/<name>_m.jpg (packed: red = ambient occlusion, green = roughness, blue = metalness,
+        or, for the surfaces in RELIEF, blue = height, white the highest: their depth is drawn from it)
         wear_w.jpg, grime_w.jpg, folds_n.jpg: drawn by this script (cracks, patches, oil; drips, gum, scratches; cloth folds)
         wheelie-city/assets/sky/<name>.jpg (equirectangular, tone mapped from the HDR) + sky.json (sun direction)
 
@@ -14,7 +15,7 @@ from PIL import Image
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'wheelie-city', 'assets')
 CACHE = os.path.join(os.path.expanduser('~'), 'games-osm', 'asset-cache')
-UA = {'User-Agent': 'wheelie-city-asset-fetch/1.0'}
+UA = {'User-Agent': 'Mozilla/5.0 (texture download script)'}
 
 # name: (source, id, size, maps). maps: c colour, n normal, r roughness, m packed occlusion + roughness + metalness
 TEXTURES = {
@@ -28,8 +29,8 @@ TEXTURES = {
     'corrugated': ('ph', 'corrugated_iron', 1024, 'cnm'),
     'roofgravel': ('ph', 'gravel_floor_02', 1024, 'cnm'),
     'rooftiles': ('ph', 'grey_roof_tiles', 1024, 'cnm'),
-    'bark':      ('ph', 'bark_brown_02', 512, 'cn'),
-    'palmbark':  ('ph', 'palm_bark', 512, 'cn'),
+    'bark':      ('ph', 'bark_brown_02', 512, 'cnm'),
+    'palmbark':  ('ph', 'palm_bark', 512, 'cnm'),
     'leaves1':   ('acg', 'LeafSet009', 1024, 'c'),
     'leaves2':   ('acg', 'LeafSet010', 1024, 'c'),
     'glass1':    ('acg', 'Facade001', 1024, 'cnr'),
@@ -66,6 +67,20 @@ SKIES = {
 }
 
 
+# indoors (loaded the first time you walk into a building: rooms.js): colour, bumps, and shade + roughness + height packed
+INDOOR = {
+    'in_planks': 'laminate_floor_02', 'in_oak': 'wood_floor', 'in_tiles': 'large_floor_tiles_02', 'in_vinyl': 'old_linoleum_flooring_01', 'in_checker': 'checkered_pavement_tiles',
+    'in_marble': 'marble_01', 'in_carpet': 'dirty_carpet', 'in_terrazzo': 'terrazzo_tiles', 'in_wall': 'painted_plaster_wall', 'in_panel': 'dark_paneled_wood', 'in_ceiling': 'ceiling_interior', 'in_wtile': 'square_tiled_wall',
+}
+# the ground outdoors is a blend of these, kept as light and dark only (the land's own colour comes from the map): one
+# picture with rock in the red, sand in the green, gravel in the blue; and one more with forest floor, cracked earth and scree
+GROUND = {'splat1': ('rock_face_03', 'coast_sand_01', 'gravel_floor_03'), 'splat2': ('forrest_ground_01', 'brown_mud_dry', 'rocks_ground_02')}
+
+
+# surfaces with real depth (materials.js, DEPTHS): their height goes in the blue of the packed map
+RELIEF = ('sidewalk', 'brickwall', 'siding', 'concwall', 'plaster', 'corrugated', 'roofgravel', 'wood', 'bark', 'palmbark')
+
+
 def get(url):
     os.makedirs(CACHE, exist_ok=True)
     fn = os.path.join(CACHE, url.replace('://', '_').replace('/', '_').replace('?', '_').replace('=', '_')[-150:])
@@ -78,11 +93,17 @@ def get(url):
     return d
 
 
-def save(img, name, size, q=84):
+def height(img, size):
+    a = np.asarray(img.convert('L') if img.mode == 'RGB' else img).astype(np.float32)
+    lo, hi = np.percentile(a, 1), np.percentile(a, 99)
+    return Image.fromarray(np.clip((a - lo) / max(hi - lo, 1) * 255, 0, 255).astype(np.uint8)).resize((size, size), Image.LANCZOS)
+
+
+def save(img, name, size, q=84, sub=-1):
     img = img.convert('RGB')
     if img.size != (size, size):
         img = img.resize((size, size), Image.LANCZOS)
-    img.save(os.path.join(ROOT, 'tex', name + '.jpg'), quality=q, optimize=True, progressive=True)
+    img.save(os.path.join(ROOT, 'tex', name + '.jpg'), quality=q, optimize=True, progressive=True, subsampling=sub)
 
 
 def acg_maps(aid, res='1K'):
@@ -99,7 +120,7 @@ def acg_maps(aid, res='1K'):
 def ph_maps(pid):
     files = json.loads(get(f'https://api.polyhaven.com/files/{pid}'))
     out = {}
-    for key, names in (('c', ('Diffuse', 'diff')), ('n', ('nor_gl',)), ('r', ('Rough', 'rough')), ('m', ('arm', 'ARM'))):
+    for key, names in (('c', ('Diffuse', 'diff')), ('n', ('nor_gl',)), ('r', ('Rough', 'rough')), ('m', ('arm', 'ARM')), ('h', ('Displacement',))):
         for nm in names:
             if nm in files:
                 res = '1k' if '1k' in files[nm] else sorted(files[nm])[0]
@@ -108,14 +129,20 @@ def ph_maps(pid):
     return out
 
 
-def textures():
+def textures(only=None):
     os.makedirs(os.path.join(ROOT, 'tex'), exist_ok=True)
     for name, (src, aid, size, maps) in TEXTURES.items():
+        if only and name not in only:
+            continue
         print(name, aid, flush=True)
         m = acg_maps(aid) if src == 'acg' else ph_maps(aid)
         if 'm' in maps and 'm' not in m and 'r' in m:            # (no packed map to download: pack the separate ones)
             g = lambda k, v: m[k].convert('L').resize((size, size), Image.LANCZOS) if k in m else Image.new('L', (size, size), v)
             m['m'] = Image.merge('RGB', (g('a', 255), g('r', 200), g('t', 0)))
+        if name in RELIEF and 'm' in m and 'h' in m:
+            r, g_, _ = m['m'].convert('RGB').resize((size, size), Image.LANCZOS).split()
+            save(Image.merge('RGB', (r, g_, height(m['h'], size))), f'{name}_m', size, 82, 0)      # (blue at full sharpness)
+            maps = maps.replace('m', '')
         for k in maps:
             if k not in m:
                 print('   missing map', k); continue
@@ -136,6 +163,22 @@ def textures():
             k_ = np.clip((lum(b) - lum(a) - 18) / 60, 0, 1)[..., None]
             e = np.clip(b * k_ * 1.25, 0, 255).astype(np.uint8)
             save(Image.fromarray(e), f'{name}_e', size, 80)
+
+
+def indoor():
+    for name, pid in INDOOR.items():
+        print(name, pid, flush=True); m = ph_maps(pid)
+        save(m['c'], name + '_c', 1024, 80); save(m['n'], name + '_n', 1024, 76)
+        r, g, _ = m['m'].convert('RGB').resize((512, 512), Image.LANCZOS).split(); save(Image.merge('RGB', (r, g, height(m['h'], 512) if 'h' in m else r)), name + '_m', 512, 80, 0)
+
+
+def ground():
+    for name, ids in GROUND.items():
+        ch = []
+        for pid in ids:
+            a = np.asarray(ph_maps(pid)['c'].convert('L').resize((1024, 1024), Image.LANCZOS)).astype(np.float32); lo, hi = np.percentile(a, 0.5), np.percentile(a, 99.5)
+            a = (a - a.mean()) / max(hi - lo, 1) * 235 + 128; ch.append(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)))
+        save(Image.merge('RGB', ch), name + '_w', 1024, 80, 0)
 
 
 def tile_noise(S, n, rng):
@@ -311,6 +354,9 @@ def averages():
 if __name__ == '__main__':
     what = sys.argv[1:] or ['textures', 'skies']
     if 'textures' in what: textures(); drawn(); folds()
+    if 'relief' in what: textures(RELIEF)
+    if 'indoor' in what: indoor()
+    if 'ground' in what: ground()
     if 'drawn' in what: drawn(); folds()
     if 'folds' in what: folds()
     if 'skies' in what: skies()

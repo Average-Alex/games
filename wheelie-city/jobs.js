@@ -56,15 +56,15 @@ function jobGo(p, name) {
 
 // ---------------------------------------------------------------- the app
 function jobsApp() {
-  phoneScreen('💼 Jobs', `${JOB_STATS.done} job${JOB_STATS.done === 1 ? '' : 's'} done · ${money(JOB_STATS.earned)} earned`);
+  phoneScreen('Jobs', `${JOB_STATS.done} job${JOB_STATS.done === 1 ? '' : 's'} done · ${money(JOB_STATS.earned)} earned`);
   if (JOB.on) {
     storeMenu.insertAdjacentHTML('beforeend', `<p><b>Now:</b> ${JOB.title} · ${JOB.note || JOB.stage}</p>`);
     phoneBtn('Quit this job', '', { cls: 'rob', fn: () => { endJob(false, 'You quit'); jobsApp(); } });
   }
   const inCar = !!FOOT.car, stolen = inCar && !FOOT.car.own;
-  phoneBtn('🍔 Food delivery', JOB.on ? '' : 'Start', { sub: 'A real restaurant near you to someone\'s door · by bike, car or on foot · tips for speed', dis: JOB.on, fn: startDelivery });
-  phoneBtn('🚕 Taxi fares', JOB.on ? '' : inCar ? 'Start' : 'need a car', { sub: 'Pick up, drive them across town · drive nicely: speeding and dents cost you the tip', dis: JOB.on || !inCar, fn: startTaxi });
-  phoneBtn('🔧 Chop shop', JOB.on ? '' : stolen ? 'Start' : 'need a stolen car', { sub: stolen ? `They'll pay about ${money(chopValue(FOOT.car))} for this one · lose the cops first` : 'Steal a car, drive it in, get paid in cash (better cars pay more)', dis: JOB.on || !stolen || FOOT.car.kind === 'cop', fn: startChop });
+  phoneBtn(ic('food') + 'Food delivery', JOB.on ? '' : 'Start', { sub: 'A real restaurant near you to someone\'s door · by bike, car or on foot · tips for speed', dis: JOB.on, fn: startDelivery });
+  phoneBtn(ic('taxi') + 'Taxi fares', JOB.on ? '' : inCar ? 'Start' : 'need a car', { sub: 'Pick up, drive them across town · drive nicely: speeding and dents cost you the tip', dis: JOB.on || !inCar, fn: startTaxi });
+  phoneBtn(ic('wrench') + 'Chop shop', JOB.on ? '' : stolen ? 'Start' : 'need a stolen car', { sub: stolen ? `They'll pay about ${money(chopValue(FOOT.car))} for this one · lose the cops first` : 'Steal a car, drive it in, get paid in cash (better cars pay more)', dis: JOB.on || !stolen || FOOT.car.kind === 'cop', fn: startChop });
 }
 function chopValue(u) { return Math.round((CHOP_PRICE[u.T.type] || 1500) * clamp((DRIVE.hp ?? 100) / 100, 0.2, 1) / 10) * 10; }
 
@@ -212,5 +212,5 @@ function drawJobBlips(g, P) {
   const tgt = JOB.stage === 'pickup' ? JOB.pick : JOB.drop; if (!tgt) return;
   const [px, py] = P(tgt.x, tgt.z);
   g.fillStyle = '#ffd24a'; g.strokeStyle = '#1a1400'; g.lineWidth = 3; g.font = '700 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.strokeText('★', px, py); g.fillText('★', px, py);
+  drawIcon(g, 'pin', px, py, 18, '#e2a65a');
 }

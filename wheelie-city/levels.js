@@ -17,14 +17,14 @@ function buildLobby(b) {
   ROOM.kind = 'lobby'; ROOM.box = { x0: -8, x1: 8, z0: -5, z1: 8 };
   const r = mulberry(b.bi * 7 + 3), { x1, z1 } = ROOM.box;
   const dark = r() < 0.35;
-  roomShell(b.bi, dark ? '#2a2a2e' : lvPick(r, ['#e4e0d8', '#d8d4cc', '#c8c0b0']), dark ? '#3a3a40' : lvPick(r, ['#e8e2d2', '#d8dce0', '#efe8dc']), { floor: 'marble', glow: dark ? 0.3 : 0.45, H: 4.6, lights: lvPick(r, ['#fffaf0', '#ffe8c8']) });
+  roomShell(b.bi, dark ? '#2a2a2e' : lvPick(r, ['#e4e0d8', '#d8d4cc', '#c8c0b0']), dark ? '#3a3a40' : lvPick(r, ['#e8e2d2', '#d8dce0', '#efe8dc']), { floor: 'marble', power: dark ? 0.9 : 0.62, H: 4.6, lights: lvPick(r, ['#fffaf0', '#ffe8c8']) });
   // the front desk, a concierge (or a security guard in an office tower)
-  ixBox(3.2, 1.1, 0.8, lvPick(r, ['#3a2a20', '#1a1a1e', '#e8e4dc']), 4.2, 0.55, 2.4);
+  serviceDesk(4.2, 2.4, 3.2, 0.8, { body: lvPick(r, ['walnut', 'black', 'wood']), h: 1.1 }); laptopAt(4.9, 1.12, 2.5, Math.PI); RP('stone').box(3.4, 2.6, 0.05, 4.2, 1.5, z1 - 0.04);
   addRoomPerson(7000 + b.bi, 4.2, 3.2, Math.PI, b.offices ? 'guard' : 'concierge');
   if (b.offices) { const g = ROOM.people[ROOM.people.length - 1]; g.hp = 140; ixArmGuard(g); }
   // seating, plants, a rug
-  ixBox(2.4, 0.45, 0.85, lvPick(r, ['#4a5a6e', '#6e4a3a', '#2a2a2e', '#8a7a62']), -4.6, 0.3, 1.2);
-  ixBox(2.4, 0.6, 0.2, lvPick(r, ['#4a5a6e', '#6e4a3a', '#2a2a2e', '#8a7a62']), -4.6, 0.75, 1.55, false);
+  const sc = lvPick(r, ['#4a5a6e', '#6e4a3a', '#3a3a3e', '#8a7a62']); hmRug(3.6, 3.2, '#6a6258', -5.4, 0.4); hmSofa(-7.3, 0.4, Math.PI / 2, 2.2, sc); hmSofa(-5.2, 2.0, Math.PI, 2.2, sc); prop('modern_coffee_table_01', -5.3, 0, 0.4, 0, { solid: true, alt: () => ixBox(1.1, 0.4, 0.6, '#5a3a24', -5.3, 0.2, 0.4) });
+  for (const [px, pc] of [[-6.6, '#7a4a38'], [-1.8, '#38546a']]) { RP('black').box(0.05, 1.1, 1.5, px < -3 ? -7.96 : 7.96, 2.0, px < -3 ? 0.4 : -1.4); RP(pc).box(0.052, 0.96, 1.36, px < -3 ? -7.955 : 7.955, 2.0, px < -3 ? 0.4 : -1.4); }
   ixPlant(-7.3, -4.3); ixPlant(7.3, -4.3); if (r() < 0.6) ixPlant(-7.3, z1 - 0.6);
   // two elevators on the back wall, with the floor counter over each
   for (const ex of [-3.2, -0.4]) {
@@ -46,7 +46,7 @@ function elevatorMenu(b, cur) {
     e.onclick = () => { closeStoreMenu(); rideElevator(b, f); }; grid.appendChild(e);
   };
   btn('L', 0); for (let f = 2; f <= b.floors; f++) btn(String(f), f);
-  if (towerHelipad(b)) btn('Roof 🚁', 'roof');
+  if (towerHelipad(b)) btn('Roof', 'roof');
   storeMenu.appendChild(grid);
   const c = document.createElement('button'); c.type = 'button'; c.innerHTML = '<span>Stay here</span><span>E</span>'; c.onclick = closeStoreMenu; storeMenu.appendChild(c);
   storeMenu.hidden = false;
@@ -166,19 +166,24 @@ const MALL_FILL = [['Urban Threads', 'clothes'], ['Burger Spot', 'fast_food'], [
 function buildMall(b) {
   ROOM.kind = 'mall'; ROOM.box = { x0: -15, x1: 15, z0: -5, z1: 31 };
   const r = mulberry(b.bi * 17 + 9), { x0, x1, z1 } = ROOM.box;
-  roomShell(b.bi, lvPick(r, ['#e8e4dc', '#d8d0c4', '#c8ccd0', '#ece6da']), lvPick(r, ['#f2efe8', '#e8e4dc', '#dfe4e8']), { floor: lvPick(r, ['marble', 'tiles']), glow: 0.5, H: 9, lights: '#ffffff' });
+  roomShell(b.bi, lvPick(r, ['#e8e4dc', '#d8d0c4', '#c8ccd0', '#ece6da']), lvPick(r, ['#f2efe8', '#e8e4dc', '#dfe4e8']), { floor: lvPick(r, ['marble', 'tiles']), power: 0.8, H: 9, lights: '#fff6e8', fit: 'down' });
   // the upper level: walkways along both sides with glass rails, columns, shops up there too
   for (const s of [-1, 1]) {
-    ixBox(4.2, 0.35, 36, '#e8e4dc', s * 12.9, 4.6, 13, false, 0.45);
+    ixBox(4.2, 0.35, 36, '#d8d4ca', s * 12.9, 4.6, 13, false, 0.45); RP('steel').cyl(0.025, 0.025, 36, s * 10.8, 5.85, 13, Math.PI / 2); for (let q = -4; q < 31; q += 1.8) RP('steel').box(0.03, 1.05, 0.05, s * 10.8, 5.3, q);
     const rail = new THREE.MeshBasicMaterial({ color: '#cfe4ee', transparent: true, opacity: 0.25 }); ROOM.disp.push(rail);
     roomAdd(new THREE.PlaneGeometry(36, 1.0), rail, s * 10.8, 5.3, 13).rotation.y = Math.PI / 2;
     for (let z = -2; z <= 28; z += 7.5) ixCyl(0.3, 0.3, 4.6, '#f2efe8', s * 10.8, 2.3, z, true, 0.45, 14);
   }
   // escalators up the middle, planters and benches
-  const esc = ixBox(1.4, 0.4, 9.5, '#8a8e94', -2.2, 2.3, 14, false, 0.4); esc.rotation.x = -0.5;
-  const esc2 = ixBox(1.4, 0.4, 9.5, '#8a8e94', 2.2, 2.3, 14, false, 0.4); esc2.rotation.x = 0.5;
+  const rise = 4.775, run = 8.2, sl = Math.hypot(rise, run), an = -Math.atan2(rise, run), slab = (w, h, x, up, P) => P(new THREE.BoxGeometry(w, h, sl + 0.3).rotateX(an).toNonIndexed(), x, rise / 2 + up, 10 + run / 2);
+  for (const ex of [-2.2, 2.2]) {
+    slab(1.5, 0.5, ex, -0.42, RP('steel')); slab(1.1, 0.1, ex, -0.12, RP('dark')); for (const q of [-0.62, 0.62]) { slab(0.2, 0.12, ex + q, -0.08, RP('steel')); slab(0.02, 1.0, ex + q, 0.4, RP('glass')); slab(0.09, 0.07, ex + q, 0.92, RP('black')); }
+    for (let n = 0; n < 27; n++) { const f = (n + 0.5) / 27; RP('dark').box(1.02, 0.19, 0.31, ex, f * rise - 0.06, 10 + f * run); RP('steel').box(1.0, 0.012, 0.03, ex, f * rise + 0.04, 10 + f * run - 0.14); }
+    RP('steel').box(1.5, 0.03, 1.0, ex, 0.015, 9.5); }
+  // the bridge they climb to
+  ixBox(21.6, 0.35, 3.2, '#d8d4ca', 0, 4.6, 19.8, false, 0.45); for (const [q, gap] of [[18.24, 1], [21.36, 0]]) for (const [a, e] of gap ? [[-10.8, -3], [-1.4, 1.4], [3, 10.8]] : [[-10.8, 10.8]]) { RP('glass').box(e - a, 0.95, 0.02, (a + e) / 2, 5.28, q); RP('steel').box(e - a, 0.05, 0.06, (a + e) / 2, 5.82, q); for (let x = a; x <= e + 0.01; x += (e - a) / Math.max(1, Math.round((e - a) / 1.8))) RP('steel').box(0.05, 1.05, 0.04, x, 5.3, q); }
   ROOM.solids.push({ x0: -3.0, x1: -1.4, z0: 9.8, z1: 18.2 }, { x0: 1.4, x1: 3.0, z0: 9.8, z1: 18.2 });
-  for (const z of [3, 24]) { ixCyl(1.5, 1.5, 0.6, '#c8c0b0', 0, 0.3, z, true, 0.4, 20); roomAdd(new THREE.SphereGeometry(1.2, 12, 8), roomMat('#3a6a32', 0.3), 0, 1.2, z).scale.set(1, 0.7, 1); }
+  for (const z of [3, 24]) { RP('stone')(latheG([[0, 0], [1.5, 0], [1.52, 0.05], [1.52, 0.5], [1.46, 0.56], [1.3, 0.56], [1.3, 0.48], [0, 0.48]], 48), 0, 0, z); ROOM.solids.push({ x0: -1.5, x1: 1.5, z0: z - 1.5, z1: z + 1.5 }); for (let q = 0; q < 7; q++) prop(q % 2 ? 'potted_plant_02' : 'potted_plant_01', Math.sin(q * 0.9) * (q ? 0.8 : 0), 0.2, z + Math.cos(q * 0.9) * (q ? 0.8 : 0), q * 2, { s: 1.1 + (q % 3) * 0.3 }); }
   for (const [bx, bz] of [[-5, 6], [5, 6], [-5, 21], [5, 21]]) ixBox(2.0, 0.45, 0.6, '#6a4a30', bx, 0.25, bz);
   // the shops: real ones from the map in this building where there are, made-up ones to fill the rest
   const seen = new Set(), real = shopsInBuilding(b.bi).filter((s) => !seen.has(s.name) && seen.add(s.name)).slice(0, 8), fill = MALL_FILL.filter((f) => !seen.has(f[0])).sort(() => r() - 0.5);
@@ -187,12 +192,12 @@ function buildMall(b) {
   for (const side of [-1, 1]) for (const z of [1.5, 9, 16.5, 24]) {
     const sh = shops[i], si = i++, wx = side * (x1 - 0.04), col = lvPick(r, ['#ffd24a', '#ff3d7f', '#3de0ff', '#3dff8a', '#ffffff', '#ff8a3a']);
     // a lit shop interior behind glass, its sign over the front
-    roomAdd(new THREE.PlaneGeometry(5.6, 3.6), roomMat(lvPick(r, ['#f2e6d0', '#e8eef2', '#f2d8d8', '#d8e8d8', '#2a2a30']), 0.9), wx, 1.8, z).rotation.y = -side * Math.PI / 2;
+    roomAdd(new THREE.PlaneGeometry(5.6, 3.1), shopPane(5.6, 3.1, shopRoomOf(sh.kind, si)), wx, 1.65, z).rotation.y = -side * Math.PI / 2; inGroup(wx, 0, z, -side * Math.PI / 2, (P) => { const D = P(si % 3 === 1 ? 'walnut' : 'dark'); D.box(5.9, 0.1, 0.14, 0, 0.05, 0.05); D.box(5.9, 0.9, 0.16, 0, 3.66, 0.06); for (const q of [-2.88, -1.0, 1.0, 2.88]) D.box(0.09, 3.2, 0.12, q, 1.6, 0.05); D.box(5.8, 0.05, 0.1, 0, 2.42, 0.05); for (const q of [-0.12, 0.12]) P('steel').cyl(0.012, 0.012, 0.5, q, 1.1, 0.13); });
     const gl = new THREE.MeshBasicMaterial({ color: '#cfe4ee', transparent: true, opacity: 0.18 }); ROOM.disp.push(gl);
-    roomAdd(new THREE.PlaneGeometry(5.6, 3.6), gl, wx - side * 0.25, 1.8, z).rotation.y = -side * Math.PI / 2;
-    ixSign([sh.name], 4.6, 0.7, '#14151a', col, wx - side * 0.27, 4.0, z, -side * Math.PI / 2);
+    roomAdd(new THREE.PlaneGeometry(5.6, 3.1), gl, wx - side * 0.05, 1.65, z).rotation.y = -side * Math.PI / 2;
+    ixSign([sh.name], 4.6, 0.7, '#14151a', col, wx - side * 0.16, 3.66, z, -side * Math.PI / 2);
     // and a closed shop above, for the look of it
-    roomAdd(new THREE.PlaneGeometry(5.6, 3.2), roomMat(lvPick(r, ['#e8e4dc', '#f2e6d0', '#d8e0e8']), 0.7), wx, 6.6, z).rotation.y = -side * Math.PI / 2;
+    roomAdd(new THREE.PlaneGeometry(5.6, 3.1), shopPane(5.6, 3.1, (si + 5) % 12), wx, 6.45, z).rotation.y = -side * Math.PI / 2;
     const shop = { name: sh.name, kind: sh.kind, bi: (b.bi * 31 + si * 7) % 1e7 };
     addSpot(side * (x1 - 1.4), z, `Enter ${sh.name}`, () => enterMallShop(b, shop, side, z));
   }

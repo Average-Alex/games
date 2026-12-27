@@ -50,15 +50,6 @@ const HM_STYLES = [
   { name: 'boho', floor: 'planks', floorC: ['#9a6a42', '#7a5236'], wall: ['#e8d4bc', '#d8c0a0', '#c8a890'], wood: '#5a3a22', soft: ['#b8603a', '#d8a050', '#6a7a3a'], accent: ['#c8502a', '#3a7a6a', '#e8b030'] },
   { name: 'minimal', floor: 'tiles', floorC: ['#e0ddd6', '#cfcac2'], wall: ['#f8f8f6', '#ececea'], wood: '#c8b090', soft: ['#e8e6e2', '#a8a49c', '#3a3a3e'], accent: ['#1a1a1e', '#c8a040'] },
 ];
-function hmSofa(x, z, ry, len, col, deep = 0.95) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; ROOM.g.add(g);
-  const m = roomMat(col, 0.3);
-  const part = (w, h, d, px, py, pz) => { const geo = new THREE.BoxGeometry(w, h, d); ROOM.disp.push(geo); const me = new THREE.Mesh(geo, m); me.position.set(px, py, pz); g.add(me); };
-  part(len, 0.42, deep, 0, 0.28, 0); part(len, 0.5, 0.22, 0, 0.7, -deep / 2 + 0.11); part(0.22, 0.6, deep, -len / 2 + 0.11, 0.42, 0); part(0.22, 0.6, deep, len / 2 - 0.11, 0.42, 0);
-  for (let i = 0; i < Math.max(2, Math.round(len / 0.8)); i++) part(len / Math.max(2, Math.round(len / 0.8)) - 0.06, 0.12, deep - 0.3, -len / 2 + 0.11 + (i + 0.5) * (len - 0.22) / Math.max(2, Math.round(len / 0.8)), 0.55, 0.06);
-  const c = Math.cos(ry), s = Math.sin(ry), hw = Math.abs(c) * len / 2 + Math.abs(s) * deep / 2, hd = Math.abs(s) * len / 2 + Math.abs(c) * deep / 2;
-  ROOM.solids.push({ x0: x - hw, x1: x + hw, z0: z - hd, z1: z + hd });
-}
 // a painting: an abstract canvas made from the seed (bands, circles, brush strokes), in a frame
 function hmArt(x, y, z, w, h, ry, seed, frame = '#2a2018') {
   const r = mulberry(seed), cv = document.createElement('canvas'); cv.width = 256; cv.height = Math.round(256 * h / w); const c = cv.getContext('2d');
@@ -73,7 +64,7 @@ function hmArt(x, y, z, w, h, ry, seed, frame = '#2a2018') {
   }
   c.globalAlpha = 1;
   const tx = new THREE.CanvasTexture(cv); tx.encoding = THREE.sRGBEncoding; ROOM.disp.push(tx);
-  const mat = new THREE.MeshLambertMaterial({ map: tx, emissive: '#ffffff', emissiveMap: tx, emissiveIntensity: 0.55 }); ROOM.disp.push(mat);
+  const mat = roomLit(new THREE.MeshStandardMaterial({ map: tx, roughness: 0.75 })); ROOM.disp.push(mat);
   const fr = ixBox(ry === Math.PI || ry === 0 ? w + 0.12 : 0.05, h + 0.12, ry === Math.PI || ry === 0 ? 0.05 : w + 0.12, frame, x, y, z, false, 0.3);
   const me = roomAdd(new THREE.PlaneGeometry(w, h), mat, x + (ry === Math.PI / 2 ? 0.03 : ry === -Math.PI / 2 ? -0.03 : 0), y, z + (ry === Math.PI ? -0.03 : ry === 0 ? 0.03 : 0)); me.rotation.y = ry;
   return [fr, me];
@@ -83,18 +74,6 @@ function hmLoot(key, name, lo, hi, mesh, x, z, r) {
   const value = Math.round(lo + r() * (hi - lo));
   ROOM.loot.push({ name, value, mesh: Array.isArray(mesh) ? mesh[mesh.length - 1] : mesh, x, z, key, also: Array.isArray(mesh) ? mesh : null });
 }
-function hmLamp(x, z, col = '#fff0d0') { ixCyl(0.03, 0.03, 1.5, '#2a2a2e', x, 0.75, z, false); roomAdd(new THREE.CylinderGeometry(0.18, 0.26, 0.3, 14, 1, true), ixGlowMat(col), x, 1.6, z); ixCyl(0.2, 0.2, 0.03, '#2a2a2e', x, 0.015, z, true); }
-function hmBed(x, z, ry, w, col, wood) {
-  const L = 2.1;
-  const c = Math.cos(ry), s = Math.sin(ry), hw = Math.abs(c) * w / 2 + Math.abs(s) * L / 2, hd = Math.abs(s) * w / 2 + Math.abs(c) * L / 2;
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; ROOM.g.add(g);
-  const add = (geo, m, px, py, pz) => { ROOM.disp.push(geo); const me = new THREE.Mesh(geo, m); me.position.set(px, py, pz); g.add(me); };
-  add(new THREE.BoxGeometry(w, 0.3, L), roomMat(wood, 0.3), 0, 0.2, 0); add(new THREE.BoxGeometry(w - 0.1, 0.22, L - 0.1), roomMat('#f2f0ea', 0.45), 0, 0.46, 0);
-  add(new THREE.BoxGeometry(w - 0.06, 0.08, L * 0.6), roomMat(col, 0.35), 0, 0.6, 0.35); add(new THREE.BoxGeometry(w, 1.0, 0.1), roomMat(wood, 0.3), 0, 0.6, -L / 2);
-  for (const px of [-w / 4, w / 4]) add(new THREE.BoxGeometry(w / 2 - 0.15, 0.14, 0.4), roomMat('#ffffff', 0.5), px, 0.64, -L / 2 + 0.35);
-  ROOM.solids.push({ x0: x - hw, x1: x + hw, z0: z - hd, z1: z + hd });
-}
-
 // ---------------------------------------------------------------- the homes
 function buildHouse(home, tier) {
   if (tier === 1) { buildHomeRoom(home); ROOM.wealth = 1; return; }
@@ -113,13 +92,13 @@ function buildStrugglingHome(home, r, P) {
   const tv = ixBox(0.55, 0.45, 0.45, '#2a2a2e', -2.8, 0.75, -2.2, false, 0.3); ixBox(0.9, 0.5, 0.5, '#5a3a22', -2.8, 0.25, -2.2);
   hmLoot(home.bi + 'oldtv', 'Old TV', 40, 90, tv, -2.8, -1.7, r);
   // a mattress on the floor, clothes, boxes
-  ixBox(1.5, 0.22, 2.0, '#d8d0c0', x1 - 1.0, 0.11, z1 - 1.2); ixBox(1.4, 0.08, 1.2, P(['#5a6a8a', '#8a4a4a', '#6a7a4a']), x1 - 1.0, 0.26, z1 - 1.0, false);
-  for (let i = 0; i < 6; i++) ixBox(0.4 + r() * 0.3, 0.3 + r() * 0.4, 0.35 + r() * 0.2, P(['#b8946a', '#a8845a', '#c8a47a']), x0 + 0.5 + r() * 2.5, 0.2, z1 - 0.4 - r() * 0.6);
-  for (let i = 0; i < 5; i++) ixBox(0.4, 0.05, 0.3, P(['#3a5a8a', '#8a3a3a', '#e8e4dc', '#2a2a2e']), (r() - 0.5) * 6, 0.03, (r() - 0.5) * 5, false, 0.3);
+  inGroup(x1 - 1.0, 0, z1 - 1.2, Math.PI, (Q) => { Q(fabric('#cfc6b2'))(softBox(1.5, 0.22, 2.0, 0.05, 0.01), 0, 0.12, 0); Q(fabric(P(['#4a5a7a', '#7a4040', '#5e6c44'])))(softBox(1.35, 0.13, 1.1, 0.06, 0.04), 0.08, 0.26, 0.3, 0.15); Q(fabric('#d8d2c2'))(softBox(0.62, 0.14, 0.4, 0.07, 0.04), -0.2, 0.28, -0.72, 0.1); }); ROOM.solids.push({ x0: x1 - 1.75, x1, z0: z1 - 2.2, z1 });
+  for (let i = 0; i < 6; i++) prop('cardboard_box_01', x0 + 0.5 + (i % 3) * 0.55, i > 2 ? 0.34 : 0, z1 - 0.45 - (i % 2) * 0.12, r() * 0.8, { solid: i > 2 ? null : [0.25, 0.25] }); prop('plastic_monobloc_chair_01', 1.0, 0, 1.0, Math.PI); prop('Television_01', x0 + 0.5, 0, -1.4, 1.2); prop('plastic_broom', x1 - 0.3, 0, -2.2, -1.2); prop('metal_toolbox', x0 + 0.5, 0, 0.4, 1);
+  for (let i = 0; i < 5; i++) foldedStack(x1 - 0.5 - r() * 1.2, 0, z1 - 2.5 - r() * 0.5, r() * 6, r, P(['#3a5a8a', '#8a3a3a', '#d8d4cc', '#2a2a2e']), 1 + Math.floor(r() * 3));
   // the kitchenette and a folding table
-  ixBox(2.4, 0.9, 0.6, '#c8c0b0', 3.0, 0.45, -3.6); ixBox(0.7, 1.6, 0.65, '#d8d8d4', 4.6, 0.8, -3.6);
+  hmKitchen(2.6, -4.47, 0, 2.4, '#b8b09c', { fridge: true, island: true }); ROOM.solids.push({ x0: 1.4, x1: 4.6, z0: -4.5, z1: -3.85 }); prop('metal_trash_can', 0.8, 0, -4.1, 0, { s: 0.6 }); prop('trashbag', 0.2, 0, -4.1, 1);
   ixBox(0.9, 0.04, 0.7, '#a8a098', 1.2, 0.72, 0.2, false); ixBox(0.04, 0.7, 0.04, '#5a5a5a', 1.2, 0.36, 0.2);
-  const jar = ixBox(0.12, 0.18, 0.12, '#c8d8d4', 3.2, 0.99, -3.6, false, 0.5);
+  const jar = ixBox(0.12, 0.18, 0.12, '#c8d8d4', 3.2, 1.01, -4.1, false, 0.5);
   hmLoot(home.bi + 'jar', 'Cash jar', 10, 70, jar, 3.2, -3.0, r);
   const ph = ixBox(0.08, 0.01, 0.15, '#141518', 1.2, 0.75, 0.2, false, 0.4);
   hmLoot(home.bi + 'phone', 'Phone', 40, 140, ph, 1.2, -0.3, r);
@@ -137,7 +116,7 @@ function buildWellOffHome(home, r, P) {
   const soft = P(st.soft), acc = P(st.accent), side = r() < 0.5 ? -1 : 1;           // (living room left or right)
   // living room: sectional facing a big TV on the wall, coffee table, rug, lamp
   hmSofa(side * 5.2, 0.8, Math.PI, 3.2, soft); hmSofa(side * 7.4, -0.6, side * Math.PI / 2, 1.8, soft);
-  roomAdd(new THREE.PlaneGeometry(4.2, 3).rotateX(-Math.PI / 2), roomMat(P(st.soft), 0.3), side * 5.4, 0.01, -1.4);
+  hmRug(4.2, 3, P(st.soft), side * 5.4, -1.4);
   ixBox(1.3, 0.38, 0.7, st.wood, side * 5.2, 0.19, -1.4);
   const tv = ixBox(2.2, 1.25, 0.06, '#0c0c10', side * 5.2, 1.6, -4.92, false, 0.2);
   ixBox(2.4, 0.45, 0.45, st.wood, side * 5.2, 0.23, -4.7);
@@ -147,14 +126,14 @@ function buildWellOffHome(home, r, P) {
   hmLoot(home.bi + 'art1', 'Painting', 800, 3000, [a1f, a1], side * 8.3, -2.4, r);
   // kitchen: a run along the other wall with an island and stools, a wine fridge
   const kx = -side * 6.2;
-  ixBox(1.0, 0.92, 6.0, P(['#e8e4dc', '#2a2a2e', '#3a4a5a', st.wood]), -side * 8.4, 0.46, 1.5);
-  ixBox(2.6, 0.95, 1.1, P(['#e8e4dc', '#2a2a2e', st.wood]), kx, 0.47, 1.4); ixBox(2.8, 0.05, 1.3, P(['#f2f0ec', '#3a3a3e', '#d8d0c0']), kx, 0.97, 1.4, false, 0.5);
-  for (let i = -1; i <= 1; i++) ixCyl(0.18, 0.18, 0.7, '#2a2a2e', kx + i * 0.8, 0.35, 0.5, false);
+  hmKitchen(-side * 8.98, 1.2, side * Math.PI / 2, 5.4, P(['#d9d5ca', '#2a2c2e', '#33424e', st.wood]), { fridge: true }); ROOM.solids.push({ x0: Math.min(-side * 9, -side * 8.3), x1: Math.max(-side * 9, -side * 8.3), z0: -2.4, z1: 4.6 });
+  ixBox(2.6, 0.95, 1.1, P(['#e8e4dc', '#2a2a2e', st.wood]), kx, 0.47, 1.4); RP('stone')(bevelBox(2.8, 0.045, 1.3, 0.008), kx, 0.97, 1.4); prop('wooden_bowl_01', kx + 0.6, 0.995, 1.5, 0); for (let i = 0; i < 5; i++) prop(['food_apple_01', 'lemon', 'food_pears_asian_01'][i % 3], kx + 0.6 + (i % 2) * 0.09 - 0.04, 1.03, 1.46 + (i % 3) * 0.05, i); prop('ceramic_vase_01', kx - 0.7, 0.995, 1.4, 0);
+  for (let i = -1; i <= 1; i++) prop('bar_chair_round_01', kx + i * 0.8, 0, 0.5, i, { s: 0.92 });
   const wf = ixBox(0.6, 0.85, 0.6, '#1a1a1e', -side * 8.4, 0.43, 5.0, false, 0.3); roomAdd(new THREE.PlaneGeometry(0.5, 0.7), ixGlowMat('#c8a070'), -side * 8.08, 0.45, 5.0).rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
   hmLoot(home.bi + 'wine', 'Wine collection', 300, 900, wf, -side * 7.6, 5.0, r);
   // dining: a long table and chairs
-  ixBox(2.4, 0.05, 1.0, st.wood, 0, 0.76, 3.6); ROOM.solids.push({ x0: -1.25, x1: 1.25, z0: 3.05, z1: 4.15 });
-  for (let i = -1; i <= 1; i++) for (const s of [-1, 1]) ixBox(0.45, 0.9, 0.45, st.wood, i * 0.8, 0.45, 3.6 + s * 0.85, false);
+  hmTable(0, 3.6, 2.4, 1.0, st.wood); prop('ceramic_vase_02', 0, 0.76, 3.6, 0); for (let i = -1; i <= 1; i++) for (const s of [-1, 1]) RP('china')(latheG(PLATE), i * 0.8, 0.76, 3.6 + s * 0.28); ROOM.solids.push({ x0: -1.25, x1: 1.25, z0: 3.05, z1: 4.15 });
+  for (let i = -1; i <= 1; i++) for (const s of [-1, 1]) prop('dining_chair_02', i * 0.8, 0, 3.6 + s * 0.72, s > 0 ? Math.PI : 0, { s: 0.95 });
   if (r() < 0.6) { const [af, a2] = hmArt(0, 1.9, 6.4, 2.0, 1.2, Math.PI, home.bi * 3 + 2); void af; void a2; }
   // a half wall, then the bedroom at the back
   ixBox(12, 2.4, 0.15, P(st.wall), 0, 1.2, 6.5); ROOM.solids.push({ x0: -6, x1: 6, z0: 6.4, z1: 6.6 });
@@ -189,12 +168,11 @@ function buildMansion(home, r, P) {
   const side = r() < 0.5 ? -1 : 1, gold = '#c8a040';
   // the chandelier: tiers of glowing crystal drops
   const cz = 4;
-  ixCyl(0.03, 0.03, 1.2, gold, 0, 5.9, cz, false);
-  for (let t = 0; t < 3; t++) for (let k = 0; k < 10 + t * 4; k++) { const a = k / (10 + t * 4) * Math.PI * 2, rad = 0.5 + t * 0.35; roomAdd(new THREE.SphereGeometry(0.07, 6, 5), ixGlowMat('#fff4d8'), Math.cos(a) * rad, 5.1 - t * 0.35, cz + Math.sin(a) * rad); }
-  roomAdd(new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), roomMat(P(['#8a2a2a', '#2a3a5a', '#c8b48a']), 0.35), 0, 0.01, cz);
+  prop('Chandelier_02', 0, 4.1, cz, 0, { s: 2.6 }); rmLamp(0, 4.6, cz, '#ffe0b0', 9, true); prop('marble_bust_01', side * 3.4, 1.0, z1 - 1.0, Math.PI, { s: 1.4 }); ixBox(0.5, 1.0, 0.5, '#e8e2d4', side * 3.4, 0.5, z1 - 1.0); hmBooks(-side * 13.9, 12, 5, side, r);
+  hmRug(6, 6, P(['#5a1f20', '#24304a', '#8a7a5c']), 0, cz);
   // the staircase up the back wall to a landing
   for (let i = 0; i < 14; i++) ixBox(3.2, 0.2, 0.42, P(['#f2efe8', '#e8e0d0']), side * 6, 0.1 + i * 0.22, z1 - 7.5 + i * 0.42, i < 2);
-  ixBox(7, 0.25, 3.2, '#f2efe8', side * 6, 3.2, z1 - 1.6, false); ixBox(7, 1.0, 0.06, gold, side * 6, 3.85, z1 - 3.2, false, 0.5);
+  ixBox(7, 0.25, 3.2, '#f2efe8', side * 6, 3.2, z1 - 1.6, false); RP('brass').box(7, 0.05, 0.07, side * 6, 4.3, z1 - 3.2); RP('brass').box(7, 0.03, 0.04, side * 6, 3.42, z1 - 3.2); for (let i = 0; i <= 28; i++) RP('brass').cyl(0.011, 0.011, 0.9, side * 6 - 3.5 + i * 0.25, 3.86, z1 - 3.2);
   ROOM.solids.push({ x0: side * 6 - 1.6, x1: side * 6 + 1.6, z0: z1 - 7.7, z1: z1 });
   if (typeof registerStairs === 'function') registerStairs(side * 6, z1 - 8.4, 0, 1);       // (it goes up: floors.js)
   // the gallery: paintings down the long wall, each worth a lot
@@ -211,13 +189,13 @@ function buildMansion(home, r, P) {
   // the bar with bottles, rare whisky on top
   const bx = -side * 9, bz = 13;
   ixBox(3.5, 1.1, 0.8, '#2a1a12', bx, 0.55, bz); ixBox(3.7, 0.06, 0.95, '#1a1a1e', bx, 1.12, bz, false);
-  for (let i = 0; i < 14; i++) ixCyl(0.05, 0.05, 0.32, P(['#3a6a2a', '#8a4a1a', '#c8a040', '#2a2a2e', '#a83a3a']), bx - 1.6 + i * 0.24, 2.0, bz + 1.3, false, 0.5);
+  for (let i = 0; i < 24; i++) stock()('bottle', [2, i % 8], bx - 1.65 + i * 0.14, 1.85, bz + 1.3, 0.08, 0.3, 0.08, Math.PI, P(['#1c3a18', '#7a3a0a', '#a8721a', '#1a1a1c', '#5a1410']));
   ixBox(3.6, 0.04, 0.3, '#2a1a12', bx, 1.83, bz + 1.3, false);
   const wh = ixCyl(0.06, 0.06, 0.34, '#c8803a', bx + 0.8, 1.32, bz, false, 0.6);
   hmLoot(home.bi + 'whisky', 'Rare whisky', 400, 1500, wh, bx + 0.8, bz - 0.9, r);
   // the indoor pool, sunk into the floor at the front, lit from below
   const plx = -side * 7, plz = 0.5;
-  roomAdd(new THREE.PlaneGeometry(7, 4).rotateX(-Math.PI / 2), ixGlowMat('#3ab0d8'), plx, 0.02, plz);
+  roomAdd(new THREE.PlaneGeometry(7, 4).rotateX(-Math.PI / 2), rmWater(), plx, 0.02, plz);
   for (const [w, d, x, z] of [[7.4, 0.2, plx, plz - 2.1], [7.4, 0.2, plx, plz + 2.1], [0.2, 4.4, plx - 3.6, plz], [0.2, 4.4, plx + 3.6, plz]]) ixBox(w, 0.08, d, '#f2f0ea', x, 0.04, z, false);
   ROOM.solids.push({ x0: plx - 3.5, x1: plx + 3.5, z0: plz - 2, z1: plz + 2 });
   // seating round the chandelier, statues, plants

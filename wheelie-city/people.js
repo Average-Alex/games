@@ -345,6 +345,7 @@ function personPlay(m, name, fade = 0.3, speed = 1) {
   // (no current one known, e.g. dying or a hold-up: fade out whatever was playing, or it keeps its full weight and
   // the two poses blend: a dead body half standing, floating over the ground)
   else for (const k in m.actions) { const o = m.actions[k]; if (o !== a && o.isRunning() && o.getEffectiveWeight() > 0) o.fadeOut(fade); }
-  a.setEffectiveWeight(1); if (!prev) a.fadeIn(fade);
+  // (nothing to fade from: start in the pose, or they stand with their arms out for a moment)
+  a.setEffectiveWeight(1); if (!prev && !(m.folk && !Object.values(m.actions).some((o) => o !== a && o.isRunning()))) a.fadeIn(fade); else if (!prev) m.mixer.update(0);
   m.cur = name;
 }

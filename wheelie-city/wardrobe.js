@@ -135,9 +135,9 @@ function renderWardrobePanel() {
   group('Bottoms colour', WARDROBE_OPTS.legCols.map((c) => [c, c]), LOOK.legsCol, (v) => { LOOK.legsCol = v; }, true);
   group('Shoes', WARDROBE_OPTS.shoes.map((c) => [c, c]), LOOK.shoes, (v) => { LOOK.shoes = v; }, true);
   const turn = document.createElement('div'); turn.className = 'opts turn';
-  for (const [lbl, d] of [['⟲ Turn', 1], ['Turn ⟳', -1]]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = lbl; b.onclick = () => { WARD.spin += d * 0.8; }; turn.appendChild(b); }
+  for (const [lbl, d] of [['turnL', 1], ['turnR', -1]]) { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = ic(lbl); b.setAttribute('aria-label', d > 0 ? 'Turn left' : 'Turn right'); b.onclick = () => { WARD.spin += d * 0.8; }; turn.appendChild(b); }
   P.appendChild(turn);
-  const done = document.createElement('button'); done.type = 'button'; done.className = 'done'; done.textContent = 'DONE'; done.onclick = closeWardrobe;
+  const done = document.createElement('button'); done.type = 'button'; done.className = 'done'; done.textContent = 'Done'; done.onclick = closeWardrobe;
   P.appendChild(done);
 }
 // opts.fromGame: opened from a clothes shop's changing room mid-game; closing goes straight back to the shop

@@ -89,7 +89,7 @@ function phoneBtn(label, right, opts = {}) {
 function phoneScreen(title, sub, back = true) {
   FOOT.menu = true; storeMenu.className = 'phone'; storeMenu.innerHTML = '';
   const t = new Date();
-  storeMenu.insertAdjacentHTML('beforeend', `<div class="ph-bar"><span>${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</span><span>💵 ${money(cash)} · 🏦 ${money(bank)}</span></div>`);
+  storeMenu.insertAdjacentHTML('beforeend', `<div class="ph-bar"><span>${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</span><span><span>${ic('cash')} ${money(cash)}</span><span>${ic('bank')} ${money(bank)}</span></span></div>`);
   if (back) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ph-back'; b.innerHTML = '<span>‹ Phone</span><span></span>'; b.onclick = () => { sfx.tap && sfx.tap(); openPhone(); }; storeMenu.appendChild(b); }
   if (title) storeMenu.insertAdjacentHTML('beforeend', `<h3>${title}</h3>${sub ? `<p>${sub}</p>` : ''}`);
   storeMenu.hidden = false;
@@ -101,22 +101,22 @@ function openPhone() {
   storeMenu.insertAdjacentHTML('beforeend', `<p style="margin:0 4px 4px;opacity:.7">Net worth ${money(netWorth())}${typeof JOB !== 'undefined' && JOB.on ? ` · on a job: ${JOB.title}` : ''}</p>`);
   const grid = document.createElement('div'); grid.className = 'ph-apps'; storeMenu.appendChild(grid);
   const app = (icon, bg, label, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<i style="background:${bg}">${icon}</i><span>${label}</span>`; b.disabled = !!dis; b.onclick = () => { sfx.tap && sfx.tap(); fn(); }; grid.appendChild(b); };
-  app('📇', '#a8264a', 'My guys', () => (typeof guysApp === 'function' ? guysApp() : null));
-  app('💼', '#2a7a4a', 'Jobs', () => (typeof jobsApp === 'function' ? jobsApp() : null));
-  app('🛒', '#c8502a', 'Market', openMarket);
-  app('🏦', '#2a4a8a', 'Bank', bankApp);
-  app('🏠', '#8a5a2a', 'Homes', homesApp);
-  app('🚗', '#8a2a3a', 'Autos', autosApp);
-  app('🚁', '#3a6a8a', 'Aircraft', airShopApp);
-  app('🔑', '#5a4a7a', 'My stuff', myStuffApp);
-  app('✈️', '#1a8aa8', 'Fly to…', travelApp);
-  app('🗺️', '#4a5a3a', 'Map', () => { closeStoreMenu(); toggleMap(); });
+  app(ic('people'), '#6d3b46', 'My guys', () => (typeof guysApp === 'function' ? guysApp() : null));
+  app(ic('jobs'), '#3c5f50', 'Jobs', () => (typeof jobsApp === 'function' ? jobsApp() : null));
+  app(ic('market'), '#8a5638', 'Market', openMarket);
+  app(ic('bank'), '#3a4e6c', 'Bank', bankApp);
+  app(ic('home'), '#7a6448', 'Homes', homesApp);
+  app(ic('car'), '#6a3a3a', 'Autos', autosApp);
+  app(ic('heli'), '#46606e', 'Aircraft', airShopApp);
+  app(ic('key'), '#55505f', 'My stuff', myStuffApp);
+  app(ic('plane'), '#3f6f7c', 'Fly to…', travelApp);
+  app(ic('map'), '#55614a', 'Map', () => { closeStoreMenu(); toggleMap(); });
   phoneBtn('Close', 'T', { fn: closeStoreMenu });
 }
 
 // ---------------------------------------------------------------- bank
 function bankApp() {
-  phoneScreen('🏦 Bank', 'Money in the bank is safe: cash on you is lost if you\'re wasted or busted.');
+  phoneScreen('Bank', 'Money in the bank is safe: cash on you is lost if you\'re wasted or busted.');
   storeMenu.insertAdjacentHTML('beforeend', `<p style="font-size:22px;opacity:1;margin:4px 2px 12px"><b>${money(bank)}</b> <span style="font-size:13px;opacity:.6">in your account</span></p>`);
   const dep = (n) => { n = Math.min(n, cash); if (n <= 0) return; addCash(-n); setBank(bank + n); sfx.cash && sfx.cash(); bankApp(); };
   const wd = (n) => { n = Math.min(n, bank); if (n <= 0) return; setBank(bank - n); addCash(n); sfx.cash && sfx.cash(); bankApp(); };
@@ -157,7 +157,7 @@ function propListings() {
   return list;
 }
 function homesApp() {
-  phoneScreen('🏠 Homes for sale', `Real buildings near you in ${C.name} · buy one and it's yours: sleep, change, park your cars`);
+  phoneScreen('Homes for sale', `Real buildings near you in ${C.name} · buy one and it's yours: sleep, change, park your cars`);
   const list = propListings();
   if (!list.length) storeMenu.insertAdjacentHTML('beforeend', '<p>Nothing for sale round here right now.</p>');
   for (const L of list) {
@@ -206,11 +206,11 @@ function buildMyHome(prop) {
   // living room: a big TV on the left wall, the sofa facing it, rug, coffee table, lamp
   const zL = z0 + D * 0.33;
   ixBox(0.06, H * 0.36, 2.4, '#0c0c10', x0 + 0.05, 1.55, zL, false, 0.15);
-  roomAdd(new THREE.PlaneGeometry(2.25, H * 0.33), ixGlowMat(P(['#2a4a6a', '#3a2a5a', '#1a3a3a'])), x0 + 0.09, 1.55, zL).rotation.y = Math.PI / 2;
+  roomAdd(new THREE.PlaneGeometry(2.25, H * 0.33), (() => { const m = new THREE.MeshBasicMaterial({ map: screenPic(prop.bi), toneMapped: false }); ROOM.disp.push(m); return m; })(), x0 + 0.09, 1.55, zL).rotation.y = Math.PI / 2;
   ixBox(0.45, 0.45, 2.8, wood, x0 + 0.25, 0.23, zL);
   hmSofa(x0 + 4.0, zL, -Math.PI / 2, big ? 3.4 : 2.8, soft);
   if (big) hmSofa(x0 + 2.4, zL + 2.3, Math.PI, 2.0, soft);
-  roomAdd(new THREE.PlaneGeometry(3.4, 3.0).rotateX(-Math.PI / 2), roomMat(P(st.soft), 0.3), x0 + 2.5, 0.01, zL);
+  hmRug(3.4, 3.0, P(st.soft), x0 + 2.5, zL);
   ixBox(0.7, 0.38, 1.3, wood, x0 + 2.4, 0.19, zL);
   hmLamp(x0 + 4.2, zL - 2.0);
   // the bedroom corner: the bed against the back wall, art over it, a wardrobe on the side wall
@@ -224,16 +224,14 @@ function buildMyHome(prop) {
   addSpot(bedX + (big ? 1.2 : 1.0), z1 - 2.7, 'Bed: sleep (heal, lie low)', homeSleep);
   // the kitchen down the right wall, a fridge, an island with stools
   const zg = z0 + 3.6, kz0 = Math.max(z0 + D * 0.5, zg + 2), kz1 = z1 - 1.3, kc = P(['#e8e4dc', '#2a2a2e', '#3a4a5a', wood]);
-  ixBox(0.65, 0.92, kz1 - kz0, kc, x1 - 0.35, 0.46, (kz0 + kz1) / 2); ixBox(0.68, 0.04, kz1 - kz0, P(['#f2f0ec', '#3a3a3e', '#d8d0c0']), x1 - 0.35, 0.94, (kz0 + kz1) / 2, false, 0.5);
-  ixBox(0.04, 0.6, kz1 - kz0, kc, x1 - 0.05, 1.75, (kz0 + kz1) / 2, false);
-  ixBox(0.8, 1.95, 0.75, '#d8dcdf', x1 - 0.45, 0.98, z1 - 0.45);
+  P([0, 1, 2]); hmKitchen(x1 - 0.02, (kz0 + kz1) / 2, -Math.PI / 2, kz1 - kz0, kc, { fridge: true }); ROOM.solids.push({ x0: x1 - 0.7, x1, z0: kz0, z1: z1 - 0.3 });
   if (cat !== 'studio') {
-    ixBox(1.0, 0.95, 2.2, kc, x1 - 2.6, 0.47, (kz0 + kz1) / 2); ixBox(1.2, 0.05, 2.4, '#f2f0ec', x1 - 2.6, 0.97, (kz0 + kz1) / 2, false, 0.5);
-    for (let i = -1; i <= 1; i++) ixCyl(0.18, 0.18, 0.7, '#2a2a2e', x1 - 3.5, 0.35, (kz0 + kz1) / 2 + i * 0.75, false);
+    ixBox(1.0, 0.95, 2.2, kc, x1 - 2.6, 0.47, (kz0 + kz1) / 2); RP('stone')(bevelBox(1.2, 0.045, 2.4, 0.008), x1 - 2.6, 0.97, (kz0 + kz1) / 2); prop('wooden_bowl_01', x1 - 2.6, 0.995, (kz0 + kz1) / 2, 0); prop('food_apple_01', x1 - 2.64, 1.03, (kz0 + kz1) / 2, 0); prop('lemon', x1 - 2.55, 1.03, (kz0 + kz1) / 2 + 0.03, 1);
+    for (let i = -1; i <= 1; i++) prop('bar_chair_round_01', x1 - 3.5, 0, (kz0 + kz1) / 2 + i * 0.75, i, { s: 0.92 });
   }
   // the desk with the laptop, by the door
   ixBox(1.4, 0.75, 0.7, wood, x1 - 1.0, 0.375, z0 + 1.4);
-  roomAdd(new THREE.PlaneGeometry(0.34, 0.22), ixGlowMat('#9ac8ff'), x1 - 1.0, 0.9, z0 + 1.32).rotation.x = -0.25;
+  laptopAt(x1 - 1.0, 0.755, z0 + 1.4, 0); prop('desk_lamp_arm_01', x1 - 0.55, 0.75, z0 + 1.35, 0.5, { s: 0.6 }); shellChair(x1 - 1.0, z0 + 2.1, Math.PI, '#1a1b1d');
   addSpot(x1 - 1.0, z0 + 2.3, 'Laptop: homes, cars, jobs, bank', openPhone);
   // the door to the garage (in an apartment, the building's valet parking)
   ixBox(0.1, 2.5, 2.8, '#9aa0a6', x1 - 0.05, 1.25, zg, false, 0.4);
@@ -245,14 +243,14 @@ function buildMyHome(prop) {
   hmArt(x0 + 0.04, 1.9, zL + 2.6, 1.2, 0.9, Math.PI / 2, prop.bi * 3 + 2);
   if (big) {
     // a chandelier, a gallery wall, a bar cart
-    for (let k = 0; k < 14; k++) { const a = k / 14 * TAU; roomAdd(new THREE.SphereGeometry(0.06, 6, 5), ixGlowMat('#fff4d8'), (x0 + x1) / 2 + Math.cos(a) * 0.6, H - 0.9, z0 + D * 0.45 + Math.sin(a) * 0.6); }
+    prop('Chandelier_02', (x0 + x1) / 2, H - 1.5, z0 + D * 0.45, 0, { s: 1.4 }); rmLamp((x0 + x1) / 2, H - 1.1, z0 + D * 0.45, '#ffdcae', 8, true);
     ixCyl(0.02, 0.02, 0.8, '#c8a040', (x0 + x1) / 2, H - 0.4, z0 + D * 0.45, false);
-    for (let i = 0; i < 6; i++) ixCyl(0.04, 0.04, 0.3, P(['#3a6a2a', '#8a4a1a', '#c8a040', '#a83a3a']), x0 + 0.45 + i * 0.12, 0.95, z0 + 2.4, false, 0.5);
+    for (let i = 0; i < 6; i++) stock()('bottle', [2, i], x0 + 0.45 + i * 0.12, 0.8, z0 + 2.4, 0.075, 0.29, 0.075, 0, P(['#1c3a18', '#7a3a0a', '#a8721a', '#5a1410']));
     ixBox(0.9, 0.8, 0.45, '#2a1a12', x0 + 0.75, 0.4, z0 + 2.4);
   }
   if (cat === 'mansion') {
     const plx = (x0 + x1) / 2 + 1, plz = z0 + D * 0.62;
-    roomAdd(new THREE.PlaneGeometry(6, 3.4).rotateX(-Math.PI / 2), ixGlowMat('#3ab0d8'), plx, 0.02, plz);
+    roomAdd(new THREE.PlaneGeometry(6, 3.4).rotateX(-Math.PI / 2), rmWater(), plx, 0.02, plz);
     for (const [w, dd, x, z] of [[6.4, 0.2, plx, plz - 1.8], [6.4, 0.2, plx, plz + 1.8], [0.2, 3.8, plx - 3.1, plz], [0.2, 3.8, plx + 3.1, plz]]) ixBox(w, 0.08, dd, '#f2f0ea', x, 0.04, z, false);
     ROOM.solids.push({ x0: plx - 3, x1: plx + 3, z0: plz - 1.7, z1: plz + 1.7 });
     ixBox(1.5, 0.3, 2.2, '#0c0c0e', x0 + 3, 0.85, z0 + D * 0.72); ixBox(1.3, 0.04, 0.2, '#f2f2f2', x0 + 3, 1.02, z0 + D * 0.72 - 1.15, false, 0.5);   // the piano
@@ -280,7 +278,7 @@ function homeSleep() {
   }, 1400);
 }
 function garageMenu() {
-  phoneScreen('🔑 Your cars', OWNED.cars.length ? 'Pick one: it\'s waiting out front when you leave' : 'No cars yet: buy one in the Autos app (T)', false);
+  phoneScreen('Your cars', OWNED.cars.length ? 'Pick one: it\'s waiting out front when you leave' : 'No cars yet: buy one in the Autos app (T)', false);
   for (const c of OWNED.cars) phoneBtn(`<span class="ph-swatch" style="background:${c.color}"></span> ${c.name}`, FOOT.pendingCar === c ? 'chosen' : '', { fn: () => { FOOT.pendingCar = c; popup(`Your ${c.name} is out front`, 'good'); closeStoreMenu(); } });
   phoneBtn('Close', 'E', { fn: closeStoreMenu });
 }
@@ -322,7 +320,7 @@ function spawnOwnedCar(c, x, z, here) {
   return u;
 }
 function autosApp(sel) {
-  phoneScreen('🚗 Autos', 'New cars, delivered to the curb next to you, or to your garage');
+  phoneScreen('Autos', 'New cars, delivered to the curb next to you, or to your garage');
   for (const d of DEALER) {
     const P = CAR_PERF[d.type], own = OWNED.cars.filter((c) => c.key === d.key).length;
     phoneBtn(`${d.name}`, money(d.price), { sub: `${d.cls} · top ${Math.round(P.top * 3.6)} km/h · 0-100 in ${(27.8 / (P.acc * 0.82)).toFixed(1)} s${own ? ` · you have ${own}` : ''}`, cls: sel === d.key ? 'on' : '', fn: () => autosPick(d) });
@@ -347,7 +345,7 @@ function buyCar(d, paint) {
 
 // ---------------------------------------------------------------- aircraft of your own
 function airShopApp() {
-  phoneScreen('🚁 Aircraft', 'Flown in for you. Your own aircraft start straight away, and nobody calls the police.');
+  phoneScreen('Aircraft', 'Flown in for you. Your own aircraft start straight away, and nobody calls the police.');
   for (const d of AIR_SHOP) phoneBtn(d.name, money(d.price), { sub: d.note, dis: cash + bank < d.price, fn: () => { if (!payFor(d.price)) return; const a = { id: Date.now().toString(36), key: d.key, kind: d.kind, name: d.name }; OWNED.air.push(a); saveOwned(); closeStoreMenu(); popup(`Bought the ${d.name}!`, 'good'); deliverAircraft(a); } });
 }
 function deliverAircraft(a) {
@@ -377,7 +375,7 @@ function deliverAircraft(a) {
 
 // ---------------------------------------------------------------- my stuff
 function myStuffApp() {
-  phoneScreen('🔑 My stuff', `Net worth ${money(netWorth())}`);
+  phoneScreen('My stuff', `Net worth ${money(netWorth())}`);
   storeMenu.insertAdjacentHTML('beforeend', '<p style="margin-top:6px"><b>Homes</b></p>');
   const homes = myProps();
   if (!homes.length) storeMenu.insertAdjacentHTML('beforeend', `<p>No home in ${C.name} yet (Homes app)</p>`);
@@ -411,7 +409,7 @@ function sellHome(h) {
 
 // ---------------------------------------------------------------- flying to another city
 function travelApp() {
-  phoneScreen('✈️ Fly to…', airborne() ? `Leave ${C.name} behind: you'll come in over the new city, wanted level wiped` : 'Get airborne first: steal (or buy) a plane or helicopter and climb above 60 m');
+  phoneScreen('Fly to…', airborne() ? `Leave ${C.name} behind: you'll come in over the new city, wanted level wiped` : 'Get airborne first: steal (or buy) a plane or helicopter and climb above 60 m');
   if (!airborne() && typeof AIRDATA !== 'undefined' && AIRDATA && AIRDATA.runways.length) {
     const rw = AIRDATA.runways.slice().sort((a, b) => Math.hypot(a.a[0] - S.x, a.a[1] - S.z) - Math.hypot(b.a[0] - S.x, b.a[1] - S.z))[0];
     phoneBtn('GPS to the airport', fmtDist(Math.hypot(rw.a[0] - S.x, rw.a[1] - S.z)), { sub: 'The planes are on the aprons and at the runway ends: you can drive right out onto them', fn: () => { closeStoreMenu(); setDestination(rw.a[0], rw.a[1], `Runway ${rw.ref || ''}`.trim()); } });
@@ -456,8 +454,8 @@ async function flyToCity(key) {
 function drawOwnBlips(g, P) {
   if (!MAP) return;
   g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const h of myProps()) { const [px, py] = P(h.x, h.z); g.fillStyle = '#3dff8a'; g.strokeStyle = '#05140a'; g.lineWidth = 3; g.strokeText('⌂', px, py); g.fillText('⌂', px, py); }
+  for (const h of myProps()) { const [px, py] = P(h.x, h.z); g.fillStyle = '#3dff8a'; g.strokeStyle = '#05140a'; drawIcon(g, 'home', px, py, 15, '#e9e7e1'); }
   for (const u of units) if (u.on && u.owned) { const [px, py] = P(u.x, u.z); g.fillStyle = '#4ab0ff'; g.beginPath(); g.arc(px, py, 3.5, 0, TAU); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1; g.stroke(); }
-  for (const r of AIRCRAFT) if (r.own && r !== FOOT.air) { const [px, py] = P(r.x, r.z); g.fillStyle = '#4ab0ff'; g.strokeStyle = '#05101a'; g.lineWidth = 3; g.strokeText('✈', px, py); g.fillText('✈', px, py); }
+  for (const r of AIRCRAFT) if (r.own && r !== FOOT.air) { const [px, py] = P(r.x, r.z); g.fillStyle = '#4ab0ff'; g.strokeStyle = '#05101a'; drawIcon(g, 'plane', px, py, 16, '#9cc3f0'); }
   if (typeof drawJobBlips === 'function') drawJobBlips(g, P);
 }

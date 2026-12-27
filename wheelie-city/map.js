@@ -442,7 +442,7 @@ function setupMapMaterials() {
   MM.road.color.setScalar(Math.min(8, MM.roadTint * 1.95));
   MM.walk = low ? new THREE.MeshLambertMaterial({ map: MM.concreteTex, vertexColors: true, side: THREE.DoubleSide })
     : new THREE.MeshStandardMaterial({ map: MM.concreteTex, normalMap: TEX.sidewalk_n || null, roughnessMap: TEX.sidewalk_m || null, vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.6 });
-  if (!low) addWetRoad(MM.walk, true);
+  if (!low) { addWetRoad(MM.walk, true); if (TEX.sidewalk_m) relief(MM.walk, 'sidewalk'); }
   MM.curb = low ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
     : nearer(surface(new THREE.MeshStandardMaterial({ map: curbTexture(), vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0, envMapIntensity: 0.5 }), 'concrete', { s: 2, day: [0.28, 0.5], gum: 0.5 }), 0.9966);
   MM.decal = low ? null : roadDecalMat();        // manholes, drains, arrows, skid marks (roads.js)
@@ -475,8 +475,10 @@ function setupMapMaterials() {
   MM.metal = solid('steel', { color: '#8d949a', side: THREE.DoubleSide, roughness: 0.5, metalness: 0.55 });
   MM.pole = solid('post', { color: '#3c3f45', roughness: 0.55, metalness: 0.3 });
   MM.lamp = new THREE.MeshBasicMaterial({ color: night ? '#ffe2a8' : '#d9d4c6', toneMapped: !night }); if (night) MM.lamp.color.multiplyScalar(2.2);   // glowing at night (bloom)
-  MM.trunk = low ? new THREE.MeshLambertMaterial({ map: TEX.bark_c || null, color: '#c8b8a8' }) : new THREE.MeshStandardMaterial({ map: TEX.bark_c || null, normalMap: TEX.bark_n || null, color: '#c8b8a8', roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
-  MM.palmTrunk = low ? new THREE.MeshLambertMaterial({ map: TEX.palmbark_c || null }) : new THREE.MeshStandardMaterial({ map: TEX.palmbark_c || null, normalMap: TEX.palmbark_n || null, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
+  const bark = (t, o) => { const m = new THREE.MeshStandardMaterial({ map: TEX[t + '_c'] || null, normalMap: TEX[t + '_n'] || null, roughnessMap: TEX[t + '_m'] || null, roughness: 1, metalness: 0, side: THREE.DoubleSide, ...o });
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n#ifdef USE_ROUGHNESSMAP\nreflectedLight.indirectDiffuse *= texelRoughness.r; reflectedLight.directDiffuse *= 0.5 + 0.5 * texelRoughness.r;\n#endif'); }; m.customProgramCacheKey = () => 'bark'; return relief(m, t); };
+  MM.trunk = low ? new THREE.MeshLambertMaterial({ map: TEX.bark_c || null, color: '#c8b8a8' }) : bark('bark', { color: '#c8b8a8' });
+  MM.palmTrunk = low ? new THREE.MeshLambertMaterial({ map: TEX.palmbark_c || null }) : bark('palmbark');
   // foliage from real scanned leaves, tinted per tree (instance colour)
   MM.leafTex = leafClusterTex(cityKey === 'van' || cityKey === 'nyc' ? 'maple' : 'round'); MM.needleTex = needleTex(); MM.frondTex = frondTex();
   MM.leaf = foliageMaterial(MM.leafTex);
@@ -488,7 +490,8 @@ function setupMapMaterials() {
   MM.gardenWall = low ? new THREE.MeshLambertMaterial({ map: TEX.plaster_c || null }) : solid('stucco', { color: '#d2ccc2' }, { drip: 0.35 });
   MM.sigBox = solid('post', { color: '#1d1f22', roughness: 0.6 });
   MM.sigOff = solid('hull', { color: '#262626', roughness: 0.3 });
-  MM.sigR = new THREE.MeshBasicMaterial({ color: '#ff2a1a' }); MM.sigY = new THREE.MeshBasicMaterial({ color: '#ffb000' }); MM.sigG = new THREE.MeshBasicMaterial({ color: '#2dff8a' });
+  MM.sigR = new THREE.MeshBasicMaterial({ color: '#ff2a1a' }); MM.sigY = new THREE.MeshBasicMaterial({ color: '#ffb000' }); MM.sigG = new THREE.MeshBasicMaterial({ color: '#2dff8a' }); MM.edge = MM.sigY.clone();
+  if (quality === 'ultra') for (const m of [MM.sigR, MM.sigY, MM.sigG]) m.color.multiplyScalar(3);      // (lamps are brighter than paint: bloom picks them up, atmos.js)
   MM.signs = C.signs.map(([t, c]) => { const tex = signTexture(t, c); return new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); });
   // neon tubes (vertex colour per building), bright enough to bloom
   MM.neon = C.neon || DAY.dyn ? new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, color: new THREE.Color(2.2, 2.2, 2.2) }) : null;
@@ -650,7 +653,7 @@ function disposePart(t, part) {
 }
 function clearTiles() { for (const t of [...tiles.values()]) disposeTile(t); tiles.clear(); liveSignals.clear(); parkedCars.length = 0; TAKEN_PARKED.clear(); }
 function updateTiles(cx, cz, force) {
-  if (!MAP) return;
+  if (!MAP || !MM.landCol) return;          // (the map can be in a moment before its colours and textures are)
   const ti = Math.floor(cx / TILE), tj = Math.floor(cz / TILE), RB = tileRadius(), RD = 1;
   for (const t of [...tiles.values()]) {
     const di = Math.abs(t.i - ti), dj = Math.abs(t.j - tj);
@@ -735,7 +738,7 @@ function buildBase(t) {
       const cc = c0 + c, rr = r0 + r;
       const v = cc >= 0 && rr >= 0 && cc < m.W && rr < m.H ? m.land[rr * m.W + cc] : 0;
       const col = cols[v] || cols[0], k = 0.9 + hash2(cc, rr, 5) * 0.2, o = (r * S + c) * 4;
-      data[o] = clamp(col.r * 255 * k, 0, 255); data[o + 1] = clamp(col.g * 255 * k, 0, 255); data[o + 2] = clamp(col.b * 255 * k, 0, 255); data[o + 3] = 255;
+      data[o] = clamp(col.r * 255 * k, 0, 255); data[o + 1] = clamp(col.g * 255 * k, 0, 255); data[o + 2] = clamp(col.b * 255 * k, 0, 255); data[o + 3] = v === 5 || v === 1 ? 0 : v === 6 ? 60 : 255;          // (alpha: how much of it is natural ground, erosion.js)
     }
     const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
     const mat = addGroundDetail(new THREE.MeshLambertMaterial({ map: tex })); disp.push(tex, mat);
@@ -962,7 +965,7 @@ function buildBase(t) {
     const lift = overRoad.has(b) ? (h >= 6.8 ? Math.min(5.6, h - 3) : Math.max(2.6, h - 0.7)) : 0;
     const band = lift ? lift : shop ? 4.2 : -0.3;
     m.bLift[b] = lift;
-    const spal = C.walls.shop || WALL_DEFAULTS.shop, shopCol = new THREE.Color(spal[Math.floor(hash2(b, 33) * spal.length)]), shopDark = shopCol.clone().multiplyScalar(0.7);
+    const spal = C.walls.shop || WALL_DEFAULTS.shop, shopCol = new THREE.Color(spal[Math.floor(hash2(b, 33) * spal.length)]), shopGrey = shopCol.r * 0.3 + shopCol.g * 0.59 + shopCol.b * 0.11; shopCol.lerp(new THREE.Color(shopGrey, shopGrey, shopGrey), 0.55).multiplyScalar(0.88); const shopDark = shopCol.clone().multiplyScalar(0.7);
     let per = 0, longest = 0, li = 0;
     for (let k = 0; k < n; k++) {
       const k2 = (k + 1) % n, x0 = bxs[k], z0 = bzs[k], x1 = bxs[k2], z1 = bzs[k2], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1e-3;
@@ -1164,7 +1167,7 @@ function buildBase(t) {
     const ln = m.lines[st.line], P = linePoint(ln, st.s, {}), rx = -P.dz, rz = P.dx;
     const y = P.h, cx = P.px + rx * 3.7, cz = P.pz + rz * 3.7, ang = Math.atan2(P.dx, P.dz);
     const plat = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.0, PLAT_LEN), MM.platform); plat.position.set(cx, y + 0.5, cz); plat.rotation.y = ang; plat.receiveShadow = true; g.add(plat); disp.push(plat.geometry);
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, PLAT_LEN), MM.sigY); edge.position.set(cx - rx * 1.6, y + 1.01, cz - rz * 1.6); edge.rotation.y = ang; g.add(edge); disp.push(edge.geometry);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, PLAT_LEN), MM.edge); edge.position.set(cx - rx * 1.6, y + 1.01, cz - rz * 1.6); edge.rotation.y = ang; g.add(edge); disp.push(edge.geometry);
     if (y > -1) { const can = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.3, PLAT_LEN - 6), MM.canopy); can.position.set(P.px + rx * 1.5, y + 5.2, P.pz + rz * 1.5); can.rotation.y = ang; can.castShadow = true; g.add(can); disp.push(can.geometry); }
     // street hall with fare gates, and the escalator up (or down) to the platform
     buildStationHall(st, g, disp, lineObs);
@@ -1332,6 +1335,7 @@ function buildDetail(t) {
       }
     }
   }
+  t.lampAt = lamps;
   if (lamps.length) {
     const pM = new THREE.InstancedMesh(lampPole, MM.pole, lamps.length), hM = new THREE.InstancedMesh(lampHead, MM.lamp, lamps.length), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
     lamps.forEach(([x, z, rot], k) => { q.setFromAxisAngle(Yv, rot); m4.compose(p.set(x, 0, z), q, one); pM.setMatrixAt(k, m4); hM.setMatrixAt(k, m4); });
