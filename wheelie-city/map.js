@@ -428,7 +428,7 @@ function setupMapMaterials() {
   for (const k of Object.keys(MM)) { const v = MM[k]; if (Array.isArray(v)) v.forEach((x) => x.dispose && x.dispose()); else if (v && v.dispose) v.dispose(); delete MM[k]; }
   for (const v of signTexCache.values()) { v.tex.dispose(); v.mat.dispose(); }
   signTexCache.clear();
-  const night = C.night || C.dusk, low = quality === 'low';
+  const night = nightCity(), low = quality === 'low'; DAY.gT = 0;
   // photo surfaces (world.js loads them); canvas fallbacks if they failed to load
   MM.asphalt = TEX.asphalt_c || noiseTexture('#9a9a9a', 0.35, 256, 3, 0.04);
   MM.concreteTex = TEX.sidewalk_c || paverTexture();
@@ -445,8 +445,8 @@ function setupMapMaterials() {
   if (!low) addWetRoad(MM.walk);
   MM.curb = low ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
     : new THREE.MeshStandardMaterial({ map: TEX.sidewalk_c || null, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
-  MM.mark = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#222222' });
-  MM.water = new THREE.MeshStandardMaterial({ color: C.land.water, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.93 });
+  MM.mark = nearer(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: DAY.dyn ? '#000000' : '#222222' }), 0.997); nearer(MM.road, 0.9985);
+  MM.water = streetWater(new THREE.MeshStandardMaterial({ color: C.land.water, roughness: 0.14, metalness: 0.25, transparent: true, opacity: 0.93 }));
   // pitched house roofs: real roof tiles (tinted per house: slate grey and brown, terracotta in the sunny cities)
   MM.tiles = low ? new THREE.MeshLambertMaterial({ map: TEX.rooftiles_c || null, vertexColors: true, side: THREE.DoubleSide })
     : new THREE.MeshStandardMaterial({ map: TEX.rooftiles_c || null, normalMap: TEX.rooftiles_n || null, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, envMapIntensity: 0.5 });
@@ -488,7 +488,8 @@ function setupMapMaterials() {
   MM.sigR = new THREE.MeshBasicMaterial({ color: '#ff2a1a' }); MM.sigY = new THREE.MeshBasicMaterial({ color: '#ffb000' }); MM.sigG = new THREE.MeshBasicMaterial({ color: '#2dff8a' });
   MM.signs = C.signs.map(([t, c]) => { const tex = signTexture(t, c); return new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); });
   // neon tubes (vertex colour per building), bright enough to bloom
-  MM.neon = C.neon ? new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, color: new THREE.Color(2.2, 2.2, 2.2) }) : null;
+  MM.neon = C.neon || DAY.dyn ? new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, color: new THREE.Color(2.2, 2.2, 2.2) }) : null;
+  MM.parts = low ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0.05, envMapIntensity: 0.6 });
   MM.landCol = Object.fromEntries(Object.entries(C.land).map(([k, v]) => [k, new THREE.Color(v)]));
   applyWetness();
 }
@@ -497,17 +498,20 @@ const NEON_COL = ['#ff2d8a', '#36e0ff', '#ffc23a', '#b45cff', '#ff5a2a', '#4dff8
 const WET = { value: 0 };
 function addWetRoad(mat) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.wetK = WET; sh.uniforms.detailMap = { value: detailTex };
+    sh.uniforms.wetK = WET; sh.uniforms.ssrOn = GU.ssrK; sh.uniforms.sheen = SHEEN; sh.uniforms.detailMap = { value: detailTex };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWetUV;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWetUV = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float wetK; uniform sampler2D detailMap; varying vec2 vWetUV;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float wetK, ssrOn, sheen; uniform sampler2D detailMap; varying vec2 vWetUV;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat puddle = smoothstep(0.52, 0.6, texture2D(detailMap, vWetUV * 0.035).g) * wetK;\nroughnessFactor = mix(0.8 + 0.2 * roughnessFactor, mix(0.32, 0.04, puddle), wetK);\ndiffuseColor.rgb *= 1.0 - 0.38 * wetK - 0.2 * puddle;')
       // dry asphalt and concrete barely mirror the sky; wet ones do
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= mix(0.22, 0.6, wetK) + 0.4 * puddle;\n#endif');
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= mix(0.22, 0.6, wetK) + 0.4 * puddle;\n#endif')
+      // (how much of a mirror this spot is, kept in the picture's alpha for the reflections on Ultra: gfx.js)
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 1.0 - step(0.5, ssrOn) * max(wetK * (0.42 + 0.55 * puddle), sheen);');
   };
   mat.customProgramCacheKey = () => 'wet-road';
 }
-function applyWetness() { WET.value = WX.wet; }
+const SHEEN = { value: 0 };             // (street lamps have a faint shine on even a dry road)
+function applyWetness() { WET.value = WX.wet; SHEEN.value = 0.16 * DAY.lit; }
 function acquireSign(key, makeTex, lit) {
   let v = signTexCache.get(key);
   if (!v) {
@@ -854,7 +858,7 @@ function buildBase(t) {
   const STY = Object.keys(FACADE_SIZE);
   const W = Object.fromEntries(STY.map((st) => [st, new GeoBuf(true, true)])), roof = new GeoBuf(true, true), tiles = new GeoBuf(true, true);
   const signs = [], labels = [], domes = [], shopSigns = [];
-  const neon = C.neon && MM.neon ? new GeoBuf(true) : null;
+  const neon = C.neon && MM.neon ? new GeoBuf(true) : null, kit = PARTS_MAX[quality] ? new PartKit() : null;
   // real businesses (shop / cafe / restaurant nodes) matched to the building they're in
   const shopsIn = new Map();
   for (const si of m.tShop.get(t.key) || []) {
@@ -931,6 +935,7 @@ function buildBase(t) {
       const uc = colDark.clone().multiplyScalar(0.6);
       for (const tri of under) for (const k of [tri[0], tri[2], tri[1]]) roof.v(v2[k].x, lift, v2[k].y, 0, -1, 0, uc, v2[k].x / 6, v2[k].y / 6);
     }
+    if (kit) buildParts(kit, { b, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, pitched, lift, dome: fl & 2, area: absA, cx, cz });          // the pieces that make a front of it (modular.js)
     // Vegas: neon bands round the crown of the resort towers and the casino roofs, light strips up tower corners
     if (neon && !pitched && style !== 'house' && (h >= 30 || (absA > 2500 && h >= 9))) {
       const nc = NEON_COL[Math.floor(hash2(b, 61) * NEON_COL.length)], tall = h >= 60;
@@ -1037,6 +1042,8 @@ function buildBase(t) {
   if (neon && !neon.empty) addMesh(neon.build(), MM.neon);
   // shop and neon signs are one draw each: only shown on the tiles near you (updateTiles), unreadable further out
   const near = new THREE.Group(); g.add(near);
+  if (kit && !kit.b.empty) { const geo = kit.b.build(), me = new THREE.Mesh(geo, MM.parts); me.castShadow = me.receiveShadow = true; near.add(me); disp.push(geo); }
+  if (kit && !kit.neon.empty) { const geo = kit.neon.build(); near.add(new THREE.Mesh(geo, MM.neon)); disp.push(geo); }
   for (const s of signs) {
     const geo = new THREE.PlaneGeometry(s.w, s.w * 0.31), me = new THREE.Mesh(geo, MM.signs[s.mat]);
     me.position.set(s.x, s.y, s.z); me.rotation.y = s.rot; near.add(me); disp.push(geo);
@@ -1290,6 +1297,7 @@ function buildDetail(t) {
     const pM = new THREE.InstancedMesh(lampPole, MM.pole, lamps.length), hM = new THREE.InstancedMesh(lampHead, MM.lamp, lamps.length), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
     lamps.forEach(([x, z, rot], k) => { q.setFromAxisAngle(Yv, rot); m4.compose(p.set(x, 0, z), q, one); pM.setMatrixAt(k, m4); hM.setMatrixAt(k, m4); });
     pM.castShadow = true; g.add(pM, hM); disp.push(pM, hM);
+    if (quality !== 'low' && nightCity()) { const geo = lampPools(lamps); disp.push(geo); for (const mt of [poolMaterials().lamp, poolMaterials().haze]) { const me = new THREE.Mesh(geo, mt); me.renderOrder = 1; g.add(me); } }
   }
 
   // Trees: OSM street trees, then parks, forests, yards, and palm-lined streets
@@ -1424,7 +1432,7 @@ function buildDetail(t) {
     const im = new THREE.InstancedMesh(geo, mat, list.length), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), p = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
     list.forEach(([x, z, s, rot], k) => {
       q.setFromAxisAngle(Yv, rot); m4.compose(p.set(x, 0, z), q, sc.set(s * (0.9 + (rot % 0.2)), s, s * (0.9 + ((rot * 7) % 0.2)))); im.setMatrixAt(k, m4);
-      if (palette) { col.set(palette[Math.floor((rot / TAU) * palette.length * 3) % palette.length]).multiplyScalar(C.night ? 0.55 : 0.88 + (rot % 0.18)); im.setColorAt(k, col); }
+      if (palette) { col.set(palette[Math.floor((rot / TAU) * palette.length * 3) % palette.length]).multiplyScalar(!DAY.dyn && C.night ? 0.55 : 0.88 + (rot % 0.18)); im.setColorAt(k, col); }
     });
     im.castShadow = cast; im.receiveShadow = true; if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; g.add(im); disp.push(im);
   };

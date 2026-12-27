@@ -103,7 +103,7 @@ function jetModel(col) {
 }
 function airModel(rec) {
   const col = AIR_PAINTS[Math.floor(Math.abs(Math.sin(rec.x * 12.9 + rec.z * 78.2)) * 1e4) % AIR_PAINTS.length];
-  const m = rec.kind === 'heli' ? heliModel(col) : rec.jet ? jetModel(JET_LIVERY[Math.floor(Math.abs(Math.sin(rec.x * 3.1 + rec.z * 7.7)) * 1e4) % JET_LIVERY.length]) : planeModel(col);
+  const m = rec.fighter ? fighterModel() : rec.kind === 'heli' ? heliModel(col) : rec.jet ? jetModel(JET_LIVERY[Math.floor(Math.abs(Math.sin(rec.x * 3.1 + rec.z * 7.7)) * 1e4) % JET_LIVERY.length]) : planeModel(col);
   Object.assign(rec, m); m.g.userData.tilt = true; scene.add(m.g);
   m.g.position.set(rec.x, rec.y, rec.z); m.g.rotation.y = rec.yaw;
 }
@@ -138,6 +138,7 @@ function placeRealAircraft(data) {
       if (clear(x, z, 6)) AIRCRAFT.push({ kind: 'plane', jet, x, y: 0, z, yaw: Math.atan2(dx, dz), site: 'runway ' + (rw.ref || ''), hp: 100 });
     }
   }
+  addFighters(data, clear);          // (jet.js)
   // parked on the aprons near runways (not every apron: cargo and maintenance aprons stay empty)
   const runwayNear = (x, z) => data.runways.some((rw) => { const [ax, az] = rw.a, [bx, bz] = rw.b, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t) < 1500; });
   // the aprons, biggest first: the big terminal ones get airliners nosed in toward the terminal, the small ones light
@@ -257,7 +258,7 @@ function aircraftNear() {
   let best = null, bd = 1e9;
   for (const r of AIRCRAFT) {
     if (r === FOOT.air || Math.abs(r.y - FOOT.y) > 2.5) continue;
-    const d = Math.hypot(r.x - FOOT.x, r.z - FOOT.z) - (r.jet ? 9 : r.kind === 'plane' ? 3.2 : 2.6);
+    const d = Math.hypot(r.x - FOOT.x, r.z - FOOT.z) - (r.fighter ? 5 : r.jet ? 9 : r.kind === 'plane' ? 3.2 : 2.6);
     if (d < 1.4 && d < bd) { bd = d; best = r; }
   }
   return best;
@@ -273,7 +274,7 @@ function boardAir(rec) {
   if (!rec.own && !rec.started) { rec.needsStart = true; rec.startT = 0; }
   sfx.thump(0.4);
   speedo.hidden = false; camSnap = true;
-  popup(rec.kind === 'heli' ? 'Helicopter · W/S tilt, A/D turn, Space up, Shift down · F to get out once landed' : rec.jet ? 'Airliner · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · lift off at 220 km/h: use the whole runway' : 'Plane · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · take off at 130 km/h', 'good');
+  popup(rec.kind === 'heli' ? 'Helicopter · W/S tilt, A/D turn, Space up, Shift down · F to get out once landed' : rec.fighter ? 'Fighter jet · E missile · hold click: cannon · full throttle: afterburner' : rec.jet ? 'Airliner · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · lift off at 220 km/h: use the whole runway' : 'Plane · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · take off at 130 km/h', 'good');
   if (rec.needsStart) popup(rec.kind === 'heli' ? 'Hold E to start the turbine' : 'Hold E to start the engine', '');
   if (rec.own) return;
   // the crew standing by it react (fight.js); and somebody notices it's gone (the owner at an airfield; the
@@ -284,6 +285,7 @@ function boardAir(rec) {
 function leaveAir() {
   const F = FOOT, a = F.air; if (!a) return;
   const sp = Math.hypot(a.vx || 0, a.vz || 0);
+  if (!a.ground && a.y > 14) { bailOut(); return; }
   if (!a.ground || sp > 2) { popup('Land and stop first'); return; }
   const lx = Math.cos(a.yaw), lz = -Math.sin(a.yaw), off = a.jet ? 4.5 : a.kind === 'plane' ? 1.8 : 2.2;
   F.x = a.x + lx * off; F.z = a.z + lz * off; F.y = a.y; F.yaw = a.yaw; F.camYaw = a.yaw;
@@ -294,8 +296,10 @@ function leaveAir() {
   a.thr = 0; F.air = null; F.fig.g.visible = true; personPlay(F.fig, 'Idle_Loop', 0.2);
   speedo.hidden = true; camSnap = true;
 }
+const Fj2 = (a) => a.fighter && !a.needsStart;
 function airCrash(why) {
   const F = FOOT, a = F.air;
+  gpuBlast(a.x, a.y + 1, a.z, a.jet || a.fighter ? 1.6 : 0.9, (a.vx || 0) * 0.2, 0, (a.vz || 0) * 0.2); sfx.boom && sfx.boom(10); clearDogfight();
   flash(1); S.shake = 0.6; sfx.crash && sfx.crash('car', 1.3); sfx.metal && sfx.metal(1);
   for (let i = 0; i < 14; i++) spawnSmoke(a.x + (Math.random() - 0.5) * 4, a.y + 1 + Math.random() * 2, a.z + (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, 0.15);
   spawnSparks(a.x, a.y + 1, a.z, a.vx || 0, a.vz || 0, 40);
@@ -312,12 +316,12 @@ function airCrash(why) {
 // ---------------------------------------------------------------- flying
 function airStep(d) {
   const F = FOOT, a = F.air, heli = a.kind === 'heli';
-  F.fire = false;
+  a.trigger = F.fireHeld; F.fire = false;
   const W = keys.has('KeyW'), Sk = keys.has('KeyS'), A = keys.has('KeyA'), Dk = keys.has('KeyD'), up = keys.has('Space'), down = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const mx = AIR.mx, my = AIR.my; AIR.mx = 0; AIR.my = 0;
   if (a.needsStart) { if (typeof airStartStep === 'function') airStartStep(a, d); else a.needsStart = false; }
   else a.spin = Math.min(1, a.spin + d / (heli ? 3.5 : 1.2));
-  const prevY = a.y;
+  const prevY = a.y, g0 = GH(a.x, a.z);
   if (heli) {
     // tilt to move, turn on the spot, collective up and down; it only lifts once the rotor's up to speed
     const lift = a.spin > 0.9;
@@ -335,8 +339,8 @@ function airStep(d) {
     // throttle and airspeed; bank to turn; below ~110 km/h it stalls and sinks
     a.thr = clamp(a.thr + ((W ? 1 : 0) - (Sk ? 1 : 0)) * d * 0.55, 0, 1);
     const pitchIn = (up ? 1 : 0) - (down ? 1 : 0) + clamp(my * 0.012, -1, 1), rollIn = (Dk ? 1 : 0) - (A ? 1 : 0) + clamp(mx * 0.012, -1, 1);
-    const J = a.jet, Vs = J ? 55 : 31;
-    a.v += (a.thr * a.spin * (J ? 7.5 : 13) - (J ? 0.00032 : 0.0026) * a.v * a.v - 9.8 * Math.sin(a.pitch) - (a.ground && Sk && a.thr === 0 ? 7 : 0) - (a.ground ? 0.6 : 0)) * d;
+    const J = a.jet, Fj = a.fighter, Vs = Fj ? 60 : J ? 55 : 31;
+    a.v += (a.thr * a.spin * (Fj ? (a.thr > 0.85 ? 27 : 17) : J ? 7.5 : 13) - (Fj ? 0.0004 : J ? 0.00032 : 0.0026) * a.v * a.v - 9.8 * Math.sin(a.pitch) - (a.ground && Sk && a.thr === 0 ? 7 : 0) - (a.ground ? 0.6 : 0)) * d;
     a.v = Math.max(0, a.v);
     if (a.ground) {
       a.roll *= Math.exp(-6 * d);
@@ -344,17 +348,23 @@ function airStep(d) {
       a.pitch = a.v > Vs + 3 && pitchIn > 0 ? Math.min(J ? 0.12 : 0.22, a.pitch + pitchIn * 0.5 * d) : Math.max(0, a.pitch - d * 0.4);
       if (a.pitch > 0.08 && a.v > Vs + 5) a.ground = false;                   // rotate and lift off
     } else {
-      a.roll = clamp(a.roll + rollIn * 1.4 * d, -1.1, 1.1); if (!rollIn) a.roll *= Math.exp(-1.2 * d);
-      a.pitch = clamp(a.pitch + pitchIn * 0.85 * d, -0.6, 0.6);
+      a.roll = clamp(a.roll + rollIn * (Fj ? 2.9 : 1.4) * d, Fj ? -1.42 : -1.1, Fj ? 1.42 : 1.1); if (!rollIn) a.roll *= Math.exp(-1.2 * d);
+      a.pitch = clamp(a.pitch + pitchIn * 0.85 * d, Fj ? -1.1 : -0.6, Fj ? 1.1 : 0.6);
       a.yaw -= Math.tan(a.roll) * 9.8 / Math.max(25, a.v) * d;
       if (a.v < Vs) a.pitch -= (Vs - a.v) * 0.025 * d;                     // stalling: the nose drops
     }
     const cp = Math.cos(a.pitch), sink = a.ground ? 0 : Math.max(0, Vs - a.v) * 0.35;
     a.vx = Math.sin(a.yaw) * cp * a.v; a.vz = Math.cos(a.yaw) * cp * a.v; a.vy = Math.sin(a.pitch) * a.v - sink;
     if (a.ground && a.vy < 0) a.vy = 0;
-    AIR.snd.f = 22 + a.thr * 55 * a.spin; AIR.snd.thr = a.thr * a.spin;
+    AIR.snd.f = Fj ? 70 + a.thr * 45 * a.spin : 22 + a.thr * 55 * a.spin; AIR.snd.thr = a.thr * a.spin * (Fj && a.thr > 0.85 ? 1.5 : 1);
   }
   a.x += a.vx * d; a.y += a.vy * d; a.z += a.vz * d;
+  // in the air you hold your real altitude: the hills rise and fall under you (y is height above the ground below)
+  const rise = a.ground || prevY > 0 && a.y <= 0 ? 0 : GH(a.x, a.z) - g0; a.y -= rise;
+  if (!a.ground) {
+    const Tm = TERR[cityKey] && TERR[cityKey].meta.near;
+    if (Tm && (a.x < Tm.x0 || a.x > Tm.x1 || a.z < Tm.z0 || a.z > Tm.z1) && a.y + GH(a.x, a.z) < farHeight(a.x, a.z) + 2) { airCrash('Flew into the mountains'); return; }
+  }
 
   // the ground, roofs, and walls (the rotor and wings need a little room)
   let floor = 0;
@@ -369,7 +379,7 @@ function airStep(d) {
     }
   }
   if (a.y <= floor) {
-    const impact = -(a.vy || 0);
+    const impact = -(a.vy || 0) + Math.max(0, rise / d) * (floor === 0 ? 1 : 0);
     a.y = floor;
     if (impact > (heli ? 7 : 6) || (!heli && Math.abs(a.roll) > 0.5) || (!heli && a.pitch < -0.15)) { airCrash(heli ? 'Crashed the helicopter' : 'Crashed the plane'); return; }
     if (landAt(a.x, a.z) === 1 && floor === 0) { airCrash('Ditched in the water'); return; }
@@ -387,19 +397,25 @@ function airStep(d) {
   // you, along for the ride (the city streams in round you)
   F.x = a.x; F.z = a.z; F.y = a.y; F.yaw = a.yaw;
   const speed = Math.hypot(a.vx, a.vy, a.vz);
-  setSpeedo(speed * 3.6, heli ? 300 : a.jet ? 800 : 400, heli ? a.spin : a.thr, false, `${Math.round(a.y)} m`, a.hp);
+  if (Fj2(a)) { fighterStep(a, d); if (!F.air) return; }
+  setSpeedo(speed * 3.6, heli ? 300 : a.fighter ? 1000 : a.jet ? 800 : 400, heli ? a.spin : a.thr, false, `${Math.round(a.y)} m`, a.hp);
 }
 function airCamera(dt) {
-  const a = FOOT.air, heli = a.kind === 'heli', back = heli ? 15 : a.jet ? 52 : 20, high = heli ? 4.5 : a.jet ? 12 : 4.2;
-  const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
-  const want = tmp2.set(a.x - fx * back, Math.max(a.y + high, 1.5), a.z - fz * back);
+  const a = FOOT.air, heli = a.kind === 'heli', Fj = a.fighter, v = Math.hypot(a.vx || 0, a.vz || 0), fast = Fj ? smooth(80, 260, a.v || 0) : 0;
+  const back = heli ? 15 : Fj ? 19 - fast * 2.5 : a.jet ? 52 : 20, high = heli ? 4.5 : Fj ? 4.6 : a.jet ? 12 : 4.2;
+  const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), ya = a.y + GH(a.x, a.z), cp = Fj ? Math.cos(a.pitch) : 1, sp = Fj ? Math.sin(a.pitch) : 0;
+  // (worked out in real height, not height above the ground, or the view would bob over every hill)
+  const want = tmp2.set(a.x - fx * back * cp, ya + high - sp * back, a.z - fz * back * cp);
+  want.y = Math.max(want.y, GH(want.x, want.z) + 1.5);
   // (a stiffer follow at speed, or the camera falls behind a plane doing 200 km/h)
-  if (camSnap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * (4 + Math.hypot(a.vx || 0, a.vz || 0) * 0.25)));
+  if (camSnap) camPos.copy(want); else { if (Fj) { camPos.x += a.vx * dt; camPos.y += a.vy * dt * (a.ground ? 0 : 1); camPos.z += a.vz * dt; } camPos.lerp(want, 1 - Math.exp(-dt * (Fj ? 5 : 4 + v * 0.25))); }
   camera.position.copy(camPos); camera.up.set(0, 1, 0);
-  const look = tmp.set(a.x + fx * 12, a.y + 1.2 + (heli ? 0 : Math.sin(a.pitch) * 8), a.z + fz * 12);
-  if (camSnap) lookAt.copy(look); else lookAt.lerp(look, 1 - Math.exp(-dt * 8));
+  const ahead = Fj ? 60 : 12, look = tmp.set(a.x + fx * ahead * cp, ya + 1.2 + (heli ? 0 : Fj ? sp * ahead + 1.5 : Math.sin(a.pitch) * 8), a.z + fz * ahead * cp);
+  if (camSnap) lookAt.copy(look); else { if (Fj) { lookAt.x += a.vx * dt; lookAt.y += a.vy * dt; lookAt.z += a.vz * dt; } lookAt.lerp(look, 1 - Math.exp(-dt * 8)); }
   camera.lookAt(lookAt);
-  camera.fov += (72 - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
+  if (Fj) { AIR.camRoll = lerp(AIR.camRoll || 0, a.roll * 0.35, Math.min(1, dt * 4)); camera.rotateZ(-AIR.camRoll); if (a.thr > 0.85 && !a.ground && !reduceMotion) S.shake = Math.max(S.shake, 0.03 + 0.05 * fast); }
+  camera.position.y -= GH(camera.position.x, camera.position.z);
+  camera.fov += (72 + fast * 14 - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
   camSnap = false;
 }
 

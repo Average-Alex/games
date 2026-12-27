@@ -57,7 +57,7 @@ function buildPeds() {
     return;
   }
   if (typeof loadPeople === 'function' && !PEOPLE.failed) loadPeople().then((ok) => { if (ok && MAP) buildPeds(); if (ok && typeof rig !== 'undefined' && rig) attachRiderModel(rig); });
-  const N = quality === 'low' ? 14 : quality === 'ultra' ? 56 : quality === 'high' ? 40 : 28;
+  const N = quality === 'low' ? 14 : quality === 'ultra' ? 84 : quality === 'high' ? 54 : 30;
   for (let i = 0; i < N; i++) {
     const r = mulberry(i * 977 + 13), skin = pick(r, PED_SKIN), top = pick(r, PED_TOP), legs = pick(r, PED_LEGS), hair = pick(r, PED_HAIR);
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
@@ -85,12 +85,13 @@ function spawnPed(p) {
     const idle = Math.random() < 0.22;
     Object.assign(p, { on: true, e: q.e, s: q.s, dir: Math.random() < 0.5 ? 1 : -1, side: Math.random() < 0.5 ? 1 : -1, v: 0.95 + Math.random() * 0.75, knock: null, dodge: 0,
       idle: idle ? 6 + Math.random() * 18 : 0, pose: idle ? pick(Math.random, IDLE_POSES) : 'stand', watch: null, busy: Math.random() < 0.25 ? 'phone' : '',
-      dance: idle && Math.random() < (C.night ? 0.12 : 0.03), hp: 100, dead: false, flee: null, robbed: false, stagger: 0 });
+      dance: idle && Math.random() < (C.night ? 0.12 : 0.03), hp: 100, dead: false, flee: null, robbed: false, stagger: 0, mate: null, jx: 0, jz: 0, want: 0, slow: 1, lat: 0 });
     p.off = R.path ? (Math.random() - 0.5) * 1.2 : MAP.eHW[q.e] + 1.0 + Math.random() * 1.0;
     if (p.model && p.model.age === 'old') p.v = 0.6 + Math.random() * 0.35;
     pedPlace(p);
     if (buildingAt(p.x, p.z, 0.3) >= 0 || hitAt(p.x, p.z, 0.3)) continue;
     p.g.visible = true; p.g.position.set(p.x, p.off > 1.5 ? CURB : 0.03, p.z); p.g.rotation.set(0, p.yaw, 0);
+    if (!idle) maybeMate(p);
     return true;
   }
   return false;
@@ -98,11 +99,11 @@ function spawnPed(p) {
 function pedPlace(p) {
   edgePoint(p.e, p.s, EP);
   const nx = -EP.tz, nz = EP.tx, o = p.off * p.side + p.dodge;
-  p.x = EP.x + nx * o; p.z = EP.z + nz * o; p.yaw = Math.atan2(EP.tx * p.dir, EP.tz * p.dir);
+  p.x = EP.x + nx * o + (p.jx || 0); p.z = EP.z + nz * o + (p.jz || 0); p.yaw = Math.atan2(EP.tx * p.dir * p.v + nx * (p.lat || 0) + (p.wx || 0), EP.tz * p.dir * p.v + nz * (p.lat || 0) + (p.wz || 0));
 }
 function updatePeds(d) {
   if (!MAP) return;
-  updateCalls(d);
+  updateCalls(d); crowdSteer(d);
   const want = peds.length, bx = S.x, bz = S.z, fx = Math.sin(S.psi), fz = Math.cos(S.psi);
   let active = 0;
   for (const p of peds) {
@@ -154,27 +155,33 @@ function updatePeds(d) {
       void nx; void nz;
       p.dodge += clamp(away * 1.8 * p.side - p.dodge, -d * 6, d * 6);
       if (!p.yelled && dist < 5) { p.yelled = true; if (Math.random() < 0.4) say(p, pick(Math.random, PED_DODGE), false); }
-    } else { p.dodge *= Math.exp(-d * 0.8); if (dist > 12) p.yelled = false; }
+    } else { if (p.parent || p.idle > 0) p.dodge *= Math.exp(-d * 0.8); else crowdStep(p, d); if (dist > 12) p.yelled = false; }
     // walk the sidewalk, turning at junctions (a child keeps to their parent's side)
+    // (round a corner: what's left of the way over to the new pavement, walked off at their own pace)
+    if (p.jx || p.jz) { const j = Math.hypot(p.jx, p.jz), k = Math.max(0, j - p.v * 1.15 * d) / j; p.wx = -p.jx / j * p.v * 1.2; p.wz = -p.jz / j * p.v * 1.2; p.jx *= k; p.jz *= k; if (j < 0.1) p.jx = p.jz = p.wx = p.wz = 0; }
     if (p.parent) kidFollow(p);
+    else if (p.mate && mateFollow(p)) { /* beside their friend */ }
     else if (p.idle > 0) p.idle -= d;
     else {
-      p.s += p.v * p.dir * d;
+      p.s += p.v * (p.slow || 1) * p.dir * d * (p.jx || p.jz ? 0.35 : 1);
       const L = MAP.eLen[p.e];
       if (p.s > L || p.s < 0) {
         const node = p.s > L ? MAP.eB[p.e] : MAP.eA[p.e];
         const opts = [];
         for (let k = MAP.adjS[node]; k < MAP.adjS[node + 1]; k++) { const ent = MAP.adj[k], e2 = ent >> 1; if (e2 !== p.e && pedEdge(e2)) opts.push(ent); }
         if (opts.length) {
+          const ox = p.x, oz = p.z; p.jx = p.jz = p.wx = p.wz = 0; p.dodge = 0;
           const ent = opts[Math.floor(Math.random() * opts.length)], e2 = ent >> 1, fromA = (ent & 1) === 0;
           const keepSide = p.side * (p.dir > 0 ? 1 : -1);
           p.e = e2; p.dir = fromA ? 1 : -1; p.s = fromA ? 0.2 : MAP.eLen[e2] - 0.2;
           p.side = keepSide * p.dir;
           const R = RC[MAP.eCls[e2]]; p.off = R.path ? (Math.random() - 0.5) * 1.2 : MAP.eHW[e2] + 1.0 + Math.random();
+          pedPlace(p); p.jx = ox - p.x; p.jz = oz - p.z; if (Math.hypot(p.jx, p.jz) > 26) p.jx = p.jz = 0;
         } else { p.dir = -p.dir; p.s = clamp(p.s, 0, L); }
       }
     }
     pedPlace(p);
+    if (buildingAt(p.x, p.z, 0.15) >= 0 && (p.jx || p.jz)) { p.jx = p.jz = p.wx = p.wz = 0; pedPlace(p); }
     if (buildingAt(p.x, p.z, 0.15) >= 0) { p.dir = -p.dir; p.s += p.dir * 0.5; pedPlace(p); }
     // walk cycle: stride and arm swing grow with pace, hips sway and the shoulders counter-twist; standing still,
     // people are on their phone, texting, arms folded, or watching (and filming) whatever just happened
@@ -219,7 +226,7 @@ function updatePeds(d) {
 function snapPed(p) {
   const q = roadQuery(p.x, p.z, 30, pedEdge);
   if (q.e < 0) { p.on = false; p.g.visible = false; return; }
-  p.e = q.e; p.s = q.s; p.dodge = 0; p.idle = 2;
+  p.e = q.e; p.s = q.s; p.dodge = 0; p.idle = 2; p.mate = null; p.jx = p.jz = p.wx = p.wz = p.lat = 0;
   const R = RC[MAP.eCls[q.e]]; p.off = R.path ? 0 : MAP.eHW[q.e] + 1.4; p.side = q.side;
 }
 function hitPed(p) {

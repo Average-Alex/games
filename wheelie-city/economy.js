@@ -31,6 +31,7 @@ const DEALER = [
 const PAINTS = [['Arctic white', '#eef0f2'], ['Midnight black', '#121316'], ['Racing red', '#c8102e'], ['Ocean blue', '#1f4fa8'], ['Gunmetal', '#4a4e55'], ['Lime', '#7ac232'], ['Sunset orange', '#f26a1b'], ['Champagne', '#c9b58a']];
 const AIR_SHOP = [
   { key: 'skylark', name: 'Skylark light aircraft', kind: 'plane', price: 420000, note: 'delivered to the airport' },
+  { key: 'talon', name: 'Talon fighter jet', kind: 'plane', price: 3400000, note: 'delivered to the runway, armed' },
   { key: 'hummingbird', name: 'Hummingbird helicopter', kind: 'heli', price: 780000, note: 'flown in to a helipad or open ground near you' },
 ];
 const PROP_CATS = [
@@ -198,7 +199,7 @@ function buildMyHome(prop) {
   roomShell(prop.bi, P(st.floorC), P(st.wall), { floor: big ? 'marble' : st.floor, glow: 0.5, H, lights: '#fff6e8', front: cat === 'studio' || cat === 'penthouse' ? 'wall' : 'glass' });
   const soft = P(st.soft), acc = P(st.accent), wood = st.wood;
   // the big window on the back wall, with the city beyond it
-  const wx0 = x0 + W * 0.36, wx1 = x1 - 1.2, winM = new THREE.MeshBasicMaterial({ map: skylineTex(prop.bi, !!C.night), toneMapped: false }); ROOM.disp.push(winM);
+  const wx0 = x0 + W * 0.36, wx1 = x1 - 1.2, winM = new THREE.MeshBasicMaterial({ map: skylineTex(prop.bi, !!C.night || (DAY.dyn && DAY.lit > 0.6)), toneMapped: false }); ROOM.disp.push(winM);
   roomAdd(new THREE.PlaneGeometry(wx1 - wx0, H - 1.3), winM, (wx0 + wx1) / 2, 0.9 + (H - 1.3) / 2, z1 - 0.03).rotation.y = Math.PI;
   for (let x = wx0; x <= wx1 + 0.01; x += (wx1 - wx0) / Math.max(2, Math.round((wx1 - wx0) / 2.2))) ixBox(0.07, H - 1.3, 0.08, '#1a1a1e', x, 0.9 + (H - 1.3) / 2, z1 - 0.06, false);
   ixBox(wx1 - wx0 + 0.1, 0.07, 0.1, '#1a1a1e', (wx0 + wx1) / 2, 0.88, z1 - 0.06, false);
@@ -368,7 +369,7 @@ function deliverAircraft(a) {
     for (let R = 18; !spot && R < 160; R += 10) for (let k = 0; k < 16; k++) { const an = k / 16 * TAU, x = S.x + Math.sin(an) * R, z = S.z + Math.cos(an) * R; if (clear(x, z, 7) && !roadQuery(x, z, 6).in) { spot = { x, y: 0, z, yaw: an, name: 'open ground nearby' }; break; } }
     if (!spot) { popup('Nowhere to land it here: try from somewhere more open', 'bad'); return; }
   }
-  const rec = { kind: a.kind, x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, site: 'owned', hp: 100, own: true, started: true, owned: a, crew: false };
+  const rec = { kind: a.kind, fighter: a.key === 'talon', x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, site: 'owned', hp: 100, own: true, started: true, owned: a, crew: false };
   AIRCRAFT.push(rec); airModel(rec);
   setDestination(spot.x, spot.z, `Your ${a.name}`);
   popup(`Your ${a.name} is waiting at ${spot.name}`, 'good');
@@ -423,7 +424,7 @@ function travelApp() {
 async function flyToCity(key) {
   const a = FOOT.air; if (!a || state !== 'play') return;
   closeStoreMenu();
-  const spec = { kind: a.kind, own: !!a.own, owned: a.owned || null, hp: a.hp };
+  const spec = { kind: a.kind, jet: a.jet, fighter: a.fighter, own: !!a.own, owned: a.owned || null, hp: a.hp };
   travelVeil.innerHTML = `Flying to ${CITIES[key].name}…<small>${C.name} drops away behind you</small>`; travelVeil.hidden = false;
   state = 'travel'; if (document.pointerLockElement) document.exitPointerLock();
   // the aircraft goes with you
@@ -438,8 +439,8 @@ async function flyToCity(key) {
   const sp = spawnPoint(), an = Math.random() * TAU, R = 1500, x = sp[0] + Math.sin(an) * R, z = sp[1] + Math.cos(an) * R, yaw = Math.atan2(sp[0] - x, sp[1] - z);
   FOOT.park = { x: S.x, z: S.z, y: S.y, psi: S.psi };
   if (rig) rig.rider.visible = false;
-  const heli = spec.kind === 'heli', v = heli ? 30 : 52, y = heli ? 160 : 260;
-  const rec = { kind: spec.kind, x, y, z, yaw, site: 'travel', hp: spec.hp, own: spec.own, owned: spec.owned, started: true, crew: false };
+  const heli = spec.kind === 'heli', v = heli ? 30 : spec.fighter ? 150 : spec.jet ? 90 : 52, y = heli ? 160 : 260;
+  const rec = { kind: spec.kind, jet: spec.jet, fighter: spec.fighter, x, y, z, yaw, site: 'travel', hp: spec.hp, own: spec.own, owned: spec.owned, started: true, crew: false };
   airModel(rec); AIRCRAFT.push(rec);
   Object.assign(rec, { vx: Math.sin(yaw) * v, vy: 0, vz: Math.cos(yaw) * v, v, pitch: 0, roll: 0, thr: heli ? 0 : 0.7, ground: false, spin: 1 });
   Object.assign(FOOT, { on: true, store: null, roof: null, car: null, air: rec, x, z, y, yaw, camYaw: yaw, v: 0, downT: 0, busy: null });

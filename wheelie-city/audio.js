@@ -296,6 +296,15 @@ const sfx = (() => {
       noiseHit('highpass', 2500, 0.7, 0.9, 0.001, 0.05); noiseHit('lowpass', 1400, 0.8, 1.0, 0.001, 0.22);
       tone('sine', 140, 45, 0.7, 0.001, 0.16); noiseHit('bandpass', 700, 1.2, 0.18, 0.02, 0.6);
     },
+    // the fighter: a missile leaving the rail, the cannon, an explosion (later and duller the further off), the lock tone
+    missile() { if (!can()) return; const f = noiseHit('bandpass', 700, 0.7, 0.9, 0.02, 1.5); f.frequency.exponentialRampToValueAtTime(2600, ctx.currentTime + 0.25); f.frequency.exponentialRampToValueAtTime(260, ctx.currentTime + 1.5); tone('sine', 110, 40, 0.5, 0.005, 0.35); },
+    cannon() { if (!can()) return; noiseHit('lowpass', 1500, 0.9, 0.55, 0.001, 0.07); tone('square', 95, 50, 0.16, 0.001, 0.06); },
+    boom(d) {
+      if (!can()) return; const t = ctx.currentTime + Math.min(3, d / 700), k = 1 / (1 + d / 420);
+      const f = noiseHit('lowpass', 300 + 2600 * k, 0.6, 1.2 * k + 0.08, 0.004, 1.9, null, t); f.frequency.setValueAtTime(300 + 2600 * k, t); f.frequency.exponentialRampToValueAtTime(90, t + 1.7);
+      tone('sine', 72, 26, 1.0 * k, 0.004, 0.9, null, t); noiseHit('bandpass', 900, 0.8, 0.35 * k, 0.05, 1.1, null, t + 0.05);
+    },
+    lock(on) { if (!can()) return; tone('square', on ? 1500 : 880, null, 0.035, 0.002, on ? 0.12 : 0.05); },
     swing() { if (!can()) return; const f = noiseHit('bandpass', 900, 1.6, 0.16, 0.03, 0.11); f.frequency.exponentialRampToValueAtTime(2400, ctx.currentTime + 0.12); },
     cash() { if (!can()) return; const t = ctx.currentTime; tone('triangle', 1320, null, 0.12, 0.002, 0.12, null, t); tone('triangle', 1760, null, 0.12, 0.002, 0.25, null, t + 0.09); },
     shift() { if (!can()) return; noiseHit('bandpass', 900, 3, 0.05, 0.002, 0.03); },

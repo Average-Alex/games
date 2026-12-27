@@ -82,23 +82,62 @@ function loadTerrain(key) {
   });
 }
 
-const WORLD = { group: new THREE.Group(), terrainMats: [], lodMats: [], lod: [], box: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) };
+const WORLD = { waterT: { value: 0 }, group: new THREE.Group(), terrainMats: [], lodMats: [], lod: [], box: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) };
 scene.add(WORLD.group);
+// 2D noise on three planes, mixed by which way the slope faces, as a height field: its gradient bends the normal
+function mountainShader(sh) {
+  sh.uniforms.mNoise = { value: detailTex }; sh.uniforms.snowY = { value: cityKey === 'van' ? 1050 : 1e6 };
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMP; varying vec3 vMN;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMP = (modelMatrix * vec4(transformed, 1.0)).xyz; vMN = normal;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', [
+    '#include <common>', 'uniform sampler2D mNoise; uniform float snowY; varying vec3 vMP; varying vec3 vMN; float mRock, mSnow;',
+    'float mTex(vec2 p) { return texture2D(mNoise, p).g * 0.6 + texture2D(mNoise, p * 4.3 + 0.37).g * 0.28 + texture2D(mNoise, p * 17.0).r * 0.12; }',
+    'float mH(vec3 p, vec3 w) { return mTex(p.zy * vec2(1.0, 0.45) * 0.0016) * w.x + mTex(p.xz * 0.0016) * w.y + mTex(p.xy * vec2(1.0, 0.45) * 0.0016) * w.z; }'].join('\n'))
+    .replace('#include <map_fragment>', [
+      '#include <map_fragment>',
+      'vec3 mn = normalize(vMN), mw = pow(abs(mn), vec3(4.0)); mw /= mw.x + mw.y + mw.z; float mh = mH(vMP, mw), mf = mH(vMP * 5.0, mw);',
+      'mRock = smoothstep(0.30, 0.52, (1.0 - mn.y) * 1.6 + (mh - 0.5) * 0.7); mSnow = smoothstep(snowY, snowY + 260.0, vMP.y + (mh - 0.5) * 900.0) * (1.0 - smoothstep(0.22, 0.42, 1.0 - mn.y + (mf - 0.5) * 0.25));',
+      'vec3 rockC = mix(vec3(0.095, 0.09, 0.085), vec3(0.30, 0.28, 0.255), smoothstep(0.3, 0.7, mf)) * (0.75 + 0.5 * mh) * mix(vec3(1.0), diffuseColor.rgb / max(0.02, dot(diffuseColor.rgb, vec3(0.333))), 0.45);',
+      'diffuseColor.rgb = mix(diffuseColor.rgb * (0.62 + 0.76 * mf), rockC, mRock * 0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90), mSnow);'].join('\n'))
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(1.0, 0.72, mRock), 0.45, mSnow);')
+    .replace('#include <normal_fragment_maps>', [
+      '#include <normal_fragment_maps>',
+      '{ float e = 9.0, h0 = mH(vMP * 2.0, mw); vec3 gr = vec3(mH(vMP * 2.0 + vec3(e, 0.0, 0.0), mw), mH(vMP * 2.0 + vec3(0.0, e, 0.0), mw), mH(vMP * 2.0 + vec3(0.0, 0.0, e), mw)) - h0;',
+      '  gr -= mn * dot(gr, mn); normal = normalize(normal - (viewMatrix * vec4(gr, 0.0)).xyz * mix(4.0, 11.0, mRock) * (1.0 - 0.6 * mSnow)); }'].join('\n'));
+}
 // Distant ground and mountains fade into the sky colour over tens of kilometres, not the street haze
 function aerialMaterial(map) {
-  const m = new THREE.MeshLambertMaterial({ map, fog: false });
+  // close up the satellite picture is a blur: rock on the steep faces, scree and forest floor between, snow on the
+  // high shoulders (Vancouver's mountains), each with its own roughness and a bumpy surface the light can catch
+  const pbr = quality === 'ultra' || quality === 'high';
+  const m = pbr ? new THREE.MeshStandardMaterial({ map, fog: false, roughness: 1, metalness: 0, envMapIntensity: 0.55 }) : new THREE.MeshLambertMaterial({ map, fog: false });
   m.onBeforeCompile = (sh) => {
+    if (pbr) mountainShader(sh);
     sh.uniforms.aerialCol = { value: scene.fog.color }; sh.uniforms.aerialK = WORLD.aerialK || (WORLD.aerialK = { value: 1 / 30000 });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vDist;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvDist = length(mvPosition.xyz);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 aerialCol; uniform float aerialK; varying float vDist;')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, aerialCol, 1.0 - exp(-vDist * aerialK));');
   };
-  m.customProgramCacheKey = () => 'aerial';
+  m.customProgramCacheKey = () => 'aerial' + (pbr ? 'p' : '');
   return m;
 }
 // Satellite ground: physically based, with the water in the imagery (dark, blue-green) made glossy so seas, the
 // inlet and rivers mirror the sky at a distance the way real water does
+const WAVE_GLSL = 'uniform sampler2D wNoise; uniform float wT; varying vec3 vWP;\nfloat wH(vec2 p) { return texture2D(wNoise, p * 0.0031 + wT * vec2(0.0021, 0.0013)).g + texture2D(wNoise, p * 0.013 - wT * vec2(0.004, -0.0052)).g * 0.45 + texture2D(wNoise, p * 0.047 + wT * vec2(0.011, 0.007)).g * 0.2; }';
+const waveNormal = (k) => '{ float e = 1.6, h0 = wH(vWP.xz); vec2 g = vec2(wH(vWP.xz + vec2(e, 0.0)), wH(vWP.xz + vec2(0.0, e))) - h0; float wd = length(vViewPosition); normal = normalize(normal - (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * ' + k + ' * 1.9 / (1.0 + wd * 0.00022)); }';
+// the water in the street tiles: rippled close up, giving way to the satellite sea under it further off (map.js)
+function streetWater(m) {
+  if (quality === 'low') return m;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.wNoise = { value: detailTex }; sh.uniforms.wT = WORLD.waterT;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + WAVE_GLSL).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + waveNormal('1.0'))
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a *= 1.0 - smoothstep(120.0, 420.0, length(vViewPosition));');
+  };
+  m.customProgramCacheKey = () => 'streetwater';
+  return m;
+}
 function groundMaterial(map, aerial) {
   const low = quality === 'low';
   const m = low ? new THREE.MeshLambertMaterial({ map, fog: !aerial }) : new THREE.MeshStandardMaterial({ map, fog: !aerial, roughness: 0.95, metalness: 0, envMapIntensity: 1 });
@@ -110,11 +149,18 @@ function groundMaterial(map, aerial) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 aerialCol; uniform float aerialK; varying float vDist;')
         .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, aerialCol, 1.0 - exp(-vDist * aerialK));');
     }
+    if (!low) {
+      sh.uniforms.wNoise = { value: detailTex }; sh.uniforms.wT = WORLD.waterT;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      // wind ripples and swell running two ways over the water; far off they average out into a rougher shine
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + WAVE_GLSL)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (water > 0.01) ' + waveNormal('water'));
+    }
     if (!low) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', [
       '#include <roughnessmap_fragment>',
       'vec3 gc = diffuseColor.rgb; float gl = dot(gc, vec3(0.3, 0.59, 0.11));',
       'float water = smoothstep(0.075, 0.035, gl) * smoothstep(-0.004, 0.012, gc.b - gc.r);',
-      'roughnessFactor = mix(roughnessFactor, 0.06, water); diffuseColor.rgb *= 1.0 - 0.5 * water;'].join('\n'))
+      'roughnessFactor = mix(roughnessFactor, 0.17, water); diffuseColor.rgb *= 1.0 - 0.5 * water;'].join('\n'))
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= mix(0.15, 1.0, water);\n#endif');
   };
   m.customProgramCacheKey = () => 'ground-' + (aerial ? 'a' : 'n') + (low ? 'l' : 's');
@@ -156,44 +202,64 @@ function buildTerrain() {
     rim.material.color.copy(texAverage(T.far)).multiplyScalar(0.9); WORLD.terrainMats.push(rim.material);
     rim.position.set((far.x0 + far.x1) / 2, -1.2, (far.z0 + far.z1) / 2); WORLD.group.add(rim);
   }
-  const H = T.h, nx = M.nx, nz = M.nz, step = M.step, stride = quality === 'low' || quality === 'med' ? 2 : 1, CH = 48;
+  // the height grid is 200 m a cell, which draws mountains as smooth tents: on High and Ultra each cell is split, and
+  // ridges and gullies worked out from noise are cut into the slopes (farHeight below)
+  const nx = M.nx, nz = M.nz, H = T.h, fine = quality === 'ultra' ? 3 : quality === 'high' ? 2 : 0, stride = fine ? 1 : 2, CH = 48, n1 = fine || 1, step = M.step * stride / n1;
   const hAt = (i, j) => H[Math.min(nz - 1, j) * nx + Math.min(nx - 1, i)];
-  for (let cj = 0; cj < nz - 1; cj += CH * stride) for (let ci = 0; ci < nx - 1; ci += CH * stride) {
-    const pos = [], nor = [], uvs = [], idx = [];
-    const vid = new Map();
-    const vert = (i, j) => {
-      const key = j * 100000 + i; let v = vid.get(key); if (v !== undefined) return v;
-      const x = M.x0 + i * step, z = M.z0 + j * step, h = hAt(i, j);
-      // normal from the neighbours
-      const hx = hAt(Math.max(0, i - stride), j) - hAt(Math.min(nx - 1, i + stride), j), hz = hAt(i, Math.max(0, j - stride)) - hAt(i, Math.min(nz - 1, j + stride));
-      const n = new THREE.Vector3(hx, 2 * step * stride, hz).normalize();
-      v = pos.length / 3; vid.set(key, v);
-      pos.push(x, h - 0.9, z); nor.push(n.x, n.y, n.z);
-      uvs.push((x - far.x0) / (far.x1 - far.x0), (z - far.z0) / (far.z1 - far.z0));
-      return v;
-    };
-    for (let j = cj; j < Math.min(nz - 1, cj + CH * stride); j += stride) for (let i = ci; i < Math.min(nx - 1, ci + CH * stride); i += stride) {
-      const i1 = Math.min(nx - 1, i + stride), j1 = Math.min(nz - 1, j + stride);
-      const a = hAt(i, j), b = hAt(i1, j), c = hAt(i1, j1), d = hAt(i, j1);
+  for (let cj = 0; cj < nz - 1; cj += CH) for (let ci = 0; ci < nx - 1; ci += CH) {
+    const ca = Math.ceil(Math.min(CH, nx - 1 - ci) / stride) * n1, cb = Math.ceil(Math.min(CH, nz - 1 - cj) / stride) * n1, W = ca + 3;
+    // which cells to draw at all
+    const idx = [], use = new Uint8Array((ca + 1) * (cb + 1)); let any = false;
+    const cells = [];
+    for (let j = 0; j < cb; j += n1) for (let i = 0; i < ca; i += n1) {
+      const gi = ci + i / n1 * stride, gj = cj + j / n1 * stride, a = hAt(gi, gj), b = hAt(gi + stride, gj), c = hAt(gi + stride, gj + stride), d = hAt(gi, gj + stride);
       if (a < 3 && b < 3 && c < 3 && d < 3) continue;          // flat: the plane underneath covers it
       // under the city's own hills (terrain.js) the near ground covers it
-      if (HGT.h && T.near) { const xa = M.x0 + i * step, za = M.z0 + j * step, xb = M.x0 + i1 * step, zb = M.z0 + j1 * step; if (xa > near.x0 && xb < near.x1 && za > near.z0 && zb < near.z1) continue; }
-      const A = vert(i, j), B = vert(i1, j), Cc = vert(i1, j1), D = vert(i, j1);
-      idx.push(A, D, B, B, D, Cc);
+      if (HGT.h && T.near) { const xa = M.x0 + gi * M.step, za = M.z0 + gj * M.step, xb = xa + M.step * stride, zb = za + M.step * stride; if (xa > near.x0 && xb < near.x1 && za > near.z0 && zb < near.z1) continue; }
+      cells.push(i, j); any = true;
     }
-    if (!idx.length) continue;
+    if (!any) continue;
+    const x0 = M.x0 + ci * M.step, z0 = M.z0 + cj * M.step, HH = new Float32Array(W * (cb + 3));
+    for (let j = 0; j < cb + 3; j++) for (let i = 0; i < W; i++) HH[j * W + i] = farHeight(x0 + (i - 1) * step, z0 + (j - 1) * step);
+    const nv = (ca + 1) * (cb + 1), pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uvs = new Float32Array(nv * 2);
+    for (let j = 0, v = 0; j <= cb; j++) for (let i = 0; i <= ca; i++, v++) {
+      const o = (j + 1) * W + i + 1, hx = HH[o - 1] - HH[o + 1], hz = HH[o - W] - HH[o + W], L = Math.hypot(hx, 2 * step, hz), x = x0 + i * step, z = z0 + j * step;
+      pos[v * 3] = x; pos[v * 3 + 1] = HH[o] - 0.9; pos[v * 3 + 2] = z; nor[v * 3] = hx / L; nor[v * 3 + 1] = 2 * step / L; nor[v * 3 + 2] = hz / L;
+      uvs[v * 2] = (x - far.x0) / (far.x1 - far.x0); uvs[v * 2 + 1] = (z - far.z0) / (far.z1 - far.z0);
+    }
+    void use;
+    for (let q = 0; q < cells.length; q += 2) for (let j = cells[q + 1]; j < cells[q + 1] + n1; j++) for (let i = cells[q]; i < cells[q] + n1; i++) { const A = j * (ca + 1) + i, D = A + ca + 1; idx.push(A, D, A + 1, A + 1, D, D + 1); }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     g.setIndex(idx); g.computeBoundingSphere();
     WORLD.group.add(new THREE.Mesh(g, farMat));
   }
 }
+// The far terrain's height at (x, z): smooth between the grid's points, with ridged noise cut into it. Steep, high
+// ground gets the most; the edge of the city's own ground gets none, so the two still meet.
+const RIDGE = (() => { const r = mulberry(909), a = new Float32Array(4096); for (let i = 0; i < 4096; i++) a[i] = r(); return a; })();
+function ridgeNoise(x, z) {
+  let s = 0, amp = 0.5, w = 1;
+  for (let o = 0; o < 4; o++) {
+    const x0 = Math.floor(x), z0 = Math.floor(z), fx = x - x0, fz = z - z0, ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz), at = (i, j) => RIDGE[((z0 + j) & 63) * 64 + ((x0 + i) & 63)];
+    const v = lerp(lerp(at(0, 0), at(1, 0), ux), lerp(at(0, 1), at(1, 1), ux), uz), k = (1 - Math.abs(v * 2 - 1)); s += k * k * amp * w; w = Math.min(1, k * 1.6); amp *= 0.5; const t = x * 1.7 + z * 1.1; z = z * 1.7 - x * 1.1 + 3.7; x = t + 1.3;
+  }
+  return s;
+}
+function farHeight(x, z) {
+  const T = TERR[cityKey]; if (!T) return 0;
+  const M = T.meta, H = T.h, nx = M.nx, nz = M.nz, fx = clamp((x - M.x0) / M.step, 0, nx - 1.001), fz = clamp((z - M.z0) / M.step, 0, nz - 1.001), i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, k = j * nx + i;
+  const a = H[k], b = H[k + 1], c = H[k + nx], d = H[k + nx + 1], h = lerp(lerp(a, b, tx), lerp(c, d, tx), tz);
+  if (quality !== 'ultra' && quality !== 'high') return h;
+  const rise = Math.max(a, b, c, d) - Math.min(a, b, c, d); if (rise < 12 || h < 4) return h;
+  let e = 1; const N = M.near; if (N) { const dx = Math.max(N.x0 - x, x - N.x1, 0), dz = Math.max(N.z0 - z, z - N.z1, 0); e = clamp(Math.hypot(dx, dz) / 700, 0, 1); }
+  return h + (ridgeNoise(x / 620, z / 620) - 0.42) * Math.min(170, rise * 1.25) * e * Math.min(1, h / 60);
+}
 function updateTerrainLook() {
   if (!WORLD.aerialK) WORLD.aerialK = { value: 1 / 30000 };
   // clear air: mountains 15-25 km away stay crisp but blue; rain and fog swallow them
-  WORLD.aerialK.value = (1 / 45000) * (1 + 1.2 * WX.cloud) * (1 + 6 * WX.rain) * (1 + 40 * WX.fog * WX.fog) * (C.night ? 2.5 : 1);
+  WORLD.aerialK.value = (1 / 45000) * (1 + 1.2 * WX.cloud) * (1 + 6 * WX.rain) * (1 + 40 * WX.fog * WX.fog) * (DAY.dyn ? lerp(1, 2.5, DAY.n) : C.night ? 2.5 : 1);
+  if (GFX.on) WORLD.aerialK.value = 0;              // (gfx.js hazes everything by its depth instead)
 }
 
 // ---------------------------------------------------------------- far skyline
@@ -280,9 +346,11 @@ function setupWorld() {
   bakeLandmarks();        // each one onto the hills, whole (terrain.js)
   buildTerrain();
   buildSkyline();
+  setupForest();          // trees on the far woods and mountainsides (gfx.js)
   updateTerrainLook();
 }
 function updateWorld() {
+  WORLD.waterT.value = simTime;
   // keep the plain filler under the camera (used only when there is no imagery)
   if (ground.visible) { ground.position.x = camera.position.x; ground.position.z = camera.position.z; }
   // far blocks past ~9 km are lost in the haze: skip them
@@ -343,7 +411,7 @@ function composedFacade(style, city, seed) {
   if (nimg) for (let y = 0; y < W; y += th) for (let x = 0; x < W; x += tw) gn.drawImage(nimg, x, y, tw + 1, th + 1);
   gr.fillStyle = 'rgb(225,225,225)'; gr.fillRect(0, 0, W, W);
   gl.fillStyle = '#000'; gl.fillRect(0, 0, W, W);
-  const litShare = city.night ? 0.5 : city.dusk ? 0.35 : 0;
+  const litShare = DAY.dyn ? 0.42 : city.night ? 0.5 : city.dusk ? 0.35 : 0;
   // window: [x, y, w, h] in metres within a bay (y from the top of the floor)
   const win = { house: [0.9, 0.7, 1.6, 1.4], mid: [0.5, 0.6, 2.6, 1.7], brick: [0.95, 0.55, 1.4, 2.0], stone: [1.1, 0.6, 1.6, 2.5], industrial: [0.4, 0.5, 5.2, 1.0] }[style];
   for (let fy = 0; fy < N; fy++) for (let bx = 0; bx < N; bx++) {
@@ -369,7 +437,7 @@ function composedFacade(style, city, seed) {
 }
 // all the facade materials for the current city
 function facadeMaterials() {
-  const out = {}, night = C.night || C.dusk, low = quality === 'low';
+  const out = {}, night = nightCity(), low = quality === 'low';
   const disp = [];
   const mk = (st, maps, look) => {
     const em = night && maps.emissiveMap ? { emissive: '#ffe2b0', emissiveMap: maps.emissiveMap, emissiveIntensity: C.night ? 0.9 : 0.6 } : {};
@@ -382,7 +450,7 @@ function facadeMaterials() {
   };
   for (const [st, [tex, grid]] of Object.entries(PHOTO_FACADE)) {
     const maps = { map: TEX[tex + '_c'] || null, normalMap: TEX[tex + '_n'] || null, roughnessMap: TEX[tex + '_r'] || null, emissiveMap: TEX[tex + '_e'] || null };
-    if (night && grid) { maps.emissiveMap = gridNightTex(grid[0], grid[1], C.night ? 0.28 : 0.2, st.length * 97); disp.push(maps.emissiveMap); }
+    if (night && grid) { maps.emissiveMap = gridNightTex(grid[0], grid[1], DAY.dyn ? 0.26 : C.night ? 0.28 : 0.2, st.length * 97); disp.push(maps.emissiveMap); }
     const glassy = st === 'glass' || st === 'glass2' || st === 'office';
     mk(st, maps, glassy ? [1.0, 0.55, 1.4] : [1.0, 0.0, 0.7]);
   }

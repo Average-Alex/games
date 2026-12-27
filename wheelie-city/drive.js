@@ -61,6 +61,7 @@ function takeCar(u) {
   }
   u.player = true; u.parked = false; u.chasing = false; u.mode = 'free'; u.next = null;
   F.car = u; F.aiming = false;
+  u.push = null; u.vb = null; DRIVE.sp = null;
   Object.assign(DRIVE, { v: 0, steer: 0, yaw: u.yaw, hp: u.carHp ?? 100, rpm: u.needsWire ? 0 : 850, gear: 1, thr: 0 });
   personPlay(F.fig, 'Driving_Loop', 0.2);
   if (u.needsWire) sfx.thump(0.4); else sfx.carStart ? sfx.carStart() : sfx.thump(0.3);
@@ -69,12 +70,12 @@ function takeCar(u) {
 }
 function leaveCar() {
   const F = FOOT, u = F.car; if (!u) return;
-  if (Math.abs(DRIVE.v) > 6) { popup('Slow down to get out'); return; }
+  if (Math.abs(DRIVE.v) > 6 || (u.vb && u.vb.air)) { popup('Slow down to get out'); return; }
   const lx = Math.cos(u.yaw), lz = -Math.sin(u.yaw);
   let x = u.x + lx * 1.6, z = u.z + lz * 1.6;
   if (buildingAt(x, z, 0.3) >= 0) { x = u.x - lx * 1.6; z = u.z - lz * 1.6; }
   u.player = false; u.parked = true; u.v = 0; u.carHp = DRIVE.hp;
-  F.car = null; speedo.hidden = true; F.x = x; F.z = z; F.yaw = u.yaw; F.camYaw = u.yaw;
+  F.car = null; speedo.hidden = true; F.vb = null; F.y = Math.max(0, u.g.position.y - 0.05); F.x = x; F.z = z; F.yaw = u.yaw; F.camYaw = u.yaw;
   F.fig.g.visible = true; personPlay(F.fig, 'Idle_Loop', 0.2);
   camSnap = true;
 }
@@ -83,7 +84,7 @@ function carCorners(u, x, z, yaw) {
   const hw = (u.T.W || 1.9) / 2 - 0.05, hl = (u.T.L || 4.4) / 2 - 0.05, s = Math.sin(yaw), c = Math.cos(yaw);
   return [[hl, 0], [hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [0, hw], [0, -hw]].map(([f, l]) => [x + s * f + c * l, z + c * f - s * l]);
 }
-function carBlocked(u, x, z, yaw) { return carCorners(u, x, z, yaw).some(([px, pz]) => !!hitAt(px, pz, 0.05) || (landAt(px, pz) === 1 && !roadQuery(px, pz, 8).in)); }
+function carBlocked(u, x, z, yaw, h = 0) { return carCorners(u, x, z, yaw).some(([px, pz]) => !!hitAtH(px, pz, 0.05, h) || (h < 0.5 && landAt(px, pz) === 1 && !roadQuery(px, pz, 8).in)); }
 function driveStep(d) {
   const F = FOOT, u = F.car, D = DRIVE, T = u.T;
   F.fire = false;
@@ -101,8 +102,11 @@ function driveStep(d) {
   if (brake) a = D.v > 0.5 ? -12 : wrecked ? 0 : -4.5 * (1 + D.v / 8);
   if (hb) a -= Math.sign(D.v) * 7;
   a -= D.v * Math.abs(D.v) * 0.0025 + Math.sign(D.v) * 0.4;
-  if (!hb && (gas || brake || Math.abs(D.v) > 0.5)) a -= 9.8 * groundSlope(u.x, u.z, D.yaw);     // the hill (terrain.js)
-  D.v += a * d; if (Math.abs(D.v) < 0.05 && !gas && !brake) D.v = 0;
+  // the hill: it rolls away if you let it (Space, the handbrake, holds it). In the air the engine and brakes do nothing
+  const inAir = !!(u.vb && u.vb.air), upH = u.vb ? u.vb.Y - GH(u.x, u.z) : 0, hillA = 9.8 * Math.sin(upH > 1.8 ? 0 : carLie(u.x, u.z, D.yaw, T, _lie).p);
+  if (inAir) a = -D.v * Math.abs(D.v) * 0.0025;
+  else if (!hb && (gas || brake || Math.abs(D.v) > 0.5 || Math.abs(hillA) > 0.55)) a -= hillA;
+  D.v += a * d; if (Math.abs(D.v) < 0.05 && !gas && !brake && (hb || Math.abs(hillA) <= 0.55)) D.v = 0;
   D.v = clamp(D.v, -9, top);
   // revs and gear, for the engine note and the dash (an automatic: up at 6,000, down at 2,500)
   const av = Math.abs(D.v), GEARS = [0, 9, 17, 26, 35, 99];
@@ -116,10 +120,13 @@ function driveStep(d) {
   const maxS = 0.6 / (1 + Math.abs(D.v) / 14);
   D.steer += (steerIn * maxS - D.steer) * Math.min(1, d * 5);
   let yawRate = D.v * Math.tan(D.steer) / (T.wb || 2.7);
-  if (hb && Math.abs(D.v) > 6) { yawRate *= 1.6; S.skid = 0.35; } else S.skid = Math.abs(yawRate * D.v) > 9 ? 0.25 : 0;
+  if (inAir) yawRate *= 0.12;
+  if (hb && !inAir && Math.abs(D.v) > 6) { yawRate *= 1.6; S.skid = 0.35; } else S.skid = !inAir && Math.abs(yawRate * D.v) > 9 ? 0.25 : 0;
   const nyaw = D.yaw - yawRate * d;
   const nx = u.x + Math.sin(nyaw) * D.v * d, nz = u.z + Math.cos(nyaw) * D.v * d;
-  if (carBlocked(u, nx, nz, nyaw)) {
+  // the back or side of a ramp is a wall too
+  const stepUp = !inAir && GH(nx, nz) + RH(nx, nz) - (u.vb ? u.vb.Y : 1e9) > 0.45 + Math.abs(D.v) * d * 1.3;
+  if (stepUp || carBlocked(u, nx, nz, nyaw, upH)) {
     // a wall: crunch and bounce back
     const hit = Math.abs(D.v);
     if (hit > 3) { sfx.metal(Math.min(1, hit / 20)); S.shake = Math.max(S.shake, Math.min(0.5, hit * 0.03)); D.hp -= hit * 1.6; if (hit > 10) spawnSparks(nx, 0.6, nz, 0, 0, 10); }
@@ -131,18 +138,18 @@ function driveStep(d) {
     if (o === u || !o.on) continue;
     // (a box overlap in your car's frame, so a car waiting in the next lane doesn't count)
     const dx = o.x - u.x, dz = o.z - u.z, dd = Math.hypot(dx, dz);
-    if (dd > 8) continue;
+    if (dd > 8 || Math.abs(upH - carUp(o)) > 1.25) continue;          // (over it, or under it)
     const sY = Math.sin(D.yaw), cY = Math.cos(D.yaw), along = dx * sY + dz * cY, lat = dx * cY - dz * sY;
     const oc = Math.abs(Math.cos(o.yaw - D.yaw)), os = Math.abs(Math.sin(o.yaw - D.yaw)), oL = o.T.L || 4.4, oW = o.T.W || 1.9;
     if (Math.abs(along) > ((T.L || 4.4) + oL * oc + oW * os) / 2 * 0.92 || Math.abs(lat) > ((T.W || 1.9) + oW * oc + oL * os) / 2 * 0.92) continue;
-    const rel = Math.abs(D.v - o.v * Math.cos(o.yaw - D.yaw));
+    const rel = carHit(u, o, D, dx, dz);
     if (rel > 2) { sfx.metal(Math.min(1, rel / 18)); D.hp -= rel * 0.8; if (o.kind === 'car') { sfx.horn(o); say(o, pick(Math.random, CURSES), true); } else addHeat(0.6); }
-    o.v *= 0.3; o.hitT = 2; D.v *= 0.55;
+    if (rel > 9) { S.shake = Math.max(S.shake, Math.min(0.5, rel * 0.02)); spawnSparks((u.x + o.x) / 2, 0.7, (u.z + o.z) / 2, 0, 0, 14); }
     u.x -= dx / (dd || 1) * 0.3; u.z -= dz / (dd || 1) * 0.3;
   }
   // people in the way
   const fx = Math.sin(D.yaw), fz = Math.cos(D.yaw);
-  if (Math.abs(D.v) > 2.5) for (const p of peds) {
+  if (Math.abs(D.v) > 2.5 && upH < 1.4) for (const p of peds) {
     if (!p.on || p.dead || p.kid) continue;
     const dx = p.x - u.x, dz = p.z - u.z, along = dx * fx + dz * fz, lat = -dx * fz + dz * fx;
     if (Math.abs(along) < (T.L || 4.4) / 2 + 0.3 && Math.abs(lat) < (T.W || 1.9) / 2 + 0.25 && (p.hitCd || 0) <= 0) {
@@ -158,10 +165,9 @@ function driveStep(d) {
   } else if (D.hp < 40) { D.smokeT += d; if (D.smokeT > 0.25) { D.smokeT = 0; spawnSmoke(u.x + fx * (T.L || 4.4) * 0.38, 1.0, u.z + fz * (T.L || 4.4) * 0.38, 0, 0, 0.75); } }
   // the model, and you in the driver's seat
   const q = roadQuery(u.x, u.z, 12), ry = q.in ? roadY(RC[MAP.eCls[q.e]].rank) : 0;
-  u.g.position.set(u.x, ry, u.z); u.g.rotation.set(0, u.yaw, 0);
-  u.body.rotation.z = -clamp(yawRate * D.v * 0.006, -0.06, 0.06); u.body.rotation.x = clamp(-a * 0.004, -0.04, 0.04);
+  carBody(u, D, d, a, yawRate, ry);         // its height, springs, jumps and landings (physics.js)
   const lx = Math.cos(u.yaw), lz = -Math.sin(u.yaw);
-  F.x = u.x + lx * 0.37; F.z = u.z + lz * 0.37; F.yaw = u.yaw; F.y = ry - 0.45;
+  F.x = u.x + lx * 0.37; F.z = u.z + lz * 0.37; F.yaw = u.yaw; F.y = u.g.position.y - 0.45;
   F.fig.mixer.update(d);
   updateSpeedo();
 }
@@ -277,11 +283,8 @@ function driveCamera(dt) {
   const want = tmp2.set(u.x - fx * back, high + Math.min(1.2, Math.abs(DRIVE.v) * 0.02), u.z - fz * back);
   // keep out of walls
   for (let k = 1; k <= back; k += 0.5) { const px = u.x - fx * k, pz = u.z - fz * k; if (solidBuildingAt(px, pz, 0.3) >= 0) { want.x = u.x - fx * Math.max(1.5, k - 0.6); want.z = u.z - fz * Math.max(1.5, k - 0.6); want.y += 1.2; break; } }
-  if (camSnap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 6));
-  camera.position.copy(camPos); camera.up.set(0, 1, 0);
-  lookAt.lerp(tmp.set(u.x + fx * 6, 1.1, u.z + fz * 6), 1 - Math.exp(-dt * 10));
-  if (camSnap) lookAt.set(u.x + fx * 6, 1.1, u.z + fz * 6);
-  camera.lookAt(lookAt);
+  const cY = u.vb ? u.vb.Y : GH(u.x, u.z), fly = u.vb && u.vb.air ? 0 : 0.6;
+  hillCamera(dt, want.x, cY + want.y, want.z, u.x + fx * 6, cY + 1.1 + Math.tan(DRIVE.pitch || 0) * 6 * fly, u.z + fz * 6, 6, 10);
   camera.fov += ((62 + Math.min(16, Math.abs(DRIVE.v) * 0.4)) - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
   camSnap = false;
 }

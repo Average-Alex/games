@@ -198,7 +198,8 @@ function buildCarModel(type, paint, extra = {}) {
   const G_ = carGeo(type), T = G_.T, g = new THREE.Group(), body = new THREE.Group();
   g.add(body);
   const add = (geo, mat, cast) => { const me = new THREE.Mesh(geo, mat); if (cast) me.castShadow = true; body.add(me); return me; };
-  add(G_.shell, paint, true); add(G_.wheels, carMats.wheel, true); add(G_.lamps, carMats.lamps);
+  add(G_.shell, paint, true); { const wm = add(G_.wheels, carMats.wheel, true); g.add(wm); }          // (on the axles, not the sprung body)
+  add(G_.lamps, carMats.lamps); if (quality !== 'low' && nightCity()) g.add(headBeam(T));
   const out = { g, body, T };
   if (extra.taxi) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.28), carMats.taxi); s.position.set(0, T.roof[2] + 0.16, (T.roof[0] + T.roof[1]) / 2); body.add(s); }
   if (extra.cop) {
@@ -243,14 +244,14 @@ function buildUnitPools() {
   units.length = 0;
   for (const m of carPaint) m.dispose();
   // clear-coated paint: a sharp reflection of the sky over the colour, like a freshly washed car
-  carPaint = C.cars.map((c) => { const m = quality === 'low' ? M(c, 0.32, 0.45) : new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 }); m.vertexColors = true; return m; });
+  carPaint = C.cars.map((c) => shiny((() => { const m = quality === 'low' ? M(c, 0.32, 0.45) : new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.32, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 }); m.vertexColors = true; return m; })()));
   if (copMats) Object.values(copMats).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
   copMats = {
-    body: (() => { const m = quality === 'low' ? M(C.cop.body, 0.32, 0.45) : new THREE.MeshPhysicalMaterial({ color: C.cop.body, roughness: 0.38, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.05 }); m.vertexColors = true; return m; })(), panelMat: M(C.cop.panel, 0.35, 0.4), stripeMat: new THREE.MeshLambertMaterial({ color: C.cop.stripe }),
+    body: (() => { const m = quality === 'low' ? M(C.cop.body, 0.32, 0.45) : new THREE.MeshPhysicalMaterial({ color: C.cop.body, roughness: 0.38, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.05 }); m.vertexColors = true; return shiny(m); })(), panelMat: M(C.cop.panel, 0.35, 0.4), stripeMat: new THREE.MeshLambertMaterial({ color: C.cop.stripe }),
     decalMat: new THREE.MeshBasicMaterial({ map: decalTexture(C.cop.text, C.cop.stripe === C.cop.body ? '#111' : C.cop.stripe), transparent: true, side: THREE.DoubleSide }),
   };
   const types = ['sedan', 'sedan', 'suv', 'hatch', 'suv', 'pickup', 'van', 'sedan'];
-  const nCars = quality === 'low' ? 26 : quality === 'ultra' ? 52 : 38;
+  const nCars = quality === 'low' ? 26 : quality === 'ultra' ? 60 : quality === 'high' ? 44 : 38;
   for (let i = 0; i < nCars; i++) {
     const paintIdx = i % carPaint.length, isTaxi = C.taxi && C.cars[paintIdx] === '#f2c230';
     const type = isTaxi ? 'sedan' : types[i % types.length];
@@ -305,12 +306,7 @@ function laneOffset(e, lane) {
   const o = one ? (k - (n - 1) / 2) * R.lw : (k + 0.5) * R.lw + (n === 1 && !R.hwy ? 0.4 : 0);
   return clamp(o, -m.eHW[e] + 1.1, m.eHW[e] - 1.1);
 }
-function unitPlace(u) {
-  const m = MAP, along = u.dir > 0 ? u.s : m.eLen[u.e] - u.s;
-  edgePoint(u.e, along, EP);
-  const fx = EP.tx * u.dir, fz = EP.tz * u.dir, off = laneOffset(u.e, u.lane);
-  u.x = EP.x - fz * off; u.z = EP.z + fx * off; u.yaw = Math.atan2(fx, fz);
-}
+// (unitPlace: where that puts a car, curves and all: flow.js)
 // Pick the next edge at the junction ahead. Traffic prefers to go straight and keep its street; chasing cops head for you.
 function chooseNext(u) {
   const m = MAP, node = u.dir > 0 ? m.eB[u.e] : m.eA[u.e], back = u.dir > 0 ? u.e * 2 + 1 : u.e * 2;
@@ -369,6 +365,7 @@ function driveGraph(u, d, targetV) {
     u.s -= m.eLen[u.e];
     const nx = u.next || chooseNext(u); u.next = null;
     if (!nx) { deactivate(u); return; }
+    u.prev = { e: u.e, dir: u.dir, off: u.off ?? laneOffset(u.e, u.lane), turn: nx.turn };
     u.e = nx.e; u.dir = nx.dir; u.lane = Math.min(u.lane, lanesPerDir(u.e) - 1);
   }
   unitPlace(u);
@@ -380,7 +377,7 @@ function snapToGraph(u) {
   const fx = Math.sin(u.yaw), fz = Math.cos(u.yaw);
   let dir = EP.tx * fx + EP.tz * fz >= 0 ? 1 : -1;
   if ((MAP.eFlag[q.e] & F_ONEWAY) && dir < 0) dir = 1;
-  Object.assign(u, { mode: 'graph', e: q.e, dir, s: dir > 0 ? q.s : MAP.eLen[q.e] - q.s, lane: 0, next: null });
+  Object.assign(u, { mode: 'graph', e: q.e, dir, s: dir > 0 ? q.s : MAP.eLen[q.e] - q.s, lane: 0, next: null, prev: null, off: undefined });
   return true;
 }
 function activate(u, near) {
@@ -392,7 +389,7 @@ function activate(u, near) {
     const e = q.e, R = RC[MAP.eCls[e]];
     if (u.kind === 'car' && R.v < 6) continue;
     const dir = (MAP.eFlag[e] & F_ONEWAY) ? 1 : (Math.random() < 0.5 ? 1 : -1);
-    Object.assign(u, { e, dir, s: dir > 0 ? q.s : MAP.eLen[e] - q.s, lane: Math.floor(Math.random() * lanesPerDir(e)), mode: 'graph', next: null });
+    Object.assign(u, { e, dir, s: dir > 0 ? q.s : MAP.eLen[e] - q.s, lane: Math.floor(Math.random() * lanesPerDir(e)), mode: 'graph', next: null, prev: null, off: undefined });
     unitPlace(u);
     const dp = Math.hypot(u.x - S.x, u.z - S.z);
     if (dp < (near ? 35 : 90) || dp > 300) continue;
@@ -407,7 +404,7 @@ function activate(u, near) {
 function deactivate(u) {
   if (u.player) return; u.on = false; u.g.visible = false; u.chasing = false; u.parked = false;
   // (a fresh car next time this one's reused for traffic: no keys left in it, no alarm, not locked)
-  u.keysIn = u.needsWire = false; u.alarmT = 0; u.lockedT = 0; u.wireT = 0;
+  u.push = null; u.vb = null; u.keysIn = u.needsWire = false; u.alarmT = 0; u.lockedT = 0; u.wireT = 0;
 }
 
 // Free driving (cops closing in): steer straight at you, but never through buildings

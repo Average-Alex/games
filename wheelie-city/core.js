@@ -79,7 +79,7 @@ const CITIES = {
   miami: {
     name: 'Miami', region: 'South Beach · Downtown · Brickell · Little Havana · Wynwood',
     blurb: 'Pastel deco and palms. Cross the MacArthur Causeway, take I-95.', swatch: 'linear-gradient(180deg,#3d9be9,#9fd8ff 60%,#ffd2e1)',
-    skyTop: '#3a8fdc', skyMid: '#a8dcff', fog: '#cdeaff', fogNear: 100, fogFar: 500, sun: '#fff6d8', sunDir: [0.5, 0.55, 0.6], night: false,
+    skyTop: '#3a8fdc', skyMid: '#a8dcff', fog: '#cdeaff', fogNear: 100, fogFar: 500, sun: '#fff6d8', sunDir: [0.5, 0.55, 0.6], sunEl: 0.72, night: false,
     wx: { clear: 0.55, cloudy: 0.2, rain: 0.25 },
     hemi: ['#ffffff', '#a99c84', 0.78], dir: ['#fff3dc', 0.85],
     land: { none: '#857c6a', yard: '#6e7e4a', grass: '#62803f', forest: '#466034', sand: '#b8aa86', paved: '#858072', water: '#2f8fb4' },
@@ -230,7 +230,7 @@ try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicD
 if (renderer) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82; renderer.outputEncoding = THREE.sRGBEncoding; renderer.physicallyCorrectLights = false; }
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#000', 0.0003);
-const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.08, 60000);
+const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.08, 130000);
 // Graphics: Ultra by default. A governor (play.js) then trades render resolution for frame rate to hold ~30 fps.
 const GOV = { pr: 1, ema: 16, t: 0, dropRadius: 0 };
 function maxPixelRatio() { return Math.min(devicePixelRatio || 1, quality === 'ultra' ? 2 : quality === 'high' ? 2 : quality === 'med' ? 1.5 : 1); }
@@ -305,7 +305,7 @@ let gradePass = null;
 let composer = null, bloomPass = null, fxaaPass = null;
 function setupPost() {
   composer = null;
-  if (!renderer || quality !== 'ultra' || !THREE.EffectComposer || !THREE.UnrealBloomPass) return;
+  if (!renderer || quality !== 'ultra' || !THREE.EffectComposer || !THREE.UnrealBloomPass) { setupCinema(); return; }
   try {
     // An offscreen target gets only 16-bit depth by default, far too coarse for a view that reaches 60 km (walls
     // flicker through each other): give it a 24-bit depth texture. Colour in half float, so the linear image keeps
@@ -313,9 +313,11 @@ function setupPost() {
     const sz = renderer.getDrawingBufferSize(new THREE.Vector2()), gl2 = renderer.capabilities.isWebGL2;
     const rt = new THREE.WebGLRenderTarget(Math.max(1, sz.x), Math.max(1, sz.y), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat,
       type: gl2 || renderer.extensions.has('OES_texture_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType });
-    if (gl2 || renderer.extensions.has('WEBGL_depth_texture')) { rt.depthTexture = new THREE.DepthTexture(Math.max(1, sz.x), Math.max(1, sz.y)); rt.depthTexture.type = THREE.UnsignedIntType; }
+    const cine = setupCinema();          // clouds, haze, particles (gfx.js); it brings its own depth
+    if (!cine && (gl2 || renderer.extensions.has('WEBGL_depth_texture'))) { rt.depthTexture = new THREE.DepthTexture(Math.max(1, sz.x), Math.max(1, sz.y)); rt.depthTexture.type = THREE.UnsignedIntType; }
     composer = new THREE.EffectComposer(renderer, rt);
-    composer.addPass(new THREE.RenderPass(scene, camera));
+    composer.addPass(cine || new THREE.RenderPass(scene, camera));
+    if (cine) composer.addPass(new THREE.ShaderPass(new THREE.ShaderMaterial(BlurShader)));
     bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.55, 0.84);
     composer.addPass(bloomPass);
     gradePass = new THREE.ShaderPass(GradeShader);
@@ -324,7 +326,7 @@ function setupPost() {
     fxaaPass = new THREE.ShaderPass(THREE.FXAAShader);
     composer.addPass(fxaaPass);
     sizePost();
-  } catch (e) { console.warn('post-processing off', e); composer = null; }
+  } catch (e) { console.warn('post-processing off', e); composer = null; GFX.on = false; partHome(); }
 }
 function sizePost() {
   if (!composer) return;
@@ -349,7 +351,8 @@ function renderScene() {
   }
   // the moving things and the camera up onto the hills for the frame (terrain.js)
   if (typeof terrainLift === 'function') terrainLift();
-  if (composer) { bloomPass.strength = C.night ? 0.9 : C.dusk ? 0.6 : 0.4 + 0.15 * WX.wet; composer.render(); }
+  cinemaFrame(); updateForest(); flushParticles();
+  if (composer) { bloomPass.strength = DAY.dyn ? lerp(0.4, 0.85, DAY.lit) + 0.15 * WX.wet * (1 - DAY.lit) : C.night ? 0.9 : C.dusk ? 0.6 : 0.4 + 0.15 * WX.wet; composer.render(); }
   else renderer.render(scene, camera);
   if (typeof terrainDrop === 'function') terrainDrop();
 }
@@ -486,6 +489,7 @@ const skyMat = new THREE.ShaderMaterial({
     wCloud: { value: 0 }, wStorm: { value: 0 }, wMist: { value: 0 }, rotBase: { value: 0 }, dimWx: { value: 1 }, gain: { value: 1 }, has: { value: 0 },
     top: { value: new THREE.Color('#3f72ad') }, mid: { value: new THREE.Color('#a6c6dd') }, fogc: { value: new THREE.Color('#bccdd8') },
     sunDir: { value: SUN }, sunCol: { value: new THREE.Color('#fff2d8') }, sunK: { value: 1 }, haze: { value: 0 },
+    phys: { value: 0 }, skyExp: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, tB: { value: null }, wB: { value: 0 }, gB: { value: 1 }, rB: { value: 0 },
   },
   vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: [
@@ -496,10 +500,27 @@ const skyMat = new THREE.ShaderMaterial({
     '  vec2 uv = vec2(fract(a * 0.15915494 + 0.5), asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5);',
     '  vec3 c = texture2D(t, uv).rgb; return c * c * (c * 0.3 + 0.7);',          // ~sRGB to linear
     '}',
+    // Atmospheric scattering, worked out from the air itself: sunlight bounces off air molecules (blue most of all) and
+    // off dust and moisture (forward, round the sun), and is filtered on its way in. Low suns go gold and red by themselves.
+    'uniform vec3 tint; uniform float phys, skyExp, wB, gB, rB; uniform sampler2D tB;',
+    'vec2 airTo(vec3 p, vec3 d) { float b = dot(p, d), L = -b + sqrt(max(0.0, b * b - dot(p, p) + 6471.0 * 6471.0)), s = L / 5.0; vec2 o = vec2(0.0);',
+    '  for (int i = 0; i < 5; i++) { float h = max(0.0, length(p + d * s * (float(i) + 0.5)) - 6371.0); o += vec2(exp(-h / 8.0), exp(-h / 1.2)) * s; } return o; }',
+    'vec3 scatter(vec3 d) {',
+    '  const vec3 bR = vec3(0.0058, 0.0135, 0.0331); const float bM = 0.0058;',
+    '  vec3 p0 = vec3(0.0, 6371.3, 0.0); float b = dot(p0, d), L = -b + sqrt(b * b - dot(p0, p0) + 6471.0 * 6471.0), t = 0.0; vec2 o = vec2(0.0); vec3 R = vec3(0.0), Mi = vec3(0.0);',
+    '  for (int i = 0; i < 14; i++) { float a = float(i) / 14.0, e = float(i + 1) / 14.0, s = L * (e * e - a * a); vec3 p = p0 + d * (t + s * 0.5); t += s;',
+    '    float h = max(0.0, length(p) - 6371.0); vec2 q = vec2(exp(-h / 8.0), exp(-h / 1.2)) * s; vec2 l = airTo(p, sunDir);',
+    // (the small extra: ozone soaking up green and orange, which keeps low-sun skies from going green)
+    '    vec3 T = exp(-((bR + vec3(0.0009, 0.0030, 0.0001)) * (o.x + q.x * 0.5 + l.x) + bM * 1.1 * (o.y + q.y * 0.5 + l.y))); o += q; R += T * q.x; Mi += T * q.y; }',
+    '  float c = dot(d, sunDir), g = 0.76, pr = 0.0597 * (1.0 + c * c), pm = 0.1194 * ((1.0 - g * g) * (1.0 + c * c)) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * c, 1.5));',
+    '  vec3 s = (R * bR * (pr + 0.02) + Mi * bM * (pm + 0.012)) * 20.0 * skyExp;',          // (the small constants: light that has bounced more than once)
+    '  s = 1.0 - exp(-s); return s * 0.84;',                 // (under the bloom's threshold: only the disc itself glares)
+    '}',
     'void main() {',
     '  vec3 d = normalize(vDir), dd = normalize(vec3(d.x, max(d.y, 0.012), d.z)), c;',
     '  if (has > 0.5) {',
-    '    c = min(eq(tBase, dd, rotBase), vec3(0.82)) * gain;',
+    '    c = phys > 0.5 ? scatter(dd) : min(eq(tBase, dd, rotBase), vec3(0.82)) * gain;',
+    '    if (wB > 0.002) c = mix(c, min(eq(tB, dd, rB), vec3(0.82)) * gB, wB);', '    c *= tint;',          // (the next sky, as the day turns: daylight.js)
     '    if (wCloud > 0.002) c = mix(c, min(eq(tCloud, dd, rotBase), vec3(0.82)) * dimWx, wCloud);',
     '    if (wStorm > 0.002) c = mix(c, eq(tStorm, dd, rotBase + 1.3) * dimWx, wStorm);',
     '    if (wMist > 0.002) c = mix(c, eq(tMist, dd, rotBase) * dimWx, wMist);',
@@ -508,9 +529,11 @@ const skyMat = new THREE.ShaderMaterial({
     '  }',
     '  float hz = pow(1.0 - clamp(d.y, 0.0, 1.0), 5.0);',
     '  c = mix(c, fogc, clamp(haze * hz, 0.0, 1.0));',
-    '  if (d.y < 0.0) c = mix(c, fogc, clamp(-d.y * 6.0, 0.0, 1.0));',
+    '  if (d.y < 0.0 && phys < 0.5) c = mix(c, fogc, clamp(-d.y * 6.0, 0.0, 1.0));',
+    '#ifndef NO_DISC',
     '  float s = max(dot(d, sunDir), 0.0);',
     '  c += sunCol * sunK * (pow(s, 2400.0) * 3.0 + pow(s, 120.0) * 0.06);',
+    '#endif',
     '  gl_FragColor = linearToOutputTexel(vec4(c, 1.0));',
     '}'].join('\n'),
   side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
@@ -526,7 +549,7 @@ function updateEnv() {
   if (!pmrem || quality === 'low') { scene.environment = null; return; }
   const rt = pmrem.fromScene(envScene, 0.02, 1, 4000);
   if (envRT) envRT.dispose();
-  envRT = rt; scene.environment = rt.texture;
+  envRT = rt; scene.environment = rt.texture; updatePaintEnv();
 }
 // (the photographed skies have their own clouds; kept as an empty group so camera-following code still works)
 const clouds = { grp: new THREE.Group(), mats: [] };
@@ -543,11 +566,12 @@ const backdrop = new THREE.Group(); scene.add(backdrop);
 let rain = null;
 // How far you can see (FogExp2 density) in clear air, per city: Vancouver's air is clean, LA's hazy
 const SKY_GAIN = { van: 1, la: 0.92, vegas: 0.13, miami: 1, nyc: 0.5 };
+const SKY_EXP = { van: 0.95, la: 1.25, miami: 1.15, nyc: 0.8 };       // exposure of the computed sky
 const VIS = { van: 0.00016, la: 0.00026, vegas: 0.0002, miami: 0.00017, nyc: 0.00024 };
 
 // load the city's skies (and the shared weather skies) as images; average each one's horizon for the haze colour
 function loadSkies(key) {
-  const names = [SKY_FOR[key], 'cloudy', 'storm', 'mist'];
+  const names = [...daySkyNames(key), 'cloudy', 'storm', 'mist'];
   const meta = SKY.meta ? Promise.resolve(SKY.meta) : fetch('wheelie-city/assets/sky/sky.json').then((r) => r.json()).catch(() => ({})).then((m) => (SKY.meta = m));
   // (sky.json first: it carries the horizon colours, so the images needn't be read back)
   return meta.then(() => Promise.all(names.map((n) => SKY.img[n] ? Promise.resolve(SKY.img[n]) : new Promise((res) => {
@@ -568,11 +592,12 @@ function loadSkies(key) {
   }))));
 }
 function setupSun() {
+  dayInit(); if (DAY.dyn) return;          // (the clock moves it: daylight.js)
   // turn the photographed sky so its sun sits on the city's own sun bearing; light comes from there
   const m = SKY.meta && SKY.meta[SKY_FOR[cityKey]], sd = C.sunDir || [0, 0.3, 1];
   const azC = Math.atan2(sd[2], sd[0]);
   if (m && m.sun) {
-    const [sx, sy, sz] = m.sun, azS = Math.atan2(sz, sx), el = Math.asin(clamp(sy, -1, 1));
+    const [sx, sy, sz] = m.sun, azS = Math.atan2(sz, sx), el = GFX.on && C.sunEl || Math.asin(clamp(sy, -1, 1));       // (a computed sky can put its sun where it likes)
     SKY.rot = azS - azC;
     SUN.set(Math.cos(azC) * Math.cos(el), Math.sin(el), Math.sin(azC) * Math.cos(el)).normalize();
   } else { SKY.rot = 0; SUN.set(sd[0], sd[1], sd[2]).normalize(); }
@@ -619,20 +644,24 @@ function applyWeather(dt, force) {
   WX.skyT = 0.2;
   const refreshEnv = force || (WX.t < 1 && WX.envT <= 0);
   if (refreshEnv) WX.envT = 3;
-  const dark = C.night ? 0.09 : C.dusk ? 0.5 : 1;
+  const D = DAY.dyn ? DAY.sky : null, dark = D ? lerp(lerp(1, 0.5, DAY.low * 0.9), 0.075, DAY.n) : C.night ? 0.09 : C.dusk ? 0.5 : 1;
   const grey = (hex) => wxC.tmp.set(hex).multiplyScalar(dark);
   // weights of the weather skies: overcast with cloud, the storm sky with rain, mist with fog
   const wStorm = clamp(WX.rain, 0, 1), wMist = clamp(WX.fog * 1.1, 0, 1), wCloud = clamp(WX.cloud * 1.15 - wStorm * 0.3, 0, 1);
-  const u = skyMat.uniforms, base = SKY_FOR[cityKey];
+  const u = skyMat.uniforms, base = D && SKY.img[D.a] ? D.a : SKY_FOR[cityKey];
   const have = SKY.img[base] && SKY.img.cloudy && SKY.img.storm && SKY.img.mist;
   u.has.value = have ? 1 : 0;
   if (have) { u.tBase.value = SKY.img[base]; u.tCloud.value = SKY.img.cloudy; u.tStorm.value = SKY.img.storm; u.tMist.value = SKY.img.mist; }
-  u.wCloud.value = wCloud; u.wStorm.value = wStorm; u.wMist.value = wMist; u.rotBase.value = SKY.rot; u.dimWx.value = dark;
+  // (above the cloud layer it's a clear day whatever the weather below; night keeps its photographed stars)
+  const up = GFX.above; u.phys.value = GFX.on && (D || !C.night) ? 1 : 0; u.skyExp.value = SKY_EXP[cityKey] || 1;
+  u.wCloud.value = wCloud * (1 - up) * (GFX.on ? 0.8 : 1); u.wStorm.value = wStorm * (1 - up); u.wMist.value = wMist * (1 - up); u.rotBase.value = SKY.rot; u.dimWx.value = dark;
   // the photos were all exposed for daylight: bring the night and dusk skies down to their real brightness
-  u.gain.value = SKY_GAIN[cityKey] || 1;
+  u.gain.value = D ? D.ga : SKY_GAIN[cityKey] || 1;
+  const next = D && SKY.img[D.b] ? D.b : ''; u.wB.value = next ? D.k : 0; if (next) { u.tB.value = SKY.img[next]; u.gB.value = D.gb; u.rB.value = skyRot(next); u.rotBase.value = skyRot(base); }
   // haze colour: the horizon of whichever skies are showing
   if (have && SKY.horizon[base]) {
     wxC.hz.copy(SKY.horizon[base]).multiplyScalar(u.gain.value);
+    if (D) { if (GFX.on) wxC.hz.lerp(wxC.tmp.setRGB(0.62, 0.36, 0.25), DAY.low * 0.8).multiplyScalar(lerp(1, 0.4, DAY.n)); if (next && SKY.horizon[next]) wxC.hz.lerp(wxC.tmp.copy(SKY.horizon[next]).multiplyScalar(D.gb), D.k); }
     wxC.hz.lerp(wxC.tmp.copy(SKY.horizon.cloudy).multiplyScalar(dark), wCloud).lerp(wxC.tmp.copy(SKY.horizon.storm).multiplyScalar(dark), wStorm).lerp(wxC.tmp.copy(SKY.horizon.mist).multiplyScalar(dark), wMist);
     wxC.fog.copy(wxC.hz);
   } else {
@@ -641,18 +670,20 @@ function applyWeather(dt, force) {
   wxC.top.set(C.skyTop).lerp(grey('#6c747c'), WX.cloud * 0.85).lerp(grey('#4b545c'), WX.rain * 0.7);
   wxC.mid.set(C.skyMid).lerp(grey('#9aa2a8'), WX.cloud * 0.8).lerp(grey('#78838a'), WX.rain * 0.7);
   u.top.value.copy(wxC.top); u.mid.value.copy(wxC.mid); u.fogc.value.copy(wxC.fog);
-  u.haze.value = clamp(WX.rain * 0.5 + WX.fog * 0.9, 0, 1);
-  u.sunDir.value.copy(SUN); u.sunCol.value.set(C.sun || '#ffffff');
-  u.sunK.value = C.sun && !C.night ? clamp(1 - WX.cloud * 1.2 - WX.fog * 1.4, 0, 1) : 0;
+  u.haze.value = clamp(WX.rain * 0.5 + WX.fog * 0.9, 0, 1) * (1 - up);
+  if (D) { if (u.sunDir.value === SUN) u.sunDir.value = DAY.sun; u.sunCol.value.copy(DAY.disc); if (cityKey === 'vegas') u.tint.value.setRGB(1, 1, 1); else u.tint.value.setRGB(lerp(1, 0.42, DAY.n), lerp(1, 0.56, DAY.n), lerp(1, 1.0, DAY.n)); wxC.fog.multiply(u.tint.value); u.fogc.value.copy(wxC.fog); } else { u.tint.value.setRGB(1, 1, 1); u.sunDir.value = SUN; u.sunCol.value.set(C.sun || '#ffffff'); }
+  u.sunK.value = (D ? smooth(-1.2, 0.8, DAY.el) : C.sun && !C.night) ? clamp(1 - (WX.cloud * 1.2 + WX.fog * 1.4) * (1 - up), 0, 1) * (D ? smooth(-1.2, 0.8, DAY.el) : 1) : 0;
   if (refreshEnv) updateEnv();
   scene.fog.color.copy(wxC.fog);
   const vis = (VIS[cityKey] || 0.0002) * (quality === 'low' ? 1.8 : quality === 'med' ? 1.3 : 1);
   scene.fog.density = vis * (1 + 0.5 * WX.cloud) * (1 + 3.5 * WX.rain) * (1 + 22 * WX.fog * WX.fog);
+  if (GFX.on) scene.fog.density = 1e-7;         // (the haze is worked out from depth instead: gfx.js)
   if (renderer) renderer.setClearColor(wxC.fog);
   const sunK = 1 - 0.65 * WX.cloud - 0.25 * WX.fog;
-  hemi.intensity = C.hemi[2] * 0.7 * (1 - 0.1 * WX.cloud);
-  dirL.intensity = C.dir[1] * 1.15 * sunK;
-  headlight.intensity = C.night || C.dusk ? 2.2 : 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4);
+  hemi.intensity = (D ? DAY.hemiI : C.hemi[2]) * 0.7 * (1 - 0.1 * WX.cloud);
+  dirL.intensity = (D ? DAY.dirI : C.dir[1]) * 1.15 * sunK;
+  if (D) { hemi.color.copy(DAY.hemi); hemi.groundColor.copy(DAY.gnd); dirL.color.copy(DAY.dir); }
+  headlight.intensity = D ? Math.max(4.5 * DAY.lit, 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4)) : C.night || C.dusk ? 2.2 : 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4);
   if (rain) { rain.visible = WX.rain > 0.03; rain.material.opacity = 0.42 * WX.rain; }
   if (typeof MM !== 'undefined' && MM.road) applyWetness();
   if (typeof updateTerrainLook === 'function') updateTerrainLook();
@@ -773,7 +804,7 @@ function facadeTextures(style, city, seed) {
       gw.fillStyle = '#e8e2d6'; gw.fillRect(wx - 2, wy - 3, 18, 3); gw.fillRect(wx - 2, wy + 20, 18, 2);
       gw.fillStyle = '#2a2f38'; gw.fillRect(wx, wy, 14, 20);
       gw.fillStyle = '#e8e2d6'; gw.fillRect(wx, wy + 9, 14, 1); gw.fillRect(wx + 7, wy, 1, 20);
-      if (r() < (city.night ? 0.45 : city.dusk ? 0.3 : 0)) { gl.fillStyle = '#e8c890'; gl.fillRect(wx, wy, 14, 20); }
+      if (r() < (DAY.dyn ? 0.42 : city.night ? 0.45 : city.dusk ? 0.3 : 0)) { gl.fillStyle = '#e8c890'; gl.fillRect(wx, wy, 14, 20); }
     }
   } else if (style === 'industrial') {
     // corrugated cladding, a band of high windows, a roll-up door every few bays
@@ -787,7 +818,7 @@ function facadeTextures(style, city, seed) {
       const wx = x * S + 10, wy = y * S + 5;
       gw.fillStyle = '#2b3038'; gw.fillRect(wx, wy + 5, 12, 21); gw.beginPath(); gw.arc(wx + 6, wy + 5, 6, Math.PI, 0); gw.fill();
       gw.fillStyle = 'rgba(0,0,0,.15)'; gw.fillRect(wx - 3, wy + 26, 18, 2);
-      if (r() < (city.night ? 0.4 : city.dusk ? 0.25 : 0)) { gl.fillStyle = '#f0d090'; gl.fillRect(wx, wy + 2, 12, 24); }
+      if (r() < (DAY.dyn ? 0.38 : city.night ? 0.4 : city.dusk ? 0.25 : 0)) { gl.fillStyle = '#f0d090'; gl.fillRect(wx, wy + 2, 12, 24); }
     }
   }
   if (style === 'brick' || style === 'industrial' || style === 'stone') {
@@ -797,7 +828,7 @@ function facadeTextures(style, city, seed) {
   }
   const win = style === 'glass' ? [1, 2, 30, 28] : style === 'mid' ? [6, 7, 20, 18] : [9, 9, 14, 15];
   const glassC = style === 'glass' ? '#33505c' : '#2b3340';
-  const litShare = city.night ? 0.5 : city.dusk ? 0.35 : 0.0;
+  const litShare = DAY.dyn ? 0.42 : city.night ? 0.5 : city.dusk ? 0.35 : 0.0;
   if (style === 'house') { gw.fillStyle = 'rgba(0,0,0,.05)'; for (let y = 0; y < N * S; y += 4) gw.fillRect(0, y, N * S, 1); }
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const [wx, wy, ww, wh] = win;
@@ -835,8 +866,15 @@ function shopTextures(city, seed) {
     g.fillStyle = '#c8c8c8'; g.fillRect(x, H - 8, bw, 8);
     // shop goods suggested by a few coloured blocks behind the glass
     for (let k = 0; k < 5; k++) { g.fillStyle = `hsl(${Math.floor(r() * 360)},45%,45%)`; g.fillRect(x + 12 + r() * (bw - 40), 70 + r() * 30, 8 + r() * 14, 10 + r() * 16); }
-    gl.fillStyle = city.night || city.dusk ? '#ffe2a8' : '#000'; gl.fillRect(x + 6, 32, bw - 12, H - 40);
-    gl.fillStyle = city.night || city.dusk ? '#ffffff' : '#000'; gl.fillRect(x, 0, bw, 26);
+    if (nightCity()) {
+      const warm = r() < 0.7, X = x + 6, Wd = bw - 12, gr = gl.createLinearGradient(0, 32, 0, H - 8); gr.addColorStop(0, warm ? '#e8b878' : '#b8cfdc'); gr.addColorStop(0.45, warm ? '#94683a' : '#6c8794'); gr.addColorStop(1, warm ? '#3a2616' : '#28363e');
+      gl.fillStyle = gr; gl.fillRect(X, 32, Wd, H - 40);
+      for (let k = 0; k < 4; k++) { const lx = X + (k + 0.5) * Wd / 4, q = gl.createRadialGradient(lx, 38, 1, lx, 40, 20); q.addColorStop(0, 'rgba(255,250,235,1)'); q.addColorStop(1, 'rgba(255,230,180,0)'); gl.fillStyle = q; gl.fillRect(X, 32, Wd, 34); }
+      for (const sy of [66, 84]) { gl.fillStyle = 'rgba(10,7,4,.6)'; gl.fillRect(X + 4, sy + 11, Wd - 8, 2); for (let k = X + 6; k < X + Wd - 8;) { const w = 4 + r() * 7, h2 = 5 + r() * 7; gl.fillStyle = `hsla(${r() * 360 | 0},55%,${22 + r() * 34 | 0}%,.9)`; gl.fillRect(k, sy + 11 - h2, w, h2); k += w + 1 + r() * 5; } }
+      gl.fillStyle = 'rgba(8,6,4,.75)'; for (let k = 0; k < 3; k++) { const w = 10 + r() * 18; gl.fillRect(X + r() * (Wd - w), 98 + r() * 6, w, 24); }
+      gl.fillStyle = '#050403'; gl.fillRect(x + bw / 2 - 2, 32, 3, H - 40); gl.fillRect(dx, 40, 2, H - 48); gl.fillRect(dx + 28, 40, 2, H - 48); gl.fillRect(X, 58, Wd, 1.5);
+    }
+    gl.fillStyle = nightCity() ? '#4a4030' : '#000'; gl.fillRect(x, 18, bw, 8);
   }
   const tw = new THREE.CanvasTexture(wall), tl = new THREE.CanvasTexture(lit);
   for (const t of [tw, tl]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }

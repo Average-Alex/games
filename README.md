@@ -5,6 +5,47 @@ Browser games, published at https://average-alex.github.io/games/
 - `wheelie-city.html` + `wheelie-city/`: Wheelie City, an e-moto wheelie game on real city streets (Vancouver, LA, Las Vegas, Miami, New York).
 - `ridgeline-rush.html`: Ridgeline Rush.
 
+## Wheelie City: gravity, day and night, living streets (2026-12-26)
+
+**Physics** (`physics.js`, plus the hills in `terrain.js`). Nothing is glued to the road any more. Every vehicle, and you on foot, has a real height and vertical speed.
+- Steep streets are cut level where they cross another street, as in real hilly cities. Ride up fast and the bike leaves the ground, flies, and has to be landed. `buildCrests()` makes these; `0.36` in it caps how steep they get.
+- In the air: Shift or mouse back lifts the nose (hold for a backflip), Q drops it, 1-5 do tricks. Over-rotating, nosediving, landing sideways or landing too hard for that bike is a crash. Air time, distance, flips and cars jumped score points.
+- Over a crest the tyres lose grip; in a dip the springs squash. A stopped bike or car rolls back on a hill unless you brake (car: Space).
+- Cars jump, bounce on their suspension and take damage from hard landings. Crashes use momentum: a hit car is shoved, spun or thrown. Explosions throw cars and people. Traffic slows for blind crests; police don't.
+- On foot: Space jumps. You can jump off roofs, falls hurt from about 3 m, F bails out of an aircraft in flight and Space opens the parachute.
+- Wooden stunt ramps are placed round every city (orange triangles on the minimap), so flat Miami has jumps too.
+
+**The ten graphics terms from the video**
+
+| Term | Where |
+|---|---|
+| Modular buildings | `modular.js`: awnings, hanging signs, cornices, balconies, fire escapes, water tanks (not on Low) |
+| Global illumination | `gfx.js` `giMat`: one bounce of light plus contact shadows (Ultra) |
+| Clear coat | `daylight.js` `updatePaintEnv`: paint mirrors sky, rooftops and road |
+| Spring suspension | `physics.js`: `spring()`, `carBody()`, `unitBody()`, `bikeSusp()` |
+| Spline traffic | `flow.js` `unitPlace`: Bezier curves through junctions |
+| Crowd steering | `flow.js` `crowdSteer`: people avoid each other and obstacles, walk in pairs |
+| Day-night cycle | `daylight.js`: a game hour is a minute; each city starts at its own hour |
+| Emissive maps | `daylight.js` `dayGlow`: windows, shops, signs, neon, lamps and headlights come on at dusk |
+| Screen space reflections | `gfx.js`, in `airMatPost`: wet streets mirror what stands over them (Ultra) |
+| Motion blur | `gfx.js` (from the section below) |
+
+Settings has a new **Time of day** option. "Each city's own (fixed)" brings back the look each city had before the clock.
+
+## Wheelie City: sky, forests and a fighter jet (2026-12-26)
+
+Clouds, haze, the computed sky and motion blur need **Ultra** and WebGL2. Mountain detail and forests are on High and Ultra. The jet and the particles are on every level.
+
+- **Mountains and forests** (`world.js`, `gfx.js`): finer mountain meshes with ridges, and up to 42,000 instanced trees on the slopes and in the parks, with snow on the high ones.
+- **PBR surfaces:** rock and snow on the mountains, rippling water, worn and scratched paint on the jet.
+- **Atmosphere** (`gfx.js`, sky in `core.js`): the daytime sky is computed from scattering, and distance fades things into haze. Vegas keeps its photographed night sky.
+- **Volumetric clouds:** a real layer from about 620 to 1750 m that you can fly through, with shadows on the ground. It follows the weather.
+- **GPU particles:** missile smoke, fire, sparks, explosions, burnout smoke. Call `emit()`, or `gpuSmoke` / `gpuSparks` / `gpuBlast`.
+- **Motion blur and colour grading:** switch in the menu (off by default if the system asks for reduced motion).
+- **Fighter jet** (`jet.js`): on the long runways in Vancouver, LA, Vegas and Miami, or $3.4M in the phone's Aircraft app. New York has no runway, so fly one there. E fires a missile (locks on when the reticle holds a target), hold click for the cannon, full throttle for the afterburner. Enemy drones turn up in the air; each one shot down pays $750.
+- **Fixed:** Miami didn't load at all (a missing bounding sphere on flat cities, `terrain.js`). Aircraft now hold their real altitude over hills and crash into mountains.
+- **Speed** (Ultra, 1600x900, RTX 5080, Vancouver, median frame, against the previous version): street 4.7 ms (was 4.2), flying 3.1 ms (was 2.8). Not tried on a slower computer.
+
 ## Wheelie City: realism update (2026-11-20, local only, not pushed yet)
 
 ### Done
@@ -111,7 +152,7 @@ python tools/fetch_assets.py                                      # textures and
 python tools/build_terrain.py [city]                              # terrain and imagery -> wheelie-city/terrain
 ```
 
-**Before each push, bump the `?v=` on the script tags in `wheelie-city.html`** (all 19 share one value). Browsers otherwise keep running old cached copies of the game files after an update.
+**Before each push, bump the `?v=` on the script tags in `wheelie-city.html`** (they all share one value). Browsers otherwise keep running old cached copies of the game files after an update.
 
 The headless-Chrome tests live in `C:\Users\alexd\games-test`:
 - `node test.mjs <city> <bike>` runs a full gameplay pass.

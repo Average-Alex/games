@@ -54,6 +54,7 @@
   .stars span.on { color: var(--ink); }
   .stars.hot span.on { animation: flash .5s steps(2) infinite; }
   @keyframes flash { 0% { color: var(--danger); } 100% { color: var(--siren); } }
+  #clock { text-align: center; width: 170px; max-width: 18cqw; margin: 3px 0 0 auto; }
   #minimap { width: 170px; height: 170px; max-width: 18cqw; max-height: 18cqw; border-radius: 50%; border: 2px solid rgba(243, 239, 231, .35); margin-top: 6px; background: #0c0d13; }
   .keys { font-size: 12px; color: var(--muted); max-width: 64cqw; line-height: 1.5; }
 
@@ -189,7 +190,7 @@
       <div class="label">Best <b id="best">0</b> · Longest <b id="longest">0</b> m</div>
       <div class="stars" id="stars" aria-label="Wanted level"><span>★</span><span>★</span><span>★</span><span>★</span><span>★</span></div>
       <div class="bails" id="bails" aria-label="Bails left"></div>
-      <canvas id="minimap" width="170" height="170" aria-label="Minimap"></canvas>
+      <canvas id="minimap" width="170" height="170" aria-label="Minimap"></canvas><div id="clock" class="label" aria-label="Time of day" hidden></div>
     </div>
     <div id="wheelie" hidden>
       <div class="w-dist"><span id="wDist">0</span> m</div>
@@ -209,7 +210,7 @@
         <text id="gText" x="110" y="96" text-anchor="middle" fill="#f3efe7" font-family="Chakra Petch, monospace" font-weight="700" font-size="20">0°</text>
       </svg>
     </div>
-    <div class="corner bl keys" id="keyhint">Mouse ↔ steer · mouse ↕ lean · W throttle · S brake · B (or S+W) burnout · Space pop / clutch · Shift / Q lean · 1–5 tricks · V camera · T phone · N map · R reset · Esc pause · M sound</div>
+    <div class="corner bl keys" id="keyhint">Mouse ↔ steer · mouse ↕ lean · W throttle · S brake · B (or S+W) burnout · Space pop / clutch · Shift / Q lean (in the air: flip) · 1–5 tricks · V camera · T phone · N map · R reset · Esc pause · M sound</div>
     <div class="corner br label" id="povLabel"></div>
     <div id="bigmap" hidden>
       <canvas id="bigmapCv" width="1200" height="760" aria-label="City map. Click to set a destination."></canvas>
@@ -264,6 +265,8 @@
         <div><kbd>Space</kbd>Pop the front / dump the clutch</div>
         <div><kbd>Mouse</kbd>Steer ↔, lean ↕</div>
         <div><kbd>Shift</kbd><kbd>Q</kbd>Lean back / forward</div>
+        <div><kbd>In the air</kbd>Shift or mouse back: nose up, backflip · Q: nose down · land level, wheels straight</div>
+        <div><kbd>On foot</kbd>Space jumps · falling: Space opens the parachute · F bails out of an aircraft</div>
         <div><kbd>V</kbd>Next camera</div>
         <div><kbd>1</kbd>No-hander</div>
         <div><kbd>2</kbd>Knee knocker</div>
@@ -284,6 +287,16 @@
             <option value="ultra">Ultra (auto 30 fps)</option>
           </select>
         </label>
+        <label class="opt" for="daySel">Time of day
+          <select id="daySel">
+            <option value="cycle">Day and night cycle</option>
+            <option value="city">Each city's own (fixed)</option>
+            <option value="dawn">Dawn</option>
+            <option value="day">Midday</option>
+            <option value="sunset">Sunset</option>
+            <option value="night">Night</option>
+          </select>
+        </label>
         <label class="opt" for="weatherSel">Weather
           <select id="weatherSel">
             <option value="auto">Changes</option>
@@ -291,6 +304,12 @@
             <option value="cloudy">Cloudy</option>
             <option value="rain">Rain</option>
             <option value="fog">Fog</option>
+          </select>
+        </label>
+        <label class="opt" for="mblur">Motion blur
+          <select id="mblur">
+            <option value="on">On (Ultra)</option>
+            <option value="off">Off</option>
           </select>
         </label>
         <label class="opt" for="sens">Mouse <input id="sens" type="range" min="0.4" max="2.2" step="0.1" value="1"></label>
@@ -352,32 +371,38 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-<script src="wheelie-city/core.js?v=1214j"></script>
-<script src="wheelie-city/map.js?v=1214j"></script>
-<script src="wheelie-city/world.js?v=1214j"></script>
-<script src="wheelie-city/terrain.js?v=1214j"></script>
-<script src="wheelie-city/landmarks.js?v=1214j"></script>
-<script src="wheelie-city/vehicles.js?v=1214j"></script>
-<script src="wheelie-city/bike.js?v=1214j"></script>
-<script src="wheelie-city/audio.js?v=1214j"></script>
-<script src="wheelie-city/nav.js?v=1214j"></script>
-<script src="wheelie-city/people.js?v=1214j"></script>
-<script src="wheelie-city/life.js?v=1214j"></script>
-<script src="wheelie-city/transit.js?v=1214j"></script>
-<script src="wheelie-city/foot.js?v=1214j"></script>
-<script src="wheelie-city/interiors.js?v=1214j"></script>
-<script src="wheelie-city/shops.js?v=1214j"></script>
-<script src="wheelie-city/homes.js?v=1214j"></script>
-<script src="wheelie-city/levels.js?v=1214j"></script>
-<script src="wheelie-city/floors.js?v=1214j"></script>
-<script src="wheelie-city/footcops.js?v=1214j"></script>
-<script src="wheelie-city/drive.js?v=1214j"></script>
-<script src="wheelie-city/air.js?v=1214j"></script>
-<script src="wheelie-city/wardrobe.js?v=1214j"></script>
-<script src="wheelie-city/fight.js?v=1214j"></script>
-<script src="wheelie-city/economy.js?v=1214j"></script>
-<script src="wheelie-city/jobs.js?v=1214j"></script>
-<script src="wheelie-city/missions.js?v=1214j"></script>
-<script src="wheelie-city/play.js?v=1214j"></script>
+<script src="wheelie-city/core.js?v=1227a"></script>
+<script src="wheelie-city/gfx.js?v=1227a"></script>
+<script src="wheelie-city/daylight.js?v=1227a"></script>
+<script src="wheelie-city/modular.js?v=1227a"></script>
+<script src="wheelie-city/map.js?v=1227a"></script>
+<script src="wheelie-city/world.js?v=1227a"></script>
+<script src="wheelie-city/terrain.js?v=1227a"></script>
+<script src="wheelie-city/landmarks.js?v=1227a"></script>
+<script src="wheelie-city/vehicles.js?v=1227a"></script>
+<script src="wheelie-city/bike.js?v=1227a"></script>
+<script src="wheelie-city/audio.js?v=1227a"></script>
+<script src="wheelie-city/nav.js?v=1227a"></script>
+<script src="wheelie-city/people.js?v=1227a"></script>
+<script src="wheelie-city/life.js?v=1227a"></script>
+<script src="wheelie-city/transit.js?v=1227a"></script>
+<script src="wheelie-city/foot.js?v=1227a"></script>
+<script src="wheelie-city/interiors.js?v=1227a"></script>
+<script src="wheelie-city/shops.js?v=1227a"></script>
+<script src="wheelie-city/homes.js?v=1227a"></script>
+<script src="wheelie-city/levels.js?v=1227a"></script>
+<script src="wheelie-city/floors.js?v=1227a"></script>
+<script src="wheelie-city/footcops.js?v=1227a"></script>
+<script src="wheelie-city/drive.js?v=1227a"></script>
+<script src="wheelie-city/flow.js?v=1227a"></script>
+<script src="wheelie-city/physics.js?v=1227a"></script>
+<script src="wheelie-city/air.js?v=1227a"></script>
+<script src="wheelie-city/jet.js?v=1227a"></script>
+<script src="wheelie-city/wardrobe.js?v=1227a"></script>
+<script src="wheelie-city/fight.js?v=1227a"></script>
+<script src="wheelie-city/economy.js?v=1227a"></script>
+<script src="wheelie-city/jobs.js?v=1227a"></script>
+<script src="wheelie-city/missions.js?v=1227a"></script>
+<script src="wheelie-city/play.js?v=1227a"></script>
 </body>
 </html>

@@ -63,7 +63,7 @@ fhStyle.textContent = `
   #storeMenu button:hover:not(:disabled) { background: #33364a; } #storeMenu button:disabled { opacity: .4; cursor: default; }
   #storeMenu button.rob { background: #5a1424; border-color: #8a1c36; }`;
 document.head.appendChild(fhStyle);
-const FOOT_KEYS = 'WASD move · Shift sprint · mouse look · click attack (hold for automatics) · right-click aim · 1 fists · 2 knife · 3 pistols · 4 automatics · 5 shotgun · R reload · T phone (jobs, homes, cars, bank) · E rob / enter / take / hold to hotwire · F ride / car · N map · Esc pause';
+const FOOT_KEYS = 'WASD move · Shift sprint · Space jump · mouse look · click attack (hold for automatics) · right-click aim · 1 fists · 2 knife · 3 pistols · 4 automatics · 5 shotgun · R reload · T phone (jobs, homes, cars, bank) · E rob / enter / take / hold to hotwire · F ride / car · N map · Esc pause';
 let bikeKeysText = null;
 function updateFootHud(prompt) {
   footHud.classList.toggle('on', FOOT.on);
@@ -131,7 +131,7 @@ function hopOff() {
   // step off to the left of the bike, onto open ground
   let x = S.x + fz * 0.9 + fx * 0.6, z = S.z - fx * 0.9 + fz * 0.6;
   if (buildingAt(x, z, 0.3) >= 0) { x = S.x - fz * 0.9 + fx * 0.6; z = S.z + fx * 0.9 + fz * 0.6; }
-  Object.assign(FOOT, { on: true, x, z, y: S.y, yaw: S.psi, camYaw: S.psi, camPitch: 0.18, v: 0, store: null, downT: 0 });
+  Object.assign(FOOT, { on: true, vb: null, x, z, y: S.y, yaw: S.psi, camYaw: S.psi, camPitch: 0.18, v: 0, store: null, downT: 0 });
   S.v = 0; S.thr = 0; S.theta = 0; S.omega = 0; W = { active: false };
   rig.rider.visible = false;
   FOOT.fig.g.visible = true;
@@ -142,7 +142,7 @@ function hopOff() {
 function hopOn() {
   if (FOOT.car) { const u = FOOT.car; u.player = false; u.parked = true; u.v = 0; FOOT.car = null; speedo.hidden = true; }
   const P = FOOT.park;
-  Object.assign(S, { x: P.x, z: P.z, y: P.y, psi: P.psi, v: 0, theta: 0, omega: 0, spawnGrace: 1 });
+  Object.assign(S, { vb: null, x: P.x, z: P.z, y: P.y, psi: P.psi, v: 0, theta: 0, omega: 0, spawnGrace: 1 });
   FOOT.on = false; FOOT.aiming = false; FOOT.fig.g.visible = false;
   rig.rider.visible = true;
   camSnap = true;
@@ -161,8 +161,10 @@ function footKey(code) {
     // whatever's closest: an aircraft, your bike, a bike or scooter on the street, or a car
     const plane = aircraftNear();
     if (plane) { boardAir(plane); return true; }
-    if (FOOT.roof) { popup('Nothing to ride up here'); return true; }
-    const bikeD = Math.hypot(FOOT.x - FOOT.park.x, FOOT.z - FOOT.park.z), ride = rideableNear(), car = carToTake();
+    if (FOOT.vb && FOOT.vb.air) return true;
+    const bikeD = Math.hypot(FOOT.x - FOOT.park.x, FOOT.z - FOOT.park.z) + Math.abs(FOOT.y - (FOOT.park.y || 0)) * 2;
+    if (FOOT.roof && bikeD >= 2.6) { popup('Nothing to ride up here · Space jumps'); return true; }
+    const ride = rideableNear(), car = carToTake();
     if (bikeD < 2.6) hopOn();
     else if (ride) takeRideable(ride);
     else if (car) { if (!(typeof tryCarDoor === 'function' && tryCarDoor(car))) takeCar(car); }
@@ -170,6 +172,7 @@ function footKey(code) {
     return true;
   }
   if (code === 'KeyT') { typeof openPhone === 'function' ? openPhone() : openMarket(); return true; }    // your phone (economy.js): works from the driver's seat too
+  if (FOOT.air && FOOT.air.fighter && code === 'KeyE' && !FOOT.air.needsStart) { fireMissile(FOOT.air); return true; }
   if (FOOT.car || FOOT.air) return code === 'KeyE' || code.startsWith('Digit');   // (no fighting from the driver's seat)
   // on a roof: E takes the elevator back down (levels.js)
   if (FOOT.roof && code === 'KeyE' && !aircraftNear() && FOOT.roof.tower) { roofToElevator(); return true; }
@@ -183,7 +186,7 @@ function footKey(code) {
   }
   if (code === 'KeyT') { openMarket(); return true; }
   if (code === 'KeyR') { reload(); return true; }
-  if (code === 'KeyE') { interact(); return true; }
+  if (code === 'KeyE') { if (!(footAirborne() && !FOOT.store)) interact(); return true; }
   return false;
 }
 function footMouse(dx, dy) {
@@ -210,6 +213,7 @@ const FOOT_R = 0.32;      // body radius for walls and poles
 function footBlocked(x, z) {
   if (FOOT.store) return storeBlocked(x, z);
   // on a roof: free to walk about, but not off the edge
+  if (FOOT.vb && FOOT.vb.air) { const h = FOOT.vb.Y - GH(x, z), l = hitAtH(x, z, FOOT_R - 0.15, h); return !!l; }
   if (FOOT.roof) { const b = FOOT.roof.bi; return [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, c]) => !insideBuilding(b, x + a, z + c, 0)); }
   return (solidBuildingAt(x, z, FOOT_R) >= 0 && !onRoadway(x, z)) || !!hitAt(x, z, FOOT_R - 0.15) || landAt(x, z) === 1 && !roadQuery(x, z, 6).in;
 }
@@ -226,6 +230,7 @@ function footStep(d) {
     if (F.downT <= 0) footRecover();
     syncPlayerState(); return;
   }
+  if (F.car || F.air || F.store) F.vb = null;
   if (F.car) { driveStep(d); syncPlayerState(); return; }
   if (F.air) { airStep(d); if (F.air) syncPlayerState(); return; }
   // movement, relative to where the camera looks
@@ -249,6 +254,7 @@ function footStep(d) {
     else if (fw < 0) { want = 1.6; dir = F.yaw + Math.PI; F.back = true; }
     if (fw >= 0) dir = F.yaw;
   }
+  const up = !!(F.vb && F.vb.air); if (up) want = F.fallV ? 0 : Math.min(want, 2) * 0.6 + (F.jumpV || 0) * 0.8;      // (in the air you keep the speed you jumped with)
   F.v += (want - F.v) * Math.min(1, d * (want > F.v ? 6 : 10));
   const moveDir = want > 0.1 ? dir : F.back ? F.yaw + Math.PI : F.yaw;
   const nx = F.x + Math.sin(moveDir) * F.v * d, nz = F.z + Math.cos(moveDir) * F.v * d;
@@ -257,17 +263,18 @@ function footStep(d) {
   else if (!footBlocked(nx, F.z)) F.x = nx;
   else if (!footBlocked(F.x, nz)) F.z = nz;
   else F.v *= 0.5;
-  if (F.roof) F.y = F.roof.h;
-  else if (!F.store) {
+  if (!F.store) {
     const q = roadQuery(F.x, F.z, 14), gy = q.in ? roadY(RC[MAP.eCls[q.e]].rank) : (q.e >= 0 && q.d < q.hw + 2.6 && RC[MAP.eCls[q.e]].walk) ? CURB : 0;
-    F.y += (gy - F.y) * Math.min(1, d * 14);
+    footFall(d, gy);                        // gravity: jumps, roof edges, falls, the parachute (physics.js)
   }
   // attacks
   if ((F.fire || (F.fireHeld && WEAPONS[F.weapon].auto)) && F.atkCd <= 0) attack();
   F.fire = false;
   // animation
   const busy = fig.cur && /Punch|Sword|Shoot|Interact|Hit/.test(fig.cur) && fig.actions[fig.cur].isRunning();
-  if (!busy) {
+  if (fig.cur === 'Roll' && fig.actions.Roll.isRunning()) { /* rolling out of a landing */ }
+  else if (!busy && footAirborne()) personPlay(fig, F.chute ? 'Idle_Loop' : 'Jog_Fwd_Loop', 0.15, 0.35);
+  else if (!busy) {
     if (aimed) personPlay(fig, F.v > 0.3 ? 'Walk_Loop' : 'Pistol_Aim_Neutral', 0.15, F.v > 0.3 ? F.v / 1.3 : 1);
     else if (F.v > 4.5) personPlay(fig, 'Sprint_Loop', 0.2, F.v / 6.2);
     else if (F.v > 2) personPlay(fig, 'Jog_Fwd_Loop', 0.2, F.v / 3.2);
@@ -278,7 +285,7 @@ function footStep(d) {
   const gm = isGun(F.weapon) ? WEAPONS[F.weapon].model : ''; for (const [k, m] of Object.entries(fig.guns)) m.visible = k === gm; fig.knife.visible = F.weapon === 'knife';
   // traffic: getting hit by a car
   if (!F.store && F.hurtCd <= 0) for (const u of units) {
-    if (!u.on || u.v < 3) continue;
+    if (!u.on || u.v < 3 || F.y > 1.4) continue;
     const dx = F.x - u.x, dz = F.z - u.z, c = Math.cos(u.yaw), s = Math.sin(u.yaw), lx = dx * c - dz * s, lz = dx * s + dz * c;
     if (Math.abs(lx) < (u.T.W || 1.9) / 2 + 0.3 && Math.abs(lz) < (u.T.L || 4.4) / 2 + 0.2) {
       footHurt(u.v * 7, 'Hit by a car', Math.sin(u.yaw) * u.v, Math.cos(u.yaw) * u.v);
@@ -292,6 +299,7 @@ function footStep(d) {
 function syncPlayerState() {
   S.x = FOOT.store ? FOOT.store.door.x : FOOT.x; S.z = FOOT.store ? FOOT.store.door.z : FOOT.z; S.y = FOOT.store ? 0 : FOOT.y; S.psi = FOOT.yaw;
   S.v = 0; S.thr = 0; S.skid = 0; S.burnSpin = 0;
+  if (FOOT.y > 1.8 && !FOOT.car && !FOOT.air && !FOOT.store) S.y = FOOT.y;
   const fig = FOOT.fig;
   if (FOOT.store) { fig.g.position.set(FOOT.x, STORE_Y, FOOT.z); }
   else fig.g.position.set(FOOT.x, FOOT.y, FOOT.z);
@@ -317,7 +325,7 @@ function footHurt(dmg, why, vx = 0, vz = 0) {
 function footRecover() {
   // wasted: back on your feet next to the bike, patched up, wanted level cleared
   FOOT.hp = 100; heat = 0; chaseMax = 0;
-  const P = FOOT.park; if (FOOT.store) clearRoom(); FOOT.store = null; FOOT.roof = null; FOOT.air = null;
+  const P = FOOT.park; if (FOOT.store) clearRoom(); FOOT.store = null; FOOT.roof = null; FOOT.air = null; FOOT.vb = null; FOOT.y = P.y || 0; FOOT.chute = false;
   FOOT.x = P.x + 1; FOOT.z = P.z; personPlay(FOOT.fig, 'Idle_Loop', 0.2);
 }
 function busyAnim(name) { const fig = FOOT.fig; if (fig.actions[name]) { fig.cur = null; personPlay(fig, name, 0.08, 1.25); } }
@@ -987,8 +995,9 @@ function footFrame(dt = 1 / 60) {
   } else if (!FOOT.menu && (FOOT.roof || aircraftNear())) {
     // up on a roof, or by an aircraft
     const ac = aircraftNear();
-    if (ac) kb = ['F', ac.own ? 'Get in' : ac.kind === 'heli' ? 'Steal the helicopter' : ac.jet ? 'Steal the airliner' : 'Steal the plane', V(ac.x, ac.y + 3.6, ac.z)];
+    if (ac) kb = ['F', ac.own ? 'Get in' : ac.kind === 'heli' ? 'Steal the helicopter' : ac.fighter ? 'Steal the fighter jet' : ac.jet ? 'Steal the airliner' : 'Steal the plane', V(ac.x, ac.y + 3.6, ac.z)];
     else if (FOOT.roof && FOOT.roof.tower) kb = ['E', 'Elevator down', V(FOOT.x, FOOT.y + 2, FOOT.z)];
+    else if (footAirborne() || FOOT.roof) kb = null;            // (nothing to open in mid-air)
   } else if (!FOOT.menu) {
     const p = nearestPedInFront(2.2), b = !p && buildingInFront(), fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);
     const bikeD = FOOT.park ? Math.hypot(FOOT.x - FOOT.park.x, FOOT.z - FOOT.park.z) : 99, ride = rideableNear(), car = !ride && carToTake();
