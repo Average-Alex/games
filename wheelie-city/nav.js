@@ -431,6 +431,7 @@ function drawBigMap() {
   drawLandmarks(g);
   const fl = Math.floor(performance.now() / 250) % 2;
   for (const u of units) if (u.on && u.kind !== 'car') { const [px, py] = bmToScreen(u.x, u.z); g.fillStyle = fl ? '#ff2236' : '#2b6bff'; g.beginPath(); g.arc(px, py, 4, 0, TAU); g.fill(); }
+  netBlips(g, bmToScreen, true);
   const [px, py] = bmToScreen(S.x, S.z);
   g.save(); g.translate(px, py); g.rotate(-S.psi);
   g.fillStyle = '#ff3d7f'; g.strokeStyle = '#fff'; g.lineWidth = 2;

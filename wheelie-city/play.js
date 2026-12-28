@@ -13,6 +13,7 @@ function buildCards() {
     b.addEventListener('click', () => { if (k === cityKey && mapReady) return; cityKey = k; store.set('wc-city', k); buildCards(); loadCity(k); });
     cc.appendChild(b);
   }
+  netCardCounts();
   const bc = $('#bikeCards'); bc.innerHTML = '';
   $('#tabE').setAttribute('aria-pressed', String(bikeTab === 'e'));
   $('#tabG').setAttribute('aria-pressed', String(bikeTab === 'gas'));
@@ -151,6 +152,11 @@ const TRICKS = [
   { key: 'stand', code: 'Digit3', name: 'Seat stander', rate: 270, wobble: 0.8 },
   { key: 'high', code: 'Digit4', name: 'High chair', rate: 330, wobble: 1.0 },
   { key: 'nofoot', code: 'Digit5', name: 'No-footer', rate: 210, wobble: 0.6 },
+  { key: 'switch', code: 'Digit6', name: 'Switchback', rate: 420, wobble: 1.0 },
+  { key: 'nac', code: 'Digit7', name: 'Nac-nac', rate: 230, wobble: 0.6 },
+  { key: 'side', code: 'Digit8', name: 'Side saddle', rate: 260, wobble: 0.6 },
+  { key: 'super', code: 'Digit9', name: 'Superman', rate: 380, wobble: 0.95 },
+  { key: 'candy', code: 'Digit0', name: 'Candy bar', rate: 290, wobble: 0.75 },
 ];
 const freshTricks = () => Object.fromEntries(TRICKS.map((t) => [t.key, { on: false, cur: 0, rel: -9 }]));
 const freshVis = () => Object.fromEntries(TRICKS.map((t) => [t.key, 0]));
@@ -163,7 +169,7 @@ function resetRider(x, z, psi, v) {
     tricks: freshTricks(), vis: freshVis(), wob: 0, thrLock: 0, offenseT: 0, slideT: 0, alat: 0, roll: 0,
     gear: 1, rpm: BIKES[bikeKey].engine ? BIKES[bikeKey].engine.idle : 0, shiftT: 0, limiter: false, clutchDump: 0,
     skid: 0, scrape: 0, bodySlide: 0, hitStop: 0, shake: 0, roadE: -1, onRoad: true, surface: 'road', bridgeE: -1,
-    muniT: 0, tv: null, skidDist: 0, susp: 0, vb: null, hv: { p: 0, v: 0 }, cy: 0, gp: 0, pitch: 0, pitchV: 0, airRot: 0, spawnGrace: 1.5, redCd: 0, lastJunction: -1, riding: false,
+    muniT: 0, tv: null, skidDist: 0, susp: 0, vb: null, hv: { p: 0, v: 0 }, cy: 0, gp: 0, nose: 0, noseV: 0, stop: null, pitch: 0, pitchV: 0, airRot: 0, spawnGrace: 1.5, redCd: 0, lastJunction: -1, riding: false,
   });
   W = { active: false };
   if (rig) rig.root.visible = true;
@@ -239,7 +245,7 @@ function renderBails() {
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
-const GAME_KEYS = ['Space', 'KeyB', 'KeyT', 'KeyI', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'ShiftLeft', 'ShiftRight', 'KeyR', 'KeyM', 'KeyV', 'KeyN', 'KeyP', 'KeyE', 'KeyF', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
+const GAME_KEYS = ['Space', 'KeyB', 'KeyT', 'KeyI', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'ShiftLeft', 'ShiftRight', 'KeyR', 'KeyM', 'KeyV', 'KeyN', 'KeyP', 'KeyE', 'KeyF', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
 let noLock = false;
 addEventListener('keydown', (e) => {
   if (e.target && e.target.tagName === 'INPUT') return;          // typing in the map search box
@@ -365,11 +371,11 @@ function step(d) {
     if (held && !st.on && (W.active && S.theta > 0.25 || flying && S.vb.airT > 0.12)) {
       st.on = true; st.cur = 0;
       if (W.active) W.used.add(t.key);
-      if (W.time - W.lastRel < 0.35 && W.lastRel > 0) { W.trickPts += 150; popup('Switch +150', 'good'); }
+      if (W.active && W.time - W.lastRel < 0.45 && W.lastRel > 0) { W.chain = (W.chain || 0) + 1; const b = 150 * Math.min(6, W.chain); W.trickPts += b; popup(`Switchover${W.chain > 1 ? ` ×${W.chain}` : ''} +${b}`, 'good'); } else if (W.active) W.chain = 0;
       if (t.hands) S.thrLock = S.thr;
     } else if (!held && st.on) {
       st.on = false; st.rel = W.time || 0; W.lastRel = W.time || 0;
-      if (st.cur > 0.4) popup(`${t.name} ${st.cur.toFixed(1)}s`, '');
+      if (st.cur > 0.4) popup(`${t.name} ${st.cur.toFixed(1)}s`, ''); if (st.cur > 0.25) comboStep(t.key);
     }
     Vv[t.key] += ((st.on ? 1 : 0) - Vv[t.key]) * Math.min(1, d * 10);
   }
@@ -407,7 +413,7 @@ function step(d) {
   else S.thr += (want - S.thr) * Math.min(1, d * (want > S.thr ? 7 : 14));
   const brake = (keys.has('KeyS') || burnKey) && !handsOff ? 1 : 0;
   const leanKey = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
-  const leanCtl = (T.nofoot.on ? 0.5 : 1) * (T.knee.on ? 0.75 : 1) * (T.high.on ? 0 : 1) * (T.stand.on ? 1.6 : 1);
+  const leanCtl = (T.nofoot.on ? 0.5 : 1) * (T.knee.on ? 0.75 : 1) * (T.high.on ? 0 : 1) * (T.stand.on ? 1.6 : 1) * (T.switch.on || T.super.on ? 0.6 : 1);
   S.lean += (clamp((S.leanIn + leanKey) * leanCtl, -1, 1) - S.lean) * Math.min(1, d * 8);
   const wobble = TRICKS.reduce((sum, t) => sum + (T[t.key].on ? t.wobble : 0), 0);
   S.wob += ((Math.random() - 0.5) * 7 * wobble - S.wob * 1.5) * d;
@@ -433,7 +439,7 @@ function step(d) {
   const traction = B.traction * clamp(grip, 0.35, 1.1);
   const motor = S.thr * Math.min(traction, P / (m * Math.max(S.v, 2)));
   const engBrake = B.type === 'gas' ? 0.8 * (S.rpm / B.engine.redline) * (1 - S.thr) * (S.v > 1 ? 1 : 0) : 0.3 * (1 - S.thr) * (S.v > 1 ? 1 : 0);
-  const brakeDecel = brake * (S.theta > 0.05 ? 5.5 : 9) * clamp(grip, 0.4, 1.1);
+  const brakeDecel = brake * (S.theta > 0.05 ? 5.5 : S.nose > 0.05 ? 3.6 : 9) * clamp(grip, 0.4, 1.1);
   let a = burning ? -6 : motor - B.drag * S.v * S.v - (S.v > 0.1 ? sf.roll : 0) - brakeDecel - engBrake;
   // the hill: up it slows you, down it speeds you up (terrain.js)
   const slope = bikeSlope(); S.gp += (Math.atan(slope) - S.gp) * Math.min(1, d * 20);
@@ -465,8 +471,10 @@ function step(d) {
   }
   if (phiW > LOOP) { crash('Looped out', 'loop'); return; }
 
+  stoppieStep(d, grip, brake, leanKey); if (S.crashed) return;
+
   // Steering: bicycle model, limited by what the tyres can hold. Push past the limit for too long and it lowsides.
-  const steerIn = handsOff ? 0 : clamp(S.steerMouse + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), -1, 1) * (T.knee.on ? 0.6 : 1);
+  const steerIn = handsOff ? 0 : clamp(S.steerMouse + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), -1, 1) * (T.knee.on || T.side.on || T.super.on ? 0.6 : 1) * (T.switch.on ? 0.45 : 1) * (S.nose > 0.1 ? 0.4 : 1);
   // Full input asks for ~90% of the grip you have, so normal riding never lowsides; it takes a sudden loss of grip
   // mid-corner (onto grass or sand at speed) to wash out the front.
   S.gripSm = S.gripSm === undefined ? grip : S.gripSm + (grip - S.gripSm) * Math.min(1, d * 1.5);
@@ -572,6 +580,7 @@ function step(d) {
     W.dist += ds; W.time += d; W.maxPhi = Math.max(W.maxPhi, phi);
     if (sweet) W.sweet += d;
     W.pts += ds * 12 * (1 + (sweet ? 1 : 0) + 0.6 * S.v / B.vmax);
+    swerveStep(d);
     for (const t of TRICKS) { const st = T[t.key]; if (st.on) { st.cur += d; W.trickPts += t.rate * d * (sweet ? 1.5 : 1); } }
   } else if (W.active && S.theta < 0.05) {
     const stuck = TRICKS.find((t) => T[t.key].on || W.time - T[t.key].rel < 0.2);
@@ -582,7 +591,7 @@ function step(d) {
 }
 const heatMult = () => 1 + 0.3 * stars();
 function endWheelie() {
-  const w = W; W = { active: false };
+  const w = W; W = { active: false }; if (w.scr) S.scrape = 0;
   S.tricks = freshTricks();
   if (!w.dist || w.dist < 4) return;
   let total = w.pts + (w.trickPts || 0);
@@ -938,7 +947,7 @@ function updateUnits(d) {
   let cars = 0;
   const px = S.riding ? 1e9 : S.crashed && S.cb ? S.cb.x : S.x, pz = S.riding ? 1e9 : S.crashed && S.cb ? S.cb.z : S.z;
   for (const u of units) {
-    if (!u.on || u.player) continue;               // (the car you're driving: drive.js moves it)
+    if (!u.on || u.player || u.remote) continue;               // (another player's car: online.js; the car you're driving: drive.js moves it)
     const dist = Math.hypot(u.x - S.x, u.z - S.z);
     if (dist > 330 && !u.keep) { deactivate(u); continue; }     // (a mission's car stays where it is: missions.js)
     if (u.parked) { if (u.push) { pushStep(u, d); u.g.position.x = u.x; u.g.position.z = u.z; u.g.rotation.y = u.yaw; } unitBody(u, d); continue; }      // a car you left: it stays put (unless something hits it)
@@ -1140,23 +1149,27 @@ function placeRig(dt) {
   } else {
     r.position.set(S.x, S.y + B.R, S.z);
     const roll = clamp(S.roll || 0, -0.85, 0.85) * (S.theta > 0.12 ? 0.6 : 1);
-    r.rotation.set(bikeAirborne() ? -S.pitch : -(S.theta + (S.gp || 0)), S.psi, roll);
+    const nose = S.nose || 0; r.rotation.set((bikeAirborne() ? -S.pitch : -(S.theta + (S.gp || 0))) + nose, S.psi, roll - (rig.mv ? 0.05 * rig.mv.foot * (S.burnSpin > 2 ? 0 : 1) : 0));
+    if (nose > 0) { const f = B.L * (1 - Math.cos(nose)); r.position.x += Math.sin(S.psi) * f; r.position.z += Math.cos(S.psi) * f; r.position.y += B.L * Math.sin(nose); }      // (it pivots on the front wheel)
     // the body rides on its springs: the wheels stay on the road while it sinks and rises
     const hv = S.hv ? S.hv.p : 0; rig.body.position.y = hv + (S.theta > 0.05 ? 0 : -Math.abs(S.susp) * 0.3);
     // (the bars turn a little with your steering; at walking pace a lot more)
     if (rig.detailed) { const want = bikeAirborne() ? 0 : clamp(-(S.roll || 0) * (S.v < 6 ? 0.9 : 0.28), -0.5, 0.5); rig.turn = (rig.turn || 0) + (want - (rig.turn || 0)) * Math.min(1, dt * 7); rig.detailed.pose(hv, rig.turn); bikeLamps(rig, keys.has('KeyS')); }
     else rig.wheels.forEach((w) => { if (w.userData.homeY === undefined) w.userData.homeY = w.position.y; w.position.y = w.userData.homeY - hv; });
     rig.body.rotation.x = S.theta > 0.05 ? 0 : clamp(S.susp, -0.04, 0.04);
-    const P = S.vis || freshVis();
-    rig.upper.rotation.x = -S.lean * 0.22 + 0.2 * P.stand;
-    rig.rider.position.y = rig.riderHome.p.y + 0.32 * P.stand;
-    rig.armL.rotation.set(-1.9 * P.nohand, 0, 0.5 * P.nohand);
-    rig.armR.rotation.set(-1.9 * P.nohand, 0, -0.5 * P.nohand);
-    rig.legL.rotation.set(0.7 * P.nofoot - 1.5 * P.high + 0.35 * P.stand, 0, 0.8 * P.nofoot + 0.25 * P.high);
-    rig.legR.rotation.set(0.7 * P.nofoot - 1.5 * P.high + 0.35 * P.stand - 0.9 * P.knee, 0, -0.8 * P.nofoot - 0.25 * P.high + 0.5 * P.knee);
+    if (rig.model) riderPose(rig, dt); else {
+      const P = S.vis || freshVis();
+      rig.upper.rotation.x = -S.lean * 0.22 + 0.2 * P.stand;
+      rig.rider.position.y = rig.riderHome.p.y + 0.32 * P.stand;
+      rig.armL.rotation.set(-1.9 * P.nohand, 0, 0.5 * P.nohand);
+      rig.armR.rotation.set(-1.9 * P.nohand, 0, -0.5 * P.nohand);
+      rig.legL.rotation.set(0.7 * P.nofoot - 1.5 * P.high + 0.35 * P.stand, 0, 0.8 * P.nofoot + 0.25 * P.high);
+      rig.legR.rotation.set(0.7 * P.nofoot - 1.5 * P.high + 0.35 * P.stand - 0.9 * P.knee, 0, -0.8 * P.nofoot - 0.25 * P.high + 0.5 * P.knee);
+    }
   }
   const spin = S.crashed ? 0 : S.v * dt;
   rig.wheels[0].rotation.x += (spin + (S.crashed ? 0 : (S.burnSpin || 0) * dt)) / B.R; rig.wheels[1].rotation.x += spin / (B.Rf || B.R);
+  if (rig.model && (S.crashed || (FOOT.on && FOOT.park))) rig.tgt = null;
   if (rig.model) updateRiderModel(rig);        // the realistic body follows the posed guide rider (people.js)
 }
 function drawDash() {
@@ -1209,7 +1222,7 @@ function updateCamera(dt) {
     rig.root.updateMatrixWorld(true);
     (pov === 'first' ? rig.eye : rig.chest).getWorldPosition(tmp);
     camera.position.copy(tmp);
-    const p = (bikeAirborne() ? S.pitch : S.theta * 0.6 + (S.gp || 0)) + S.lean * 0.05 - (pov === 'chest' ? 0.28 : 0.1);
+    const p = (bikeAirborne() ? S.pitch : S.theta * 0.6 + (S.gp || 0)) - (S.nose || 0) * 0.5 + S.lean * 0.05 - (pov === 'chest' ? 0.28 : 0.1);
     tmp2.set(fx * Math.cos(p), Math.sin(p), fz * Math.cos(p)).add(tmp);
     camera.up.set(-fx * Math.sin(p), Math.cos(p), -fz * Math.sin(p)); camera.lookAt(tmp2); camera.rotateZ(-clamp(S.roll || 0, -0.8, 0.8) * 0.8);
     camPos.copy(tmp); lookAt.copy(tmp2);
@@ -1434,6 +1447,8 @@ function frame(now) {
   flashV *= Math.exp(-dt * 4);
   $('#flash').style.opacity = String(flashV);
   sfx.update(dt);
+  netFrame(dt);          // other players (online.js)
+  foliageFrame(state === 'play' && !mapOpen ? dt : 0);          // grass and leaves (foliage.js)
   renderScene();
 }
 

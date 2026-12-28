@@ -541,13 +541,15 @@ function mergeUV(geos) {
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return out;
 }
-// broadleaf crown: cards scattered through an ellipsoid, normals from the centre
+// broadleaf crown: a big lobe in the middle and smaller ones round it, each filled with cards, so the outline is uneven
+// and there's no hole when you look up into it. Normals from the centre. (x, y, z, radius)
+const CROWN_LOBES = [[0, 5.0, 0, 1.75], [1.45, 4.75, 0.5, 1.2], [-1.4, 4.9, -0.45, 1.25], [0.3, 6.0, -0.35, 1.3], [-0.45, 4.6, 1.5, 1.15], [0.5, 4.6, -1.5, 1.15], [-0.7, 5.95, 0.6, 1.05]];
 const leafCrownGeo = (() => {
-  const r = mulberry(4), parts = [], cy = 5.0, RX = 2.6, RY = 2.1;
-  for (let i = 0; i < 46; i++) {
-    const th = r() * TAU, ph = Math.acos(2 * r() - 1), rad = 0.55 + 0.45 * Math.cbrt(r());
-    const px = Math.sin(ph) * Math.cos(th) * RX * rad, py = Math.cos(ph) * RY * rad, pz = Math.sin(ph) * Math.sin(th) * RX * rad;
-    const s = 1.7 + r() * 0.9, p = new THREE.PlaneGeometry(s, s);
+  const r = mulberry(4), parts = [], cy = 5.0, n = 81;
+  for (let i = 0; i < n; i++) {
+    const L = CROWN_LOBES[i % 9 < 7 ? i % 9 : 0], th = r() * TAU, ph = Math.acos(2 * r() - 1), rad = L[3] * (0.2 + 0.6 * Math.sqrt(r()));
+    const px = L[0] + Math.sin(ph) * Math.cos(th) * rad, py = L[1] - cy + Math.cos(ph) * rad * 0.85, pz = L[2] + Math.sin(ph) * Math.sin(th) * rad;
+    const s = 1.5 + r() * 0.8, p = new THREE.PlaneGeometry(s, s);
     p.rotateX((r() - 0.5) * 1.2); p.rotateY(r() * Math.PI); p.rotateZ((r() - 0.5) * 0.8);
     p.translate(px, cy + py, pz);
     const pa = p.attributes.position, na = p.attributes.normal;
@@ -563,9 +565,9 @@ const firGeo = (() => {
     const y = 2.2 + k * 1.05, len = 2.6 * (1 - k / tiers) + 0.5, count = 7 - Math.floor(k / 3);
     for (let i = 0; i < count; i++) {
       const a = (i / count) * TAU + k * 0.7 + r() * 0.4;
-      const p = new THREE.PlaneGeometry(len, len * 0.7, 2, 1);
+      const p = new THREE.PlaneGeometry(len, len * 0.7, 3, 2);
       const pa = p.attributes.position;
-      for (let q = 0; q < pa.count; q++) { const x = pa.getX(q) + len / 2; pa.setXYZ(q, x, pa.getY(q), -0.35 * (x / len) ** 2 * len); }   // droop toward the tip
+      for (let q = 0; q < pa.count; q++) { const x = pa.getX(q) + len / 2, w = Math.abs(pa.getY(q)); pa.setXYZ(q, x, pa.getY(q), 0.3 * (x / len) ** 2 * len + w * (0.35 + 0.3 * r())); }   // droop toward the tip, its sides hanging from the stem (z turns to down)
       p.rotateX(-Math.PI / 2 + 0.25); p.rotateY(-a); p.translate(0, y, 0);
       const na = p.attributes.normal, pp = p.attributes.position;
       for (let q = 0; q < pp.count; q++) { const nx = pp.getX(q), nz = pp.getZ(q), L = Math.hypot(nx, 0.8, nz) || 1; na.setXYZ(q, nx / L, 0.8 / L, nz / L); }
@@ -578,10 +580,10 @@ const firGeo = (() => {
 const palmFrondGeo = (() => {
   const parts = [];
   for (let i = 0; i < 14; i++) {
-    const f = new THREE.PlaneGeometry(1.1, 3.6, 1, 10), p = f.attributes.position;
+    const f = new THREE.PlaneGeometry(1.1, 3.6, 2, 10), p = f.attributes.position;
     for (let k = 0; k < p.count; k++) {
       const v = (p.getY(k) + 1.8) / 3.6, w = p.getX(k);
-      p.setXYZ(k, w * (1 - v * 0.5), 0.3 * Math.sin(v * Math.PI) - 1.6 * v * v, v * 3.6);
+      p.setXYZ(k, w * (1 - v * 0.5), 0.3 * Math.sin(v * Math.PI) - 1.6 * v * v - Math.abs(w) * 0.55, v * 3.6);          // (folded along the rib, its leaflets hanging)
     }
     f.rotateX(-0.15 + (i % 3) * 0.12); f.rotateY(i / 14 * TAU + (i % 2) * 0.2); f.translate(0.5, 9.2, 0);
     f.computeVertexNormals();
@@ -611,7 +613,11 @@ const firTrunkGeo = (() => { const t = new THREE.CylinderGeometry(0.1, 0.3, 11, 
 // alpha-tested foliage material, with a matching depth material so leaf shadows have holes in them
 // Front-yard hedges, garden walls and bushes (placed along residential streets in map.js). A hedge is built in 2 m
 // modules: an opaque leafy core box with leaf cards poking out of its sides and top, so the edges read as foliage.
-const hedgeCoreGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+const hedgeCoreGeo = (() => {      // (its top edges rounded off, its sides a little uneven; the ends stay square, so modules join)
+  const g = new THREE.BoxGeometry(1, 1, 1, 6, 6, 1).translate(0, 0.5, 0), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), k = 1 - 0.3 * Math.max(0, (y - 0.6) / 0.4) ** 2 - 0.05 * (1 + Math.sin(y * 9)); p.setX(i, x * k); if (y > 0.9) p.setY(i, y - 0.16 * (2 * x) ** 2); }
+  g.computeVertexNormals(); return g;
+})();
 const hedgeLeafGeo = (() => {
   const r = mulberry(77), parts = [];
   for (let i = 0; i < 34; i++) {

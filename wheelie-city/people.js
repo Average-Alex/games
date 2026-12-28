@@ -281,7 +281,7 @@ const _rgrip = new THREE.Vector3(), _ragM = new THREE.Matrix4(), _ragN = new THR
 const _ragH = (o, m) => { o.matrixWorld.decompose(_ragP, _ragQ, _ragS); return m.compose(_ragP, _ragQ, _ragO); };      // where something is and how it's turned, without its size
 function updateRiderModel(r) {
   const M = r && r.model; if (!M) return;
-  const { root, B } = M, mk = r.mk;
+  const { root, B } = M, mk = r.mk, tg = r.tgt;
   // thrown off: the body goes limp (folk.js), and takes the helmet with it
   if (M.folk && r.ragdoll && S.cr) {
     const F = M.folk, now = performance.now(), w = r.ragdoll.position, d = Math.min(0.05, (now - (M.ragT || now)) / 1000); M.ragT = now; r.rider.updateWorldMatrix(true, false); root.updateMatrixWorld(true);
@@ -299,7 +299,7 @@ function updateRiderModel(r) {
   root.updateMatrixWorld(true);
   // (feet up on the bars: the hips roll back, as they do in life, or the seat of the trousers is torn out of shape)
   if (M.folk) {
-    const up = Math.max(0, mk.knee.reduce((n, k, s) => { _rgrip.copy(r.rider.worldToLocal(k.getWorldPosition(_rgrip))).sub(r.rider.worldToLocal(hip.clone())); return n + Math.atan2(_rgrip.y, Math.abs(_rgrip.z)); }, 0) / 2);
+    const up = Math.max(0, mk.knee.reduce((n, k, s) => { _rgrip.copy(r.rider.worldToLocal(tg ? _rgrip.copy(tg.foot[s]) : k.getWorldPosition(_rgrip))).sub(r.rider.worldToLocal(hip.clone())); return n + Math.atan2(_rgrip.y, Math.abs(_rgrip.z)); }, 0) / 2);
     if (up > 0.02) {
       const w = r.rider.getWorldQuaternion(_ragQ), t = w.clone().multiply(_ragQ2.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.min(0.8, up * 1.1))).multiply(w.invert()), pq = B.pelvis.parent.getWorldQuaternion(new THREE.Quaternion());
       const nk = mk.neck.getWorldPosition(new THREE.Vector3()), hb = mk.headBase.getWorldPosition(new THREE.Vector3()), sq = B.spine.quaternion.clone(), nq = B.neck.quaternion.clone();
@@ -312,14 +312,24 @@ function updateRiderModel(r) {
   }
   // lean the body to the guide's chest, then the neck to the helmet
   aimBone(B.spine, B.neck, mk.neck.getWorldPosition(new THREE.Vector3()));
+  // (arms are only so long: if the grips are out of reach, the shoulders come to them)
+  if (tg) for (let k = 0; k < 3; k++) {
+    let far = 0, who = -1; for (let s = 0; s < 2; s++) if (tg.hold[s] > 0.5) {
+      const a = B.ua[s].getWorldPosition(_rgrip), l = M.armL || (M.armL = a.distanceTo(B.la[s].getWorldPosition(new THREE.Vector3())) + B.la[s].getWorldPosition(new THREE.Vector3()).distanceTo(B.hand[s].getWorldPosition(new THREE.Vector3()))), e = a.distanceTo(tg.hand[s]) - l * 0.985 - 0.06; if (e > far) { far = e; who = s; }
+    }
+    if (who < 0) break; const nk = B.neck.getWorldPosition(new THREE.Vector3()), dir = new THREE.Vector3().subVectors(tg.hand[who], B.ua[who].getWorldPosition(_rgrip)).normalize(); aimBone(B.spine, B.neck, nk.addScaledVector(dir, far * 1.3)); if (k === 1) { root.position.add(r.rider.worldToLocal(B.pelvis.getWorldPosition(new THREE.Vector3()).addScaledVector(dir, far * 0.5)).sub(r.rider.worldToLocal(B.pelvis.getWorldPosition(new THREE.Vector3())))); root.updateMatrixWorld(true); }
+  }
+  if (!tg && M.headAt) r.head.position.copy(M.headAt);
+  // (and the helmet goes where the neck has gone)
+  if (tg) { const n0 = mk.neck.getWorldPosition(new THREE.Vector3()), n1 = B.neck.getWorldPosition(new THREE.Vector3()); r.head.position.copy(M.headAt || (M.headAt = r.head.position.clone())); r.upper.updateWorldMatrix(true, false); r.head.position.add(r.upper.worldToLocal(n1).sub(r.upper.worldToLocal(n0))); r.head.updateMatrixWorld(true); }
   aimBone(B.neck, B.head, mk.headBase.getWorldPosition(new THREE.Vector3()));
   // arms to the bars (or wherever a trick put the hands), legs to the pegs
   for (let s = 0; s < 2; s++) {
-    const hw = mk.hand[s].getWorldPosition(new THREE.Vector3()), ew = mk.elbow[s].getWorldPosition(new THREE.Vector3());
+    const hw = tg ? tg.hand[s].clone() : mk.hand[s].getWorldPosition(new THREE.Vector3()), ew = tg ? tg.elbow[s] : mk.elbow[s].getWorldPosition(new THREE.Vector3());
     // (a real hand closes round the grip: the wrist sits behind and above it)
     if (M.folk) { hw.add(_rgrip.subVectors(ew, hw).setLength(0.075)); hw.y += 0.035; }
     twoBoneIK(B.ua[s], B.la[s], B.hand[s], hw, ew);
-    twoBoneIK(B.th[s], B.ca[s], B.ft[s], mk.foot[s].getWorldPosition(new THREE.Vector3()), mk.knee[s].getWorldPosition(new THREE.Vector3()));
+    twoBoneIK(B.th[s], B.ca[s], B.ft[s], tg ? tg.foot[s] : mk.foot[s].getWorldPosition(new THREE.Vector3()), tg ? tg.knee[s] : mk.knee[s].getWorldPosition(new THREE.Vector3()));
   }
   // (how the helmet sits on the head, for when the body goes limp)
   if (M.folk) { r.head.updateWorldMatrix(true, false); M.helmetOn = _ragH(B.head, M.helmetOn || new THREE.Matrix4()).invert().multiply(_ragH(r.head, _ragN)); }

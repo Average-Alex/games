@@ -25,7 +25,7 @@ function missionGo(p, name) {
   return true;
 }
 function missionStart(m) {
-  if (MISSION.on) { popup('Finish (or drop) the job you\'re on first', 'bad'); return; }
+  if (MISSION.on || COOP.on) { popup('Finish (or drop) the job you\'re on first', 'bad'); return; }
   if (typeof JOB !== 'undefined' && JOB.on) endJob(false, 'You took a bigger job');
   Object.assign(MISSION, { on: true, t: 0, stage: 0, arrived: false, calm: 0 }, m);
   closeStoreMenu();
@@ -47,6 +47,7 @@ function missionEnd(ok, why, pay) {
 // (play.js / foot.js call this when you're busted or wasted)
 function missionEvent(what) {
   if (MISSION.on) missionEnd(false, what === 'busted' ? 'Busted' : 'Wasted');
+  if (COOP.on) coopEnd(false, what === 'busted' ? 'Busted' : 'Wasted', true);
   if (MEET.on && what) { MEET.on = false; if (route && route.dest.onArrive) clearRoute(); }
 }
 const nearestShop = (re, lo, hi) => {
@@ -183,7 +184,7 @@ function guysApp() {
 }
 
 function missionsFrame(dt) {
-  if (!MISSION.on) { missionHud.hidden = true; return; }
+  if (!MISSION.on) { if (!COOP.on) missionHud.hidden = true; return; }
   if (state !== 'play') return;
   MISSION.t += dt;
   MISSION.step(dt);

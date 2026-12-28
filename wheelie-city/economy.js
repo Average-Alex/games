@@ -102,6 +102,7 @@ function openPhone() {
   const grid = document.createElement('div'); grid.className = 'ph-apps'; storeMenu.appendChild(grid);
   const app = (icon, bg, label, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<i style="background:${bg}">${icon}</i><span>${label}</span>`; b.disabled = !!dis; b.onclick = () => { sfx.tap && sfx.tap(); fn(); }; grid.appendChild(b); };
   app(ic('people'), '#6d3b46', 'My guys', () => (typeof guysApp === 'function' ? guysApp() : null));
+  app(ic('wave'), '#4a5a7a', 'Online', () => { closeStoreMenu(); netPanelShow(true); });
   app(ic('jobs'), '#3c5f50', 'Jobs', () => (typeof jobsApp === 'function' ? jobsApp() : null));
   app(ic('market'), '#8a5638', 'Market', openMarket);
   app(ic('bank'), '#3a4e6c', 'Bank', bankApp);
@@ -458,4 +459,5 @@ function drawOwnBlips(g, P) {
   for (const u of units) if (u.on && u.owned) { const [px, py] = P(u.x, u.z); g.fillStyle = '#4ab0ff'; g.beginPath(); g.arc(px, py, 3.5, 0, TAU); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1; g.stroke(); }
   for (const r of AIRCRAFT) if (r.own && r !== FOOT.air) { const [px, py] = P(r.x, r.z); g.fillStyle = '#4ab0ff'; g.strokeStyle = '#05101a'; drawIcon(g, 'plane', px, py, 16, '#9cc3f0'); }
   if (typeof drawJobBlips === 'function') drawJobBlips(g, P);
+  netBlips(g, P);
 }

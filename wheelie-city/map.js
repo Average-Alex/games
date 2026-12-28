@@ -484,7 +484,8 @@ function setupMapMaterials() {
   MM.leaf = foliageMaterial(MM.leafTex);
   MM.conifer = foliageMaterial(MM.needleTex);
   MM.frond = foliageMaterial(MM.frondTex);
-  for (const k of ['leaf', 'conifer', 'frond']) MM[k + 'Depth'] = MM[k].userData.depth;
+  for (const [k, kind, tip] of [['leaf', 'card', 'uv.y'], ['conifer', 'card', 'uv.x'], ['frond', 'frond', 'uv.y']]) { flSway(flThin(MM[k], 0.14, k === 'leaf' && quality !== 'low' ? 1 : 0), kind, tip); flSway(MM[k].userData.depth, kind, tip); MM[k + 'Depth'] = MM[k].userData.depth; }      // (wind and light through them: foliage.js)
+  flSway(MM.trunk, 'trunk'); flSway(MM.palmTrunk, 'trunk');
   // front yards: hedges (leafy core plus the leaf cards), stucco garden walls
   MM.hedge = low ? new THREE.MeshLambertMaterial({ map: hedgeTexture(MM.leafTex) }) : new THREE.MeshStandardMaterial({ map: hedgeTexture(MM.leafTex), roughness: 0.9, metalness: 0, envMapIntensity: 0.5 });
   MM.gardenWall = low ? new THREE.MeshLambertMaterial({ map: TEX.plaster_c || null }) : solid('stucco', { color: '#d2ccc2' }, { drip: 0.35 });
@@ -1614,7 +1615,7 @@ function buildDetail(t) {
   mergeStatic(g, disp);
   bakeGroup(g, disp);
   scene.add(g);
-  t.detail = { g, disp, signs: signNames, signals };
+  t.detail = { g, disp, signs: signNames, signals, leafy: leafyList(trees.deci, yard, leafPal) };
   t.obs = (t.baseObs || []).concat(obs);
 }
 

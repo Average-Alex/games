@@ -90,6 +90,31 @@ Bike and helmet credits (also on the start screen). All from Sketchfab, [CC BY 4
 
 Objects: [Poly Haven](https://polyhaven.com/models) (CC0), simplified by `tools/build_props.py` and `tools/build_props.mjs`. Voices: made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
 
+## Wheelie City: riding, sounds, aircraft, plants and online play (2026-12-28)
+
+**Riding** (`ridermove.js`, plus `play.js`)
+- The rider shifts their weight: leans into turns, pulls back for a wheelie, braces under braking.
+- Ten tricks on 1 to 0 (`TRICKS`), stoppies on S+Q, swerves, and a switchover bonus for going straight from one trick to the next.
+- The camera moves further back for bigger vehicles.
+
+**Sounds** (`audio.js`): engines, tyres and wind were rebuilt to be warmer, with a different engine for each kind of vehicle.
+
+**Aircraft** (`aircraft.js`, plus `air.js`): shaped helicopter, light plane, airliner and fighter, made in code.
+
+**Grass and leaves** (`foliage.js`, plus `map.js` and `world.js`)
+- Blades and folded leaves that stand out from the ground and branches, sway in the wind, bend away from whatever passes, and stay flattened for about 15 seconds. Clippings and leaves fly up.
+- `FL_Q` sets how much grows, and how far out, on each quality level.
+
+**Online play** (`online.js`, `lib/trystero.js`)
+- Off until you choose Go online (O, the phone or the start menu). O opens the screen, Y accepts the latest request.
+- Players in each city, streets of up to 8, friends by code, parties of up to 4 with teleport, and three jobs for two (`COOP_JOBS`).
+- There is no game server. Browsers connect straight to each other (WebRTC) and find each other through public Nostr relays (`NET_RELAYS`). The relays see scrambled topic names, city counts, and friend messages locked with the friend code.
+- Players who are connected can work out each other's internet address. The screen says so before you go online; Party only avoids it with strangers.
+- There is no TURN server, so some pairs of home networks can't connect.
+- Only the players are shared. Traffic, police, time and weather are each player's own, and nobody can hurt anybody.
+- A block lasts until that player reloads the game.
+- [Trystero](https://github.com/dmotz/trystero) and noble-secp256k1 are MIT; see `wheelie-city/lib/LICENSES.txt`.
+
 ## Wheelie City: gravity, day and night, living streets (2026-12-26)
 
 **Physics** (`physics.js`, plus the hills in `terrain.js`). Nothing is glued to the road any more. Every vehicle, and you on foot, has a real height and vertical speed.

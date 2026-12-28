@@ -13,7 +13,7 @@ function carToTake() {
   let best = null, bd = 3.2;
   const now = performance.now();
   for (const u of units) {
-    if (!u.on || u.kind === 'moto' || u.player || (u.v > 14 && !u.parked)) continue;
+    if (!u.on || u.kind === 'moto' || u.player || u.remote || (u.v > 14 && !u.parked)) continue;
     if (!u.parked && u.lockedT > now) continue;                    // (doors locked, getting away from you)
     const d = Math.hypot(u.x - FOOT.x, u.z - FOOT.z);
     if (d < bd + (u.T.L || 4.4) / 2 - 1) { bd = d - (u.T.L || 4.4) / 2 + 1; best = u; }
@@ -280,13 +280,15 @@ function takeRideable(r) {
   rig.root.rotation.set(0, r.yaw, 0);
 }
 function driveCamera(dt) {
-  const u = FOOT.car, back = (u.T.L || 4.4) + 2.6, high = 2.4;
+  const u = FOOT.car, L = u.T.L || 4.4, H = u.T.H || 1.5, big = smooth(1.6, 3.2, H) * 0.6 + smooth(5.4, 11, L) * 0.4;
+  // (far enough behind the back bumper that it never fills more than about a quarter of the picture, and high enough to see the road over its roof)
+  const back = L / 2 + Math.max(4.6, H * 3.1) + big * 1.6 + Math.min(2.5, Math.abs(DRIVE.v) * 0.05), high = Math.max(2.4, H * 1.28 + 0.75), ahead = 6 + big * 7;
   const fx = Math.sin(DRIVE.yaw), fz = Math.cos(DRIVE.yaw);
   const want = tmp2.set(u.x - fx * back, high + Math.min(1.2, Math.abs(DRIVE.v) * 0.02), u.z - fz * back);
   // keep out of walls
   for (let k = 1; k <= back; k += 0.5) { const px = u.x - fx * k, pz = u.z - fz * k; if (solidBuildingAt(px, pz, 0.3) >= 0) { want.x = u.x - fx * Math.max(1.5, k - 0.6); want.z = u.z - fz * Math.max(1.5, k - 0.6); want.y += 1.2; break; } }
   const cY = u.vb ? u.vb.Y : GH(u.x, u.z), fly = u.vb && u.vb.air ? 0 : 0.6;
-  hillCamera(dt, want.x, cY + want.y, want.z, u.x + fx * 6, cY + 1.1 + Math.tan(DRIVE.pitch || 0) * 6 * fly, u.z + fz * 6, 6, 10);
+  hillCamera(dt, want.x, cY + want.y, want.z, u.x + fx * ahead, cY + 1.1 + big * 0.7 + Math.tan(DRIVE.pitch || 0) * ahead * fly, u.z + fz * ahead, 6 - big * 1.5, 10);
   camera.fov += ((62 + Math.min(16, Math.abs(DRIVE.v) * 0.4)) - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
   camSnap = false;
 }

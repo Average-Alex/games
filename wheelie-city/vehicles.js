@@ -284,17 +284,11 @@ function buildUnitPools() {
   heli.on = false; heli.g.visible = false; heli.beam.visible = false;
 }
 function buildHeli() {
-  const g = new THREE.Group();
-  const bodyM = M('#1c2333', 0.4, 0.5), whiteM = M('#e9ecef', 0.4, 0.3);
-  const cabin = new THREE.Mesh(new THREE.SphereGeometry(1.4, 16, 12), bodyM); cabin.scale.set(1, 0.85, 1.6); g.add(cabin);
-  const stripe = new THREE.Mesh(new THREE.SphereGeometry(1.42, 16, 12, 0, TAU, 1.35, 0.4), whiteM); stripe.scale.set(1, 0.85, 1.6); g.add(stripe);
-  const boom = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 4.2), bodyM); boom.position.set(0, 0.25, -3.6); g.add(boom);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.1, 0.7), bodyM); fin.position.set(0, 0.7, -5.5); g.add(fin);
-  for (const x of [0.8, -0.8]) { const sk = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 3), whiteM); sk.position.set(x, -1.35, 0); g.add(sk); }
-  const rotor = new THREE.Group(); rotor.position.y = 1.35; g.add(rotor);
-  for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 6.2), carMats.copBlack); b.rotation.y = k * Math.PI / 4 * 2; rotor.add(b); }
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.2, 0.18), carMats.copBlack); tail.position.set(0.12, 0.7, -5.6); g.add(tail);
-  const red = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), carMats.red); red.position.set(0, -0.9, 1.6); g.add(red);
+  const { g, body, rotor, tail } = heliModel('#1b2436', { id: 'police', map: acCanvas(1024, 512, (c, W, H) => {
+    c.fillStyle = '#18202f'; c.fillRect(0, 0, W, H); for (const s of [1, -1]) { c.save(); c.translate(0, s > 0 ? H * 0.75 : H * 0.25); c.scale(1, s > 0 ? -1 : 1); c.fillStyle = '#e9ecef'; c.fillRect(0, 30, W, 26); c.translate(W * 0.33, -2); if (s > 0) c.scale(-1, 1); c.font = '800 40px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('POLICE', 0, 12); c.restore(); }
+  }) }); body.position.y = 0;
+  const red = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), carMats.red); red.position.set(0, -1.1, 1.2); g.add(red);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), acMat('glass', '')); eye.position.set(0.25, -1.12, 1.7); g.add(eye);
   const beamGeo = new THREE.ConeGeometry(7, 40, 24, 1, true); beamGeo.translate(0, -20, 0);
   const beamM = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: '#fff7d6', transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide }));
   scene.add(beamM);

@@ -29,78 +29,8 @@ function airMat(c, rough = 0.4, metal = 0.3) { return AIR_MAT[c + rough + metal]
 const AIR_GLASS = new THREE.MeshStandardMaterial({ color: '#0c1218', roughness: 0.05, metalness: 0.9, envMapIntensity: 1.6 });
 const AIR_PAINTS = ['#e9ecef', '#c8202a', '#1f3f7a', '#f2c230', '#1a1a1e', '#2a6a4a'];
 function airMesh(geo, mat, x, y, z, parent) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; }
-// a light helicopter: a rounded cabin with a glass nose, the tail boom and fin, skids, main and tail rotors
-function heliModel(col) {
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.position.y = 1.5;
-  const paint = airMat(col, 0.35, 0.4), dark = airMat('#1a1c20', 0.6, 0.4), metal = airMat('#9aa0a6', 0.35, 0.8);
-  const cab = airMesh(new THREE.SphereGeometry(1.25, 20, 14), paint, 0, 0, 0.2, body); cab.scale.set(1, 0.95, 1.55);
-  const nose = airMesh(new THREE.SphereGeometry(1.15, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), AIR_GLASS, 0, 0.05, 0.85, body); nose.rotation.x = Math.PI * 0.42; nose.scale.set(1, 1, 1.1);
-  airMesh(new THREE.BoxGeometry(1.0, 0.55, 1.3), paint, 0, 0.95, -0.2, body);                                     // engine housing
-  const boom = airMesh(new THREE.CylinderGeometry(0.16, 0.32, 4.6, 10), paint, 0, 0.35, -3.6, body); boom.rotation.x = Math.PI / 2;
-  airMesh(new THREE.BoxGeometry(0.1, 1.2, 0.8), paint, 0, 0.95, -5.7, body);                                       // fin
-  airMesh(new THREE.BoxGeometry(1.5, 0.06, 0.45), paint, 0, 0.4, -5.2, body);                                      // tailplane
-  for (const x of [0.75, -0.75]) {
-    airMesh(new THREE.BoxGeometry(0.09, 0.09, 3.0), metal, x, -1.45, 0.1, body);
-    for (const z of [0.8, -0.6]) { const s = airMesh(new THREE.BoxGeometry(0.07, 0.6, 0.07), metal, x * 0.85, -1.15, z, body); s.rotation.z = x > 0 ? -0.25 : 0.25; }
-  }
-  const rotor = new THREE.Group(); rotor.position.set(0, 1.35, 0); body.add(rotor);
-  airMesh(new THREE.CylinderGeometry(0.15, 0.15, 0.3, 10), dark, 0, 0, 0, rotor);
-  for (let k = 0; k < 2; k++) { const b = airMesh(new THREE.BoxGeometry(0.26, 0.04, 9.6), dark, 0, 0.12, 0, rotor); b.rotation.y = k * Math.PI / 2; }
-  const tail = new THREE.Group(); tail.position.set(0.12, 0.95, -5.75); body.add(tail);
-  for (let k = 0; k < 2; k++) { const b = airMesh(new THREE.BoxGeometry(0.03, 1.3, 0.12), dark, 0, 0, 0, tail); b.rotation.x = k * Math.PI / 2; }
-  for (const x of [0.5, -0.5]) airMesh(new THREE.BoxGeometry(0.02, 0.5, 0.9), AIR_GLASS, x * 2.42, 0.15, 0.25, body);   // door windows
-  return { g, body, rotor, tail };
-}
-// a light high-wing plane: fuselage tapering to the tail, cabin glass, wing on struts, tailplane and fin, propeller,
-// fixed tricycle undercarriage
-function planeModel(col) {
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.position.y = 1.3;
-  const paint = airMat(col, 0.3, 0.35), white = airMat('#eef0f2', 0.3, 0.3), dark = airMat('#1a1c20', 0.6, 0.4), metal = airMat('#9aa0a6', 0.35, 0.8);
-  const fus = airMesh(new THREE.CylinderGeometry(0.72, 0.62, 3.4, 16), white, 0, 0, 0.6, body); fus.rotation.x = Math.PI / 2;
-  const aft = airMesh(new THREE.CylinderGeometry(0.62, 0.16, 4.0, 16), white, 0, 0.15, -2.95, body); aft.rotation.x = Math.PI / 2;
-  const nose = airMesh(new THREE.SphereGeometry(0.72, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), paint, 0, 0, 2.3, body); nose.rotation.x = Math.PI / 2; nose.scale.set(1, 1, 0.8);
-  const glass = airMesh(new THREE.SphereGeometry(0.7, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), AIR_GLASS, 0, 0.32, 0.9, body); glass.scale.set(1, 0.7, 1.6);
-  for (const x of [1, -1]) airMesh(new THREE.BoxGeometry(0.02, 0.4, 1.4), AIR_GLASS, x * 0.71, 0.25, 0.6, body);
-  airMesh(new THREE.BoxGeometry(11, 0.14, 1.55), white, 0, 0.82, 0.5, body);                                     // wing
-  for (const x of [5.5, -5.5]) airMesh(new THREE.BoxGeometry(0.06, 0.15, 1.56), paint, x, 0.82, 0.5, body);     // painted tips
-  for (const x of [1, -1]) { const s = airMesh(new THREE.BoxGeometry(0.06, 1.3, 0.12), metal, x * 1.6, 0.15, 0.5, body); s.rotation.z = x * -0.95; }
-  airMesh(new THREE.BoxGeometry(3.6, 0.08, 0.9), white, 0, 0.25, -4.6, body);                                    // tailplane
-  const fin = airMesh(new THREE.BoxGeometry(0.08, 1.3, 1.0), paint, 0, 0.85, -4.7, body); fin.rotation.x = -0.25;
-  airMesh(new THREE.BoxGeometry(0.06, 0.06, 6.5), paint, 0.66, 0.05, -0.6, body); airMesh(new THREE.BoxGeometry(0.06, 0.06, 6.5), paint, -0.66, 0.05, -0.6, body);   // cheat lines
-  const prop = new THREE.Group(); prop.position.set(0, 0, 2.95); body.add(prop);
-  airMesh(new THREE.ConeGeometry(0.18, 0.35, 12), dark, 0, 0, 0, prop).rotation.x = Math.PI / 2;
-  for (let k = 0; k < 2; k++) { const b = airMesh(new THREE.BoxGeometry(0.12, 1.9, 0.04), dark, 0, 0, -0.05, prop); b.rotation.z = k * Math.PI / 2 + 0.3; }
-  // wheels: two mains under the wing struts, one at the nose
-  const wheel = new THREE.CylinderGeometry(0.28, 0.28, 0.16, 14); wheel.rotateZ(Math.PI / 2);
-  for (const [x, z] of [[1.25, 0.2], [-1.25, 0.2], [0, 2.0]]) { airMesh(wheel, dark, x, -1.02, z, body); airMesh(new THREE.BoxGeometry(0.06, 0.6, 0.06), metal, x * 0.8, -0.72, z, body); }
-  return { g, body, prop };
-}
-// an airliner: a long white fuselage with a window band and the airline's colours on the tail and cheatline, swept
-// wings with two engines under them, the tailplane and fin, the undercarriage
+// (the airframes: aircraft.js)
 const JET_LIVERY = ['#c8202a', '#1f3f7a', '#0a7a6a', '#e8a020', '#5a2a8a', '#1a1a1e', '#2a6ab8'];
-function jetModel(col) {
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.position.y = 3.2;
-  const white = airMat('#eef0f2', 0.3, 0.3), paint = airMat(col, 0.3, 0.35), grey = airMat('#a8adb2', 0.35, 0.7), dark = airMat('#1a1c20', 0.6, 0.4);
-  const fus = airMesh(new THREE.CylinderGeometry(2, 2, 28, 20), white, 0, 0, 0, body); fus.rotation.x = Math.PI / 2;
-  const nose = airMesh(new THREE.SphereGeometry(2, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), white, 0, 0, 14, body); nose.rotation.x = Math.PI / 2; nose.scale.set(1, 1, 1.7);
-  const cock = airMesh(new THREE.BoxGeometry(2.2, 0.5, 1.2), AIR_GLASS, 0, 0.95, 15.4, body); cock.rotation.x = -0.5;
-  const tailc = airMesh(new THREE.CylinderGeometry(2, 0.45, 9, 20), white, 0, 0.55, -18.5, body); tailc.rotation.x = -Math.PI / 2 - 0.12;
-  airMesh(new THREE.BoxGeometry(4.04, 0.32, 24), dark, 0, 0.55, 1, body);                              // the windows
-  airMesh(new THREE.BoxGeometry(4.06, 0.28, 27), paint, 0, -0.25, 0.5, body);                           // cheatline
-  for (const sx of [1, -1]) {
-    const w = airMesh(new THREE.BoxGeometry(15, 0.35, 5.5), white, sx * 8.6, -1.0, -1.5, body); w.rotation.y = sx * 0.42;
-    airMesh(new THREE.BoxGeometry(0.3, 1.8, 1.6), paint, sx * 15.4, -0.2, -6.2, body);                  // winglet
-    const e = airMesh(new THREE.CylinderGeometry(1.05, 0.95, 4.2, 18), grey, sx * 5.8, -2.0, 1.2, body); e.rotation.x = Math.PI / 2;
-    const ei = airMesh(new THREE.CircleGeometry(0.9, 18), dark, sx * 5.8, -2.0, 3.32, body); void ei;
-    const st = airMesh(new THREE.BoxGeometry(4.6, 0.2, 1.8), white, sx * 2.6, 0.7, -18.2, body); st.rotation.y = sx * 0.4;
-    airMesh(new THREE.BoxGeometry(0.25, 2.6, 0.25), grey, sx * 3, -2.5, -1.5, body);                    // main gear legs
-    const wh = airMesh(new THREE.CylinderGeometry(0.6, 0.6, 0.5, 14), dark, sx * 3, -3.2, -1.5, body); wh.rotation.z = Math.PI / 2;
-  }
-  const fin = airMesh(new THREE.BoxGeometry(0.4, 6.2, 4.6), paint, 0, 3.6, -18.2, body); fin.rotation.x = -0.38;
-  airMesh(new THREE.BoxGeometry(0.2, 2.4, 0.2), grey, 0, -2.3, 11, body);
-  const nw = airMesh(new THREE.CylinderGeometry(0.45, 0.45, 0.4, 12), dark, 0, -3.35, 11, body); nw.rotation.z = Math.PI / 2;
-  return { g, body, prop: null };
-}
 function airModel(rec) {
   const col = AIR_PAINTS[Math.floor(Math.abs(Math.sin(rec.x * 12.9 + rec.z * 78.2)) * 1e4) % AIR_PAINTS.length];
   const m = rec.fighter ? fighterModel() : rec.kind === 'heli' ? heliModel(col) : rec.jet ? jetModel(JET_LIVERY[Math.floor(Math.abs(Math.sin(rec.x * 3.1 + rec.z * 7.7)) * 1e4) % JET_LIVERY.length]) : planeModel(col);
