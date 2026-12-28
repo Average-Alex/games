@@ -234,7 +234,7 @@ function carState(u, c, dt, dark) {
   const player = !!u.player, v = player ? DRIVE.v : u.v, now = simTime;
   if (dt > 0) {
     const acc = (v - c.lv) / dt; c.lv = v;
-    const want = player ? (keys.has('KeyS') && v > 0.3) || keys.has('Space') : acc < -0.9 || (v < 0.25 && !u.parked); c.brake += ((want ? 1 : 0) - c.brake) * Math.min(1, dt * (want ? 25 : 7));
+    const want = player ? ((keys.has('KeyS') || PAD.brk > 0.05) && v > 0.3) || keys.has('Space') : acc < -0.9 || (v < 0.25 && !u.parked); c.brake += ((want ? 1 : 0) - c.brake) * Math.min(1, dt * (want ? 25 : 7));
     c.spin = (c.spin + v * dt / c.M.r) % TAU;
     const yaw = player ? DRIVE.yaw : u.g.rotation.y; let st = 0; if (player) st = -DRIVE.steer * 1.05; else if (c.ly !== null && v > 0.6) st = Math.atan(wrapPi(yaw - c.ly) / dt * c.M.wb / Math.max(v, 2)); c.ly = yaw;
     c.steer += (clamp(st, -0.6, 0.6) - c.steer) * Math.min(1, dt * 9);

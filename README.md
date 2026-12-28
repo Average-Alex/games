@@ -330,3 +330,7 @@ All made in code or from the CC0/MIT models already in the game: nothing new to 
 - **Shop names (`names.js`):** the map data still holds real business names, but none are shown as they are: `shopNames(m)` turns each one into a made-up name as the city loads. The same real name always gives the same made-up one, so chains stay chains and online players see the same signs. Theatres, casinos, malls and landmarks keep the map's names. New sign boards (`shopBoardTexture`), and boards no longer overlap.
 - **Vegas night sky on Low, Medium and High (`vegasSky` in `core.js`):** city glow on the horizon, thin lit cloud, stars and the moon, in place of a flat grey sky. Ultra and the other cities are unchanged.
 - **Police helicopter (`copheli.js`):** see-through windows, a cockpit with two officers, police paint, a searchlight and camera that follow you. It circles you and climbs over rooftops before crossing them.
+
+## Wheelie City: Xbox controller (2026-12-27)
+
+`pad.js` reads any controller the browser reports with the standard layout, once a frame (`padFrame`). Sticks and triggers go into `PAD` as smooth values (`gas`, `brk`, `steer`, `lean`, `fx`, `fy`, `col`, `lx`, `ly`) that the bike, car, aircraft and walking code add to the keyboard's. Buttons send the same key events as the keyboard, so a new key only needs a line in `PAD_KEYS`. On-screen hints switch to buttons while the controller is in use (`PAD.on`): pass new prompts through `padHtml`, `padSay` or `padKey`. Text boxes (map search, friend codes) still need a keyboard.

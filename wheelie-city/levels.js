@@ -50,7 +50,7 @@ function elevatorMenu(b, cur, leaves) {
   btn('L', 0); for (let f = 2; f <= b.floors; f++) btn(String(f), f);
   if (towerHelipad(b)) btn('Roof', 'roof');
   storeMenu.appendChild(grid);
-  const c = document.createElement('button'); c.type = 'button'; c.innerHTML = '<span>Stay here</span><span>E</span>'; c.onclick = closeStoreMenu; storeMenu.appendChild(c);
+  const c = document.createElement('button'); c.type = 'button'; c.innerHTML = `<span>Stay here</span><span>${PAD.on ? 'B' : 'E'}</span>`; c.onclick = closeStoreMenu; storeMenu.appendChild(c);
   storeMenu.hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
 }

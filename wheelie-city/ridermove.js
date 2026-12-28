@@ -143,7 +143,7 @@ function swerveStep(d) {
 // a stoppie: hard on the front brake with your weight forward and the back wheel comes up. Let go of either to set it down.
 function stoppieStep(d, grip, brake, leanKey) {
   const o = S.stop; let n = S.nose || 0; if (!brake && n <= 0) { S.nose = 0; S.noseV = 0; return; }
-  const push = brake && (leanKey < 0 || S.leanIn < -0.45), lift = push && S.v > (n > 0.05 ? 0.8 : 4.5) && S.theta < 0.02 && grip > 0.55;
+  const push = brake && (leanKey < -0.4 || S.leanIn < -0.45), lift = push && S.v > (n > 0.05 ? 0.8 : 4.5) && S.theta < 0.02 && grip > 0.55;
   let a = lift ? 5.2 * Math.min(1.1, grip) + 3.2 * n : -7.5 + 5 * n; S.noseV = (S.noseV || 0) + (a - (S.noseV || 0) * 2.4) * d; n += S.noseV * d;
   if (n <= 0) { if (o && o.dist > 1.5 && o.max > 0.15) { const pts = Math.round((o.dist * 45 + o.max * 900) * heatMult()); banked += pts; popup(`Stoppie ${Math.round(o.dist)} m +${pts}`, 'bank'); sfx.thump(0.35); } n = 0; S.noseV = 0; S.stop = null; }
   else { const q = o || (S.stop = { dist: 0, max: 0 }); q.dist += S.v * d; q.max = Math.max(q.max, n); }

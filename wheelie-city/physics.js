@@ -196,7 +196,7 @@ function bikeContact(d, gy) {
   }
   // on the railway: its parapets keep you on it, unless you mean to go over (keep steering at one)
   if (f > 1.8 && !R && deckAt(S.x, S.z) === f && !DECK.plat) {
-    const lim = DECK_W - 0.35, over = Math.abs(DECK.s) - lim, out = Math.sign(DECK.s), into = (Math.sin(S.psi) * -DECK.tz + Math.cos(S.psi) * DECK.tx) * out, a = Math.atan2(DECK.tx, DECK.tz), to = Math.abs(wrapPi(a - S.psi)) < Math.PI / 2 ? a : a + Math.PI, st = keys.has('KeyD') || keys.has('KeyA') || Math.abs(S.steerMouse) > 0.35;
+    const lim = DECK_W - 0.35, over = Math.abs(DECK.s) - lim, out = Math.sign(DECK.s), into = (Math.sin(S.psi) * -DECK.tz + Math.cos(S.psi) * DECK.tx) * out, a = Math.atan2(DECK.tx, DECK.tz), to = Math.abs(wrapPi(a - S.psi)) < Math.PI / 2 ? a : a + Math.PI, st = keys.has('KeyD') || keys.has('KeyA') || Math.abs(S.steerMouse) > 0.35 || Math.abs(PAD.steer) > 0.35;
     S.railT = over > 0 && into > 0.1 && st ? (S.railT || 0) + d : 0;
     if (over > 0 && S.railT < 0.7) { S.x -= -DECK.tz * out * over; S.z -= DECK.tx * out * over; if (into > 0) { S.psi += wrapPi(to - S.psi) * Math.min(1, d * 9); S.v *= 1 - Math.min(0.6, into * d * 2); } }
   }
@@ -218,7 +218,7 @@ function bikeContact(d, gy) {
 // drop it, throttle lifts it a little and the brake drops it (the spinning wheel), steer to turn the bike
 function bikeAir(d, B) {
   const o = S.vb, T = S.tricks, handsOff = T.nohand.on;
-  const W_ = keys.has('KeyW') && !handsOff, brake = keys.has('KeyS') && !handsOff, key = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
+  const W_ = (keys.has('KeyW') || PAD.gas > 0.3) && !handsOff, brake = (keys.has('KeyS') || PAD.brk > 0.3) && !handsOff, key = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0) + PAD.lean;
   S.thr += ((W_ ? 1 : 0) - S.thr) * Math.min(1, d * 9); S.lean += (clamp(S.leanIn + key, -1, 1) - S.lean) * Math.min(1, d * 8); S.burnSpin = 0; if (S.burnT > 0) endBurnout();
   const red = B.type === 'gas' ? B.engine.redline : S.v / (TAU * B.R) * 60 * B.motor.ratio * 1.3 + 900;
   S.rpm += ((S.thr > 0.3 ? red * 0.97 : B.type === 'gas' ? B.engine.idle : red * 0.6) - S.rpm) * Math.min(1, d * 5);
@@ -227,7 +227,7 @@ function bikeAir(d, B) {
   let acc = lean * 8.5 / Math.sqrt(B.inertia) + (W_ ? 0.8 : 0) - (brake ? 2.4 : 0);
   if (Math.abs(lean) < 0.15) acc += wrapPi(ang * 0.75 - S.pitch) * 6 - S.pitchV * 2.6; else acc -= S.pitchV * 0.9;      // (hands still: the rider levels it out with the flight)
   S.pitchV = clamp(S.pitchV + acc * d, -6.5, 6.5); S.pitch += S.pitchV * d; S.airRot += S.pitchV * d;
-  const st = handsOff ? 0 : clamp(S.steerMouse + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), -1, 1);
+  const st = handsOff ? 0 : clamp(S.steerMouse + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + PAD.steer, -1, 1);
   S.psi -= st * 1.25 * d; S.roll += (st * 0.55 - (S.roll || 0)) * Math.min(1, d * 3.5);
   S.v = Math.max(0, S.v - (B.drag * S.v * S.v + 0.04) * d);
   const fx = Math.sin(S.airDir), fz = Math.cos(S.airDir); S.x += fx * S.v * d; S.z += fz * S.v * d;
@@ -302,7 +302,7 @@ function carBody(u, D, d, a, yawRate, base) {
   if (o.air) {
     if (!was) { D.pitchV = -0.1; D.airFrom = [u.x, u.z]; D.rollV = 0; }
     // nose-heavy: it tips forward as it flies; gas and brake shift it a little
-    D.pitchV += (-0.42 + (keys.has('KeyW') ? 0.3 : 0) - (keys.has('KeyS') ? 0.5 : 0) - D.pitchV * 0.5) * d; D.pitch += D.pitchV * d; D.roll += ((keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0)) * -0.35 * d;
+    D.pitchV += (-0.42 + (keys.has('KeyW') ? 0.3 : PAD.gas * 0.3) - (keys.has('KeyS') ? 0.5 : PAD.brk * 0.5) - D.pitchV * 0.5) * d; D.pitch += D.pitchV * d; D.roll += ((keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0) - PAD.steer) * -0.35 * d;
   } else { const k = Math.min(1, d * 14); D.pitch += (_lie.p - D.pitch) * k; D.roll += (_lie.r - D.roll) * k; }
   if (ev && ev.t > 0.12) {
     const rel = Math.max(Math.abs(D.pitch - _lie.p), Math.abs(D.roll - _lie.r)), hard = ev.impact; D.sh.v -= hard * 0.42; D.sp.v += (D.pitch - _lie.p) * 5;
@@ -387,7 +387,7 @@ function footFall(d, gy) {
   if (!sp) F.spUp = true;
   if (!o.air && sp && F.spUp && F.downT <= 0 && !F.menu) { o.air = true; o.vy = 4.7; o.airT = 0; o.peak = 0; F.spUp = false; F.jumpV = F.v; personPlay(F.fig, 'Jog_Fwd_Loop', 0.12, 0.35); }
   if (o.air && h - floorRel(F.x, F.z, h) > 12 && o.vy < -3 && sp && F.spUp && !F.chute) { F.chute = true; F.spUp = false; popup('Parachute open · W glide, A D turn', 'good'); }
-  if (F.chute) { o.vy += (-5 - o.vy) * Math.min(1, d * 2.6) + G * d; F.fallV = F.fallV || { x: 0, z: 0 }; const gl = keys.has('KeyW') ? 9 : 4; F.fallV.x += (Math.sin(F.yaw) * gl - F.fallV.x) * Math.min(1, d * 1.2); F.fallV.z += (Math.cos(F.yaw) * gl - F.fallV.z) * Math.min(1, d * 1.2); }
+  if (F.chute) { o.vy += (-5 - o.vy) * Math.min(1, d * 2.6) + G * d; F.fallV = F.fallV || { x: 0, z: 0 }; const gl = keys.has('KeyW') || PAD.mag > 0.4 ? 9 : 4; F.fallV.x += (Math.sin(F.yaw) * gl - F.fallV.x) * Math.min(1, d * 1.2); F.fallV.z += (Math.cos(F.yaw) * gl - F.fallV.z) * Math.min(1, d * 1.2); }
   else if (o.air) o.vy += o.vy * o.vy * 0.0033 * d;                 // (air drag: a fall tops out about 55 m/s)
   if (o.air && F.fallV) {
     const nx = F.x + F.fallV.x * d, nz = F.z + F.fallV.z * d, b = solidBuildingAt(nx, nz, 0.3);

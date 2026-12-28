@@ -90,15 +90,15 @@ function driveStep(d) {
   // no keys: nothing happens until it's hotwired (hold E, fight.js)
   if (u.needsWire && typeof hotwireStep === 'function') hotwireStep(u, d);
   const dead = !!u.needsWire;
-  const gas = keys.has('KeyW') && !dead, brake = keys.has('KeyS'), hb = keys.has('Space');
-  const steerIn = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  const gasA = dead ? 0 : keys.has('KeyW') ? 1 : PAD.gas, brakeA = keys.has('KeyS') ? 1 : PAD.brk, gas = gasA > 0, brake = brakeA > 0, hb = keys.has('Space');
+  const steerIn = clamp((keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + PAD.steer, -1, 1);
   // each car pulls and tops out its own way (a supercar is a different animal from a hatchback: economy.js)
   const P = u.perf || (u.kind === 'cop' ? { top: 50, acc: 7 } : CAR_PERF[u.T.type] || { top: 42, acc: 6.5 });
   const top = P.top, wrecked = D.hp <= 0;
   // engine, brakes, reverse
   let a = 0;
-  if (!wrecked && gas) a = D.v < 0 ? 12 : P.acc * (1 - D.v / top);
-  if (brake) a = D.v > 0.5 ? -12 : wrecked ? 0 : -4.5 * (1 + D.v / 8);
+  if (!wrecked && gas) a = (D.v < 0 ? 12 : P.acc * (1 - D.v / top)) * gasA;
+  if (brake) a = (D.v > 0.5 ? -12 : wrecked ? 0 : -4.5 * (1 + D.v / 8)) * brakeA;
   if (hb) a -= Math.sign(D.v) * 7;
   a -= D.v * Math.abs(D.v) * 0.0025 + Math.sign(D.v) * 0.4;
   // the hill: it rolls away if you let it (Space, the handbrake, holds it). In the air the engine and brakes do nothing
@@ -112,9 +112,9 @@ function driveStep(d) {
   if (D.v < -0.3) D.gear = -1;
   else { D.gear = Math.max(1, D.gear || 1); while (D.gear < 5 && av > GEARS[D.gear]) D.gear++; while (D.gear > 1 && av < GEARS[D.gear - 1] * 0.85) D.gear--; }
   const g = Math.max(1, Math.abs(D.gear)), lo = g === 1 || D.gear < 0 ? 0 : GEARS[g - 1] * 0.75, hi = D.gear < 0 ? 9 : GEARS[g];
-  const wantRpm = wrecked || dead ? 0 : 850 + clamp((av - lo) / Math.max(1, Math.min(hi, 45) - lo), 0, 1) * 5600 + (gas && av < 1 ? 1400 : 0);
+  const wantRpm = wrecked || dead ? 0 : 850 + clamp((av - lo) / Math.max(1, Math.min(hi, 45) - lo), 0, 1) * 5600 + (gas && av < 1 ? 1400 * gasA : 0);
   D.rpm = (D.rpm || 850) + (wantRpm - (D.rpm || 850)) * Math.min(1, d * 8);
-  D.thr += ((gas || (brake && D.v <= 0.5) ? 1 : 0) - D.thr) * Math.min(1, d * 10);
+  D.thr += ((brake && D.v <= 0.5 ? brakeA : gasA) - D.thr) * Math.min(1, d * 10);
   // steering: tighter at low speed; the handbrake swings the tail
   const maxS = 0.6 / (1 + Math.abs(D.v) / 14);
   D.steer += (steerIn * maxS - D.steer) * Math.min(1, d * 5);

@@ -592,7 +592,7 @@ function freeStationStep(d) {
   if (t && t.atSt === WALK.st && t.dwell > 0) t.hold = true;
   const doors = openDoorsAt(F, t);
   // walk (Shift to hurry); the escalator carries you the way you're going
-  const fw = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), st = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  const fw = padAx('KeyW', 'KeyS', -PAD.ly), st = padAx('KeyD', 'KeyA', PAD.lx);
   const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.8 : 1.5, A = walkAxes(F, WALK.yaw);
   let du = (A.fu * fw + A.ru * st) * speed * d, dv = (A.fv * fw + A.rv * st) * speed * d;
   const onEsc = between(W2.u, F.eBot, F.eTop) && W2.v >= LANE_V0 && W2.v <= LANE_V1;
@@ -625,7 +625,7 @@ function freeStationStep(d) {
   else if (!t && W2.v < PLAT_V1 + 0.5 && Math.abs(W2.y - F.yP) < 0.3) msg = `Waiting for the train to <b>${esc(to.name)}</b>`;
   else if (t) msg = t.atSt === WALK.st && t.dwell > 0 ? `Train to <b>${esc(to.name)}</b> · doors open: walk on` : `Train to <b>${esc(to.name)}</b> · ${Math.abs(stopAt(t, WALK.st) - t.s) > 30 ? `arriving in ${Math.max(1, Math.round(Math.abs(stopAt(t, WALK.st) - t.s) / Math.max(4, t.v || 8)))} s` : 'now arriving'}`;
   const other = WALK.dir > 0 ? ends.minus : ends.plus;
-  prompt.innerHTML = msg + (onPlatform && other ? ` &nbsp; <kbd>F</kbd> other way (${esc(other.name)})` : '') + ` &nbsp; <span style="opacity:.6">WASD walk · Shift run · walk out the hall to leave</span>`;
+  prompt.innerHTML = padHtml(msg + (onPlatform && other ? ` &nbsp; <kbd>F</kbd> other way (${esc(other.name)})` : '') + ` &nbsp; <span style="opacity:.6">WASD walk · Shift run · walk out the hall to leave</span>`);
   if (keys.has('KeyF') && onPlatform && other) { keys.delete('KeyF'); if (WALK.train && WALK.train.atSt !== WALK.st) { WALK.train.mine = false; WALK.train.hold = false; } else if (WALK.train) WALK.train.hold = false; WALK.train = null; WALK.dir = -WALK.dir; popup(`Now waiting for the train to ${other.name}`, 'place'); }
   W2.eCd = Math.max(0, (W2.eCd || 0) - d);
   if (keys.has('KeyE') && W2.eCd <= 0) {
@@ -649,7 +649,7 @@ function boardFree(t, door) {
 const CAR_SEAT_Z = [-8.15, -5.65, -3.0, -1.4, 1.4, 3.0, 5.65, 8.15];
 function trainWalkStep(d) {
   const t = RIDE.train, w = RIDE.walk, prompt = $('#prompt');
-  const fw = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), st = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  const fw = padAx('KeyW', 'KeyS', -PAD.ly), st = padAx('KeyD', 'KeyA', PAD.lx);
   const sp = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.4 : 1.3) * d;
   const fx = Math.sin(RIDE.yaw), fz = Math.cos(RIDE.yaw), rx = -Math.cos(RIDE.yaw), rz = Math.sin(RIDE.yaw);
   const side = Math.sign(-t.dir) || 1, cg = t.cars[RIDE.car];
@@ -669,7 +669,7 @@ function trainWalkStep(d) {
   const victim = passengerInView(carPeople, 3);
   const seatZ = CAR_SEAT_Z.reduce((a, b) => Math.abs(b - w.z) < Math.abs(a - w.z) ? b : a), nearSeat = Math.abs(seatZ - w.z) < 0.7 && Math.abs(w.x) < 0.6;
   prompt.hidden = false;
-  prompt.innerHTML = victim ? '<kbd>E</kbd> Rob them' : doorOpen ? `Doors open at <b>${esc(t.atSt.name)}</b>: walk out` : nearSeat ? '<kbd>E</kbd> Sit down' : 'WASD walk · mouse look';
+  prompt.innerHTML = padHtml(victim ? '<kbd>E</kbd> Rob them' : doorOpen ? `Doors open at <b>${esc(t.atSt.name)}</b>: walk out` : nearSeat ? '<kbd>E</kbd> Sit down' : 'WASD walk · mouse look');
   if (keys.has('KeyE')) {
     keys.delete('KeyE');
     if (victim) robPassenger(victim);
@@ -713,7 +713,7 @@ function updateWalk(d) {
       t.hold = true;
       const cg = t.cars[WALK.door.car];
       if (cg.userData.open > 0.95) {
-        prompt.innerHTML = `<kbd>E</kbd> Step on · to <b>${esc(to.name)}</b>`;
+        prompt.innerHTML = padHtml(`<kbd>E</kbd> Step on · to <b>${esc(to.name)}</b>`);
         if (keys.has('KeyE') || keys.has('KeyW')) {
           // through the door and into a seat
           // (the platform is on the car's -dir side)
@@ -726,16 +726,16 @@ function updateWalk(d) {
           WALK.pts.push(node(inDoor, 'auto'), node(aisle, 'auto'), node(row, 'auto'), node(sit, 'sit'));
           keys.delete('KeyE');
         }
-      } else prompt.innerHTML = `Doors opening…`;
+      } else prompt.innerHTML = padHtml(`Doors opening…`);
     } else {
       const dist = Math.abs(stopAt(t, WALK.st) - t.s);
-      prompt.innerHTML = `${esc(TRANSIT[cityKey] || 'Train')} to <b>${esc(to.name)}</b> · ${dist > 30 ? `arriving in ${Math.max(1, Math.round(dist / Math.max(4, t.v || 8)))} s` : 'now arriving'}`;
+      prompt.innerHTML = padHtml(`${esc(TRANSIT[cityKey] || 'Train')} to <b>${esc(to.name)}</b> · ${dist > 30 ? `arriving in ${Math.max(1, Math.round(dist / Math.max(4, t.v || 8)))} s` : 'now arriving'}`);
     }
     return;
   }
   // gate: stop in front until you tap your card
   if (cur.tag === 'gate' && WALK.f < 0.02 && gate && gate.want < 1) {
-    prompt.hidden = false; prompt.innerHTML = `<kbd>E</kbd> Tap your ${esc(L.card)}`;
+    prompt.hidden = false; prompt.innerHTML = padHtml(`<kbd>E</kbd> Tap your ${esc(L.card)}`);
     if (keys.has('KeyE')) { keys.delete('KeyE'); gate.want = 1; sfx.beep(); popup(WALK.stage === 'out' ? 'Tapped out' : 'Tapped in', 'good'); }
     return;
   }
@@ -768,7 +768,7 @@ function updateWalk(d) {
   if (keys.has('KeyA')) WALK.yaw += d * 1.8;
   if (keys.has('KeyD')) WALK.yaw -= d * 1.8;
   prompt.hidden = false;
-  prompt.innerHTML = onEsc ? 'Riding the escalator…' : walk ? esc(WALK.st.name) : `Hold <kbd>W</kbd> to walk · mouse to look`;
+  prompt.innerHTML = padHtml(onEsc ? 'Riding the escalator…' : walk ? esc(WALK.st.name) : `Hold <kbd>W</kbd> to walk · mouse to look`);
 }
 function walkPos(out) {
   if (WALK.free) { const F = WALK.F; return out.set(F.P.px + F.ux * WALK.free.u + F.vx * WALK.free.v, WALK.free.y, F.P.pz + F.uz * WALK.free.u + F.vz * WALK.free.v); }
@@ -800,12 +800,12 @@ function updateTransit(d) {
     const ends = lineEnds(t.atSt || nextStation(t) || MAP.lines[t.line].stations[0]), to = (t.dir > 0 ? ends.plus : ends.minus) || { name: 'end of the line' };
     const ns = nextStation(t);
     prompt.hidden = false;
-    if (t.atSt && t.dwell > 0 && !canLeave(t)) { prompt.innerHTML = `Departing to <b>${esc(to.name)}</b>…`; drawScreen(`${t.atSt.name}`); }
+    if (t.atSt && t.dwell > 0 && !canLeave(t)) { prompt.innerHTML = padHtml(`Departing to <b>${esc(to.name)}</b>…`); drawScreen(`${t.atSt.name}`); }
     else if (t.atSt && t.dwell > 0) {
       const back = t.dir > 0 ? ends.minus : ends.plus;
-      prompt.innerHTML = `<kbd>E</kbd> Get off at <b>${esc(t.atSt.name)}</b>${back ? ` &nbsp; <kbd>F</kbd> Ride back to <b>${esc(back.name)}</b>` : ''} &nbsp; <kbd>V</kbd> View`;
+      prompt.innerHTML = padHtml(`<kbd>E</kbd> Get off at <b>${esc(t.atSt.name)}</b>${back ? ` &nbsp; <kbd>F</kbd> Ride back to <b>${esc(back.name)}</b>` : ''} &nbsp; <kbd>V</kbd> View`);
       drawScreen(`${t.atSt.name}`);
-    } else { prompt.innerHTML = `To <b>${esc(to.name)}</b> · next stop <b>${esc(ns ? ns.name : 'end of the line')}</b> &nbsp; <kbd>V</kbd> View`; drawScreen(`Next: ${ns ? ns.name : to.name}`); }
+    } else { prompt.innerHTML = padHtml(`To <b>${esc(to.name)}</b> · next stop <b>${esc(ns ? ns.name : 'end of the line')}</b> &nbsp; <kbd>V</kbd> View`); drawScreen(`Next: ${ns ? ns.name : to.name}`); }
     return;
   }
   const st = !S.crashed && S.v < 4 ? stationNear(S.x, S.z, 40) : null;
@@ -814,7 +814,7 @@ function updateTransit(d) {
     const ends = lineEnds(st), opts = [];
     if (ends.plus) opts.push(`<kbd>E</kbd> to <b>${esc(ends.plus.name)}</b>`);
     if (ends.minus) opts.push(`<kbd>${ends.plus ? 'F' : 'E'}</kbd> to <b>${esc(ends.minus.name)}</b>`);
-    prompt.hidden = false; prompt.innerHTML = FOOT.on ? `${esc(st.name)} station · walk in through the entrance` : `${esc(st.name)} station · <kbd>E</kbd> hop off and walk in`;
+    prompt.hidden = false; prompt.innerHTML = padHtml(FOOT.on ? `${esc(st.name)} station · walk in through the entrance` : `${esc(st.name)} station · <kbd>E</kbd> hop off and walk in`);
     void opts;
   } else prompt.hidden = true;
 }

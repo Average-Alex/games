@@ -440,6 +440,7 @@ function drawBigMap() {
   g.fillStyle = '#f3efe7'; g.font = '800 20px "Archivo", sans-serif'; g.textAlign = 'left';
   g.fillText(`${C.name.toUpperCase()}`, 16, 32);
   if (NAV.hover) { g.font = '700 14px "Archivo", sans-serif'; g.fillStyle = '#d8d4ca'; g.fillText(NAV.hover, 16, 54); }
+  padMapCross(g);
   void m;
 }
 const bmXY = (ev) => { const r = bmCv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * BW, (ev.clientY - r.top) / r.height * BH]; };
@@ -467,7 +468,11 @@ bmCv.addEventListener('pointerup', (ev) => {
   if (!NAV.drag) return;
   const moved = NAV.drag.moved; NAV.drag = null; bmCv.classList.remove('drag');
   if (moved) return;
-  const [px, py] = bmXY(ev), [x, z] = bmToWorld(px, py);
+  bmPick(...bmXY(ev));
+});
+// a click there (or the A button with the crosshair on it: pad.js)
+function bmPick(px, py) {
+  const [x, z] = bmToWorld(px, py);
   if (x < MAP.gx0 || x > MAP.gx1 || z < MAP.gz0 || z > MAP.gz1) return;
   if (NAV.clickMode === 'spawn') {
     const q = roadQuery(x, z, 300, drivable);
@@ -479,7 +484,7 @@ bmCv.addEventListener('pointerup', (ev) => {
     return;
   }
   if (setDestination(x, z)) popup(`Destination: ${route.dest.name}`, 'place');
-});
+}
 bmCv.addEventListener('contextmenu', (ev) => { ev.preventDefault(); clearRoute(); });
 $('#navClear').addEventListener('click', () => clearRoute());
 $('#navMe').addEventListener('click', () => { bmCenterOn(S.x, S.z, 3000); });
@@ -543,7 +548,7 @@ function goToEntry(en) {
   if (setDestination(x, z, en.name)) {
     popup(`Destination: ${route.dest.name}`, 'place');
     if (NAV.view) bmCenterOn((S.x + x) / 2, (S.z + z) / 2, Math.max(2500, Math.hypot(x - S.x, z - S.z) * 1.5));
-    $('#bmHint').textContent = `${route.dest.name}: ${fmtDist(route.total)} · press N or Esc to ride`;
+    $('#bmHint').textContent = `${route.dest.name}: ${fmtDist(route.total)} · press ${PAD.on ? 'B' : 'N or Esc'} to ride`;
   }
   hideSugg();
 }

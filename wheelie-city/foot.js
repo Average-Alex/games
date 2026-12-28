@@ -64,14 +64,13 @@ fhStyle.textContent = `
   #storeMenu button.rob { background: #5a1424; border-color: #8a1c36; }`;
 document.head.appendChild(fhStyle);
 const FOOT_KEYS = 'WASD move · Shift sprint · Space jump · mouse look · click attack (hold for automatics) · right-click aim · 1 fists · 2 knife · 3 pistols · 4 automatics · 5 shotgun · R reload · T phone (jobs, homes, cars, bank) · E rob / enter / take / hold to hotwire · F ride / car · N map · Esc pause';
-let bikeKeysText = null;
 function updateFootHud(prompt) {
   footHud.classList.toggle('on', FOOT.on);
   // the bike's speedo, wheelie gauge and controls give way to the on-foot ones
   const hud = document.querySelector('#hud'), kh = document.querySelector('#keyhint');
   if (hud && hud.classList.contains('foot') !== FOOT.on) {
     hud.classList.toggle('foot', FOOT.on);
-    if (kh) { if (bikeKeysText === null) bikeKeysText = kh.textContent; kh.textContent = FOOT.on ? FOOT_KEYS : bikeKeysText; }
+    if (kh && !PAD.on) kh.textContent = keyHintText();            // (pad.js; on a controller it lists that instead)
   }
   crosshair.classList.toggle('on', FOOT.on && isGun(FOOT.weapon) && !FOOT.menu && !FOOT.car);
   if (!FOOT.on) return;
@@ -236,7 +235,7 @@ function footStep(d) {
   // on your way through a door (doors.js), or the first steps inside
   if (F.entering) { doorWalk(d); syncPlayerState(); return; }
   // movement, relative to where the camera looks
-  const fw = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), st = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  const fw = padAx('KeyW', 'KeyS', -PAD.ly), st = padAx('KeyD', 'KeyA', PAD.lx);
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const aimed = F.aiming && isGun(F.weapon);
   let want = 0, dir = F.yaw;
@@ -251,10 +250,12 @@ function footStep(d) {
     F.yaw += wrapPi(F.camYaw - F.yaw) * Math.min(1, d * 18);
   } else {
     // A / D turn you, W / S walk forward and back; the camera swings round behind you (footCamera)
-    F.yaw -= st * d * (F.v > 4.5 ? 2.2 : 2.9);
-    if (fw > 0) want = sprint ? 6.2 : 3.3;
+    // (on a controller you go where the stick points, as the camera sees it: pad.js)
+    if (PAD.mag) F.yaw += wrapPi(F.camYaw - Math.atan2(st, fw) - F.yaw) * Math.min(1, d * 10); else F.yaw -= st * d * (F.v > 4.5 ? 2.2 : 2.9);
+    if (PAD.mag) want = sprint ? 6.2 : 1 + 2.3 * PAD.mag;
+    else if (fw > 0) want = sprint ? 6.2 : 3.3;
     else if (fw < 0) { want = 1.6; dir = F.yaw + Math.PI; F.back = true; }
-    if (fw >= 0) dir = F.yaw;
+    if (fw >= 0 || PAD.mag) dir = F.yaw;
     if (F.walkIn > 0) want = 1.5;
   }
   const up = !!(F.vb && F.vb.air); if (up) want = F.fallV ? 0 : Math.min(want, 2) * 0.6 + (F.jumpV || 0) * 0.8;      // (in the air you keep the speed you jumped with)
@@ -713,7 +714,7 @@ function openStoreMenu() {
   }
   const armed = Object.keys(WEAPONS).some((k) => isGun(k) && FOOT.has[k]);
   btn(robbed ? 'Already emptied' : 'Rob the till', armed ? 'gun' : FOOT.has.knife ? 'knife' : 'needs a weapon', 'rob', robbed || !(armed || FOOT.has.knife), () => robStore());
-  btn('Close', 'E', '', false, closeStoreMenu);
+  btn('Close', PAD.on ? 'B' : 'E', '', false, closeStoreMenu);
   storeMenu.hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -737,7 +738,7 @@ function openMarket() {
   // sell what you've stolen online (a store counter pays more)
   const offer = Math.round(bagValue() * 0.45);
   btn(`Sell your bag online (${FOOT.bag.length} item${FOOT.bag.length === 1 ? '' : 's'}) · stores pay more`, `$${offer}`, !FOOT.bag.length, () => { addCash(offer); FOOT.bag = []; store.set('wc-bag', []); sfx.cash && sfx.cash(); popup(`Sold online for $${offer}`, 'good'); openMarket(); });
-  btn('Close', 'T', false, closeStoreMenu);
+  btn('Close', PAD.on ? 'B' : 'T', false, closeStoreMenu);
   storeMenu.hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -819,7 +820,7 @@ function footCamera(dt) {
   if (FOOT.air) { airCamera(dt); return; }
   const F = FOOT, aimed = F.aiming && isGun(F.weapon);
   // not aiming, the camera swings round behind you as you turn
-  if (!aimed) F.camYaw += wrapPi(F.yaw - F.camYaw) * Math.min(1, dt * 7);
+  if (!aimed) F.camYaw += PAD.on ? padFollow(dt) : wrapPi(F.yaw - F.camYaw) * Math.min(1, dt * 7);
   const baseY = F.store ? STORE_Y + (F.ry || 0) + (ROOM.sway || 0) : F.y;
   const back = aimed ? 1.6 : F.store ? 2.4 : 3.4, side = aimed ? 0.55 : 0.25, up = aimed ? 1.55 : 1.75;
   const cy = Math.cos(F.camPitch), sy = Math.sin(F.camPitch), fx = Math.sin(F.camYaw), fz = Math.cos(F.camYaw), rx = -fz, rz = fx;
@@ -860,7 +861,7 @@ function setKeyBubble(key, label, pos) {
   if (_kb.z > 1 || Math.abs(_kb.x) > 1.1 || Math.abs(_kb.y) > 1.1) { keyBubble.style.display = 'none'; return; }
   const host = keyBubble.parentElement, w = host.clientWidth, h = host.clientHeight;
   keyBubble.style.left = ((_kb.x + 1) / 2 * w) + 'px'; keyBubble.style.top = ((1 - _kb.y) / 2 * h) + 'px';
-  keyBubble.firstChild.textContent = key; keyBubble.lastChild.textContent = label;
+  keyBubble.firstChild.textContent = keyBubble.firstChild.dataset.k = padKey(key); keyBubble.lastChild.textContent = padSay(label);
   keyBubble.style.display = 'block';
 }
 function footFrame(dt = 1 / 60) {

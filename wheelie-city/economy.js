@@ -112,7 +112,7 @@ function openPhone() {
   app(ic('key'), '#55505f', 'My stuff', myStuffApp);
   app(ic('plane'), '#3f6f7c', 'Fly to…', travelApp);
   app(ic('map'), '#55614a', 'Map', () => { closeStoreMenu(); toggleMap(); });
-  phoneBtn('Close', 'T', { fn: closeStoreMenu });
+  phoneBtn('Close', PAD.on ? 'B' : 'T', { fn: closeStoreMenu });
 }
 
 // ---------------------------------------------------------------- bank
@@ -281,7 +281,7 @@ function homeSleep() {
 function garageMenu() {
   phoneScreen('Your cars', OWNED.cars.length ? 'Pick one: it\'s waiting out front when you leave' : 'No cars yet: buy one in the Autos app (T)', false);
   for (const c of OWNED.cars) phoneBtn(`<span class="ph-swatch" style="background:${c.color}"></span> ${c.name}`, FOOT.pendingCar === c ? 'chosen' : '', { fn: () => { FOOT.pendingCar = c; popup(`Your ${c.name} is out front`, 'good'); closeStoreMenu(); } });
-  phoneBtn('Close', 'E', { fn: closeStoreMenu });
+  phoneBtn('Close', PAD.on ? 'B' : 'E', { fn: closeStoreMenu });
 }
 // out of your home with a car chosen: it's at the curb
 function afterLeave() {

@@ -78,7 +78,7 @@ const respSel = $('#respawnMode'); respSel.value = store.get('wc-respawn', 'cras
 respSel.addEventListener('change', () => store.set('wc-respawn', respSel.value));
 for (const [id, mode] of [['#clickDest', 'dest'], ['#clickSpawn', 'spawn']]) $(id).addEventListener('click', () => {
   NAV.clickMode = mode; $('#clickDest').setAttribute('aria-pressed', String(mode === 'dest')); $('#clickSpawn').setAttribute('aria-pressed', String(mode === 'spawn'));
-  $('#bmHint').textContent = mode === 'spawn' ? 'Click where you want to start and respawn' : 'Click to set a destination · scroll to zoom · drag to pan';
+  $('#bmHint').textContent = PAD.on ? (mode === 'spawn' ? 'A sets where you start and respawn' : 'A sets a destination') : mode === 'spawn' ? 'Click where you want to start and respawn' : 'Click to set a destination · scroll to zoom · drag to pan';
 });
 const sizeSel = $('#size');
 sizeSel.value = String(store.get('wc-size', 1280)); if (!sizeSel.value) sizeSel.value = '1280';
@@ -255,6 +255,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'KeyN' || e.code === 'Escape') toggleMap();
     return;
   }
+  const inMenu = FOOT.menu;
   keys.add(e.code);
   if (e.code === 'KeyV' && state === 'play' && (WALK.on || (S.riding && RIDE.train))) { transitKey('KeyV'); }
   else if (e.code === 'KeyV' && state === 'play') { const i = POVS.findIndex((p) => p[0] === pov); setPov(POVS[(i + 1) % POVS.length][0]); popup(POVS[(i + 1) % POVS.length][1]); }
@@ -276,7 +277,7 @@ addEventListener('keydown', (e) => {
       else if (e.code === 'KeyF') footKey('KeyF');
     }
     if (e.code === 'KeyN') toggleMap();
-    if (e.code === 'KeyP' || (e.code === 'Escape' && noLock)) pause();
+    if (e.code === 'KeyP' || (e.code === 'Escape' && !inMenu && (noLock || !document.pointerLockElement))) pause();
   } else if (state === 'over' && e.code === 'Enter') begin(true);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -289,7 +290,7 @@ document.addEventListener('mousemove', (e) => {
   S.leanIn = clamp(S.leanIn - e.movementY * 0.004 * sens, -1, 1);
 });
 function lockPointer() {
-  if (noLock) return;
+  if (noLock || PAD.on) return;                 // (a controller doesn't need the mouse held)
   try { const p = canvas.requestPointerLock(); if (p && typeof p.catch === 'function') p.catch(lockFailed); } catch { lockFailed(); }
 }
 function lockFailed() {
@@ -306,7 +307,7 @@ function toggleMap() {
   if (mapOpen) {
     openCityMap();
     if (document.pointerLockElement) document.exitPointerLock();
-    $('#bmHint').textContent = route ? `${route.dest.name}: ${fmtDist(route.total - NAV.prog)} · click to change, right-click to clear` : 'Click to set a destination · scroll to zoom · drag to pan · N or Esc to ride';
+    $('#bmHint').textContent = PAD.on ? (route ? `${route.dest.name}: ${fmtDist(route.total - NAV.prog)}` : 'Move the map to put the crosshair on a place, then press A') : route ? `${route.dest.name}: ${fmtDist(route.total - NAV.prog)} · click to change, right-click to clear` : 'Click to set a destination · scroll to zoom · drag to pan · N or Esc to ride';
   } else {
     $('#navSearch').blur();
     lockPointer();
@@ -408,11 +409,11 @@ function step(d) {
   // Throttle, brake, lean
   // B is a burnout on one key (brake + full throttle): many laptop keyboards can't hold S + W + a steering key at once
   const burnKey = keys.has('KeyB') && !handsOff && S.v < 3;
-  const want = keys.has('KeyW') || burnKey ? 1 : 0;
+  const want = keys.has('KeyW') || burnKey ? 1 : PAD.gas;              // (PAD: an Xbox controller's triggers and stick, pad.js)
   if (handsOff) S.thr = S.thrLock;
   else S.thr += (want - S.thr) * Math.min(1, d * (want > S.thr ? 7 : 14));
-  const brake = (keys.has('KeyS') || burnKey) && !handsOff ? 1 : 0;
-  const leanKey = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
+  const brake = handsOff ? 0 : keys.has('KeyS') || burnKey ? 1 : PAD.brk;
+  const leanKey = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0) + PAD.lean;
   const leanCtl = (T.nofoot.on ? 0.5 : 1) * (T.knee.on ? 0.75 : 1) * (T.high.on ? 0 : 1) * (T.stand.on ? 1.6 : 1) * (T.switch.on || T.super.on ? 0.6 : 1);
   S.lean += (clamp((S.leanIn + leanKey) * leanCtl, -1, 1) - S.lean) * Math.min(1, d * 8);
   const wobble = TRICKS.reduce((sum, t) => sum + (T[t.key].on ? t.wobble : 0), 0);
@@ -476,7 +477,7 @@ function step(d) {
   stoppieStep(d, grip, brake, leanKey); if (S.crashed) return;
 
   // Steering: bicycle model, limited by what the tyres can hold. Push past the limit for too long and it lowsides.
-  const steerIn = handsOff ? 0 : clamp(S.steerMouse + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), -1, 1) * (T.knee.on || T.side.on || T.super.on ? 0.6 : 1) * (T.switch.on ? 0.45 : 1) * (S.nose > 0.1 ? 0.4 : 1);
+  const steerIn = handsOff ? 0 : clamp(S.steerMouse + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + PAD.steer, -1, 1) * (T.knee.on || T.side.on || T.super.on ? 0.6 : 1) * (T.switch.on ? 0.45 : 1) * (S.nose > 0.1 ? 0.4 : 1);
   // Full input asks for ~90% of the grip you have, so normal riding never lowsides; it takes a sudden loss of grip
   // mid-corner (onto grass or sand at speed) to wash out the front.
   S.gripSm = S.gripSm === undefined ? grip : S.gripSm + (grip - S.gripSm) * Math.min(1, d * 1.5);
@@ -1063,7 +1064,7 @@ const CURSES_HIT = ['MY CAR!!', 'You @#$%&!!', 'That\'s coming out of your pocke
 // (what people say, and how: voice.js)
 const proj = new THREE.Vector3();
 function popup(text, cls) {
-  const el = document.createElement('div'); el.className = `pop ${cls || ''}`; el.textContent = text;
+  const el = document.createElement('div'); el.className = `pop ${cls || ''}`; el.textContent = padSay(text);
   const feed = $('#feed'); feed.prepend(el);
   while (feed.children.length > 4) feed.lastChild.remove();
   setTimeout(() => el.remove(), 1850);
@@ -1148,7 +1149,7 @@ function placeRig(dt) {
     // the body rides on its springs: the wheels stay on the road while it sinks and rises
     const hv = S.hv ? S.hv.p : 0; rig.body.position.y = hv + (S.theta > 0.05 ? 0 : -Math.abs(S.susp) * 0.3);
     // (the bars turn a little with your steering; at walking pace a lot more)
-    if (rig.detailed) { const want = bikeAirborne() ? 0 : clamp(-(S.roll || 0) * (S.v < 6 ? 0.9 : 0.28), -0.5, 0.5); rig.turn = (rig.turn || 0) + (want - (rig.turn || 0)) * Math.min(1, dt * 7); rig.detailed.pose(hv, rig.turn); bikeLamps(rig, keys.has('KeyS')); }
+    if (rig.detailed) { const want = bikeAirborne() ? 0 : clamp(-(S.roll || 0) * (S.v < 6 ? 0.9 : 0.28), -0.5, 0.5); rig.turn = (rig.turn || 0) + (want - (rig.turn || 0)) * Math.min(1, dt * 7); rig.detailed.pose(hv, rig.turn); bikeLamps(rig, keys.has('KeyS') || PAD.mode === 'bike' && PAD.brk > 0.05); }
     else rig.wheels.forEach((w) => { if (w.userData.homeY === undefined) w.userData.homeY = w.position.y; w.position.y = w.userData.homeY - hv; });
     rig.body.rotation.x = S.theta > 0.05 ? 0 : clamp(S.susp, -0.04, 0.04);
     if (rig.model) riderPose(rig, dt); else {
@@ -1260,6 +1261,7 @@ function updateCamera(dt) {
     if (pov === 'drone') fovT = 55;
   }
   if (typeof jetFrame === 'function') jetFrame(dt);
+  padLook(dt);          // the right stick swings the view round (pad.js)
   // camera shake on impacts
   if (S.shake > 0.002) {
     const s = S.shake;
@@ -1338,7 +1340,7 @@ function updateHUD(dt) {
     $('#wTag').textContent = live.length ? live.join(' + ') : sweet ? 'Balance point ×2' : phiDeg > 100 ? 'Too far back!' : n ? 'Chain another trick for ×' + (1 + 0.5 * n).toFixed(1) : '';
   } else wEl.hidden = true;
   const hint = $('#hint');
-  if (performance.now() < hintUntil && !W.active) { hint.hidden = false; hint.textContent = B.type === 'gas' ? 'Roll in first or second, lean back (pull the mouse toward you), rev it and tap Space to dump the clutch. N opens the city map.' : 'Roll slow, lean back (pull the mouse toward you) and hold W, or tap Space to pop it up. N opens the city map.'; } else hint.hidden = true;
+  if (performance.now() < hintUntil && !W.active) { hint.hidden = false; hint.textContent = PAD.on ? (B.type === 'gas' ? 'Roll in first or second, pull the left stick back, rev it with RT and tap A to dump the clutch. Hold LB for tricks.' : 'Roll slow, pull the left stick back and hold RT, or tap A to pop it up. Hold LB for tricks.') : B.type === 'gas' ? 'Roll in first or second, lean back (pull the mouse toward you), rev it and tap Space to dump the clutch. N opens the city map.' : 'Roll slow, lean back (pull the mouse toward you) and hold W, or tap Space to pop it up. N opens the city map.'; } else hint.hidden = true;
   $('#hud').classList.toggle('transit', WALK.on || RIDE.on);
   updateTalk(typeof dt === 'number' ? dt : 1 / 60);
   navTick(dt);
@@ -1394,6 +1396,7 @@ function updateHUD(dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   const rawMs = now - last, dt = clamp(rawMs / 1000, 0, 0.05); last = now;
+  padFrame(dt);          // an Xbox controller (pad.js)
   if (!MAP || !rig) { if (renderer) { renderer.skipUnready = 1; renderer.render(scene, camera); renderer.skipUnready = 0; } return; }
   governFrame(rawMs, state === 'play' && !mapOpen && rawMs < 500);
   if (state === 'play' && !mapOpen && FOOT.menu) { /* a menu (store, market) is open: the world waits */ }

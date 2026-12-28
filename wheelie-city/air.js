@@ -204,7 +204,8 @@ function boardAir(rec) {
   if (!rec.own && !rec.started) { rec.needsStart = true; rec.startT = 0; }
   sfx.thump(0.4);
   speedo.hidden = false; camSnap = true;
-  popup(rec.kind === 'heli' ? 'Helicopter · W/S tilt, A/D turn, Space up, Shift down · F to get out once landed' : rec.fighter ? 'Fighter jet · E missile · hold click: cannon · full throttle: afterburner' : rec.jet ? 'Airliner · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · lift off at 220 km/h: use the whole runway' : 'Plane · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · take off at 130 km/h', 'good');
+  if (PAD.on) popup(rec.kind === 'heli' ? 'Helicopter · RT up, LT down, left stick tilts and turns · Y to get out once landed' : rec.fighter ? 'Fighter jet · RT throttle · RB cannon · X missile · full throttle: afterburner' : `${rec.jet ? 'Airliner' : 'Plane'} · RT throttle up · pull the left stick back at ${rec.jet ? 220 : 130} km/h to lift off`, 'good');
+  else popup(rec.kind === 'heli' ? 'Helicopter · W/S tilt, A/D turn, Space up, Shift down · F to get out once landed' : rec.fighter ? 'Fighter jet · E missile · hold click: cannon · full throttle: afterburner' : rec.jet ? 'Airliner · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · lift off at 220 km/h: use the whole runway' : 'Plane · W throttle up, A/D bank, Space/Shift (or the mouse) pitch · take off at 130 km/h', 'good');
   if (rec.needsStart) popup(rec.kind === 'heli' ? 'Hold E to start the turbine' : 'Hold E to start the engine', '');
   if (rec.own) return;
   // the crew standing by it react (fight.js); and somebody notices it's gone (the owner at an airfield; the
@@ -248,6 +249,7 @@ function airStep(d) {
   const F = FOOT, a = F.air, heli = a.kind === 'heli';
   a.trigger = F.fireHeld; F.fire = false;
   const W = keys.has('KeyW'), Sk = keys.has('KeyS'), A = keys.has('KeyA'), Dk = keys.has('KeyD'), up = keys.has('Space'), down = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const sx = PAD.fx, sy = PAD.fy, col = PAD.col;                    // (controller: stick, and the triggers)
   const mx = AIR.mx, my = AIR.my; AIR.mx = 0; AIR.my = 0;
   if (a.needsStart) { if (typeof airStartStep === 'function') airStartStep(a, d); else a.needsStart = false; }
   else a.spin = Math.min(1, a.spin + d / (heli ? 3.5 : 1.2));
@@ -255,26 +257,26 @@ function airStep(d) {
   if (heli) {
     // tilt to move, turn on the spot, collective up and down; it only lifts once the rotor's up to speed
     const lift = a.spin > 0.9;
-    a.pitch += (((W ? -0.32 : 0) + (Sk ? 0.25 : 0)) - a.pitch) * Math.min(1, d * 3);
-    a.yaw += ((A ? 1 : 0) - (Dk ? 1 : 0)) * 1.25 * d - mx * 0.0035;
-    a.roll += ((((Dk ? 1 : 0) - (A ? 1 : 0)) * 0.22 + clamp(mx * 0.01, -0.2, 0.2)) - a.roll) * Math.min(1, d * 3);
+    a.pitch += (((W ? -0.32 : 0) + (Sk ? 0.25 : 0) + sy * (sy < 0 ? 0.32 : 0.25)) - a.pitch) * Math.min(1, d * 3);
+    a.yaw += ((A ? 1 : 0) - (Dk ? 1 : 0) - sx) * 1.25 * d - mx * 0.0035;
+    a.roll += ((((Dk ? 1 : 0) - (A ? 1 : 0) + sx) * 0.22 + clamp(mx * 0.01, -0.2, 0.2)) - a.roll) * Math.min(1, d * 3);
     const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
     if (lift && !a.ground) { a.vx += fx * -a.pitch * 17 * d; a.vz += fz * -a.pitch * 17 * d; }
     const drag = Math.exp(-(a.ground ? 5 : 0.42) * d); a.vx *= drag; a.vz *= drag;
-    const tv = !lift ? -4 : up ? 7.5 : down ? -5.5 : 0;
+    const tv = !lift ? -4 : up ? 7.5 : down ? -5.5 : col * (col > 0 ? 7.5 : 5.5);
     a.vy += (tv - a.vy) * Math.min(1, d * 2.2);
     if (a.ground && a.vy < 0) a.vy = 0;
-    AIR.snd.f = 16 + a.spin * 7; AIR.snd.thr = a.spin * (up ? 0.85 : W || Sk ? 0.6 : 0.4);
+    AIR.snd.f = 16 + a.spin * 7; AIR.snd.thr = a.spin * (up || col > 0.3 ? 0.85 : W || Sk || sy ? 0.6 : 0.4);
   } else {
     // throttle and airspeed; bank to turn; below ~110 km/h it stalls and sinks
-    a.thr = clamp(a.thr + ((W ? 1 : 0) - (Sk ? 1 : 0)) * d * 0.55, 0, 1);
-    const pitchIn = (up ? 1 : 0) - (down ? 1 : 0) + clamp(my * 0.012, -1, 1), rollIn = (Dk ? 1 : 0) - (A ? 1 : 0) + clamp(mx * 0.012, -1, 1);
+    a.thr = clamp(a.thr + ((W ? 1 : 0) - (Sk ? 1 : 0) + col) * d * 0.55, 0, 1);
+    const pitchIn = (up ? 1 : 0) - (down ? 1 : 0) + sy + clamp(my * 0.012, -1, 1), rollIn = (Dk ? 1 : 0) - (A ? 1 : 0) + sx + clamp(mx * 0.012, -1, 1);
     const J = a.jet, Fj = a.fighter, Vs = Fj ? 60 : J ? 55 : 31;
-    a.v += (a.thr * a.spin * (Fj ? (a.thr > 0.85 ? 27 : 17) : J ? 7.5 : 13) - (Fj ? 0.0004 : J ? 0.00032 : 0.0026) * a.v * a.v - 9.8 * Math.sin(a.pitch) - (a.ground && Sk && a.thr === 0 ? 7 : 0) - (a.ground ? 0.6 : 0)) * d;
+    a.v += (a.thr * a.spin * (Fj ? (a.thr > 0.85 ? 27 : 17) : J ? 7.5 : 13) - (Fj ? 0.0004 : J ? 0.00032 : 0.0026) * a.v * a.v - 9.8 * Math.sin(a.pitch) - (a.ground && (Sk || col < -0.3) && a.thr === 0 ? 7 : 0) - (a.ground ? 0.6 : 0)) * d;
     a.v = Math.max(0, a.v);
     if (a.ground) {
       a.roll *= Math.exp(-6 * d);
-      a.yaw += ((A ? 1 : 0) - (Dk ? 1 : 0)) * 0.7 * d * Math.min(1, a.v / 6);
+      a.yaw += ((A ? 1 : 0) - (Dk ? 1 : 0) - sx) * 0.7 * d * Math.min(1, a.v / 6);
       a.pitch = a.v > Vs + 3 && pitchIn > 0 ? Math.min(J ? 0.12 : 0.22, a.pitch + pitchIn * 0.5 * d) : Math.max(0, a.pitch - d * 0.4);
       if (a.pitch > 0.08 && a.v > Vs + 5) a.ground = false;                   // rotate and lift off
     } else {
