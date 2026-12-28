@@ -159,7 +159,7 @@ To use another recording: save it as `<freesound id>.mp3` or `.wav` in a folder,
 
 **Road widths** (`roadwidth.js`): the map gives centre lines and lane counts, not widths. Each street is widened to full-size lanes, parking lanes and shoulders as far as the buildings and the other carriageway beside it allow; old fronts standing at a narrow kerb are set back by up to 2.6 m, and the paving runs on to the shop doors.
 
-**Neon** (`neon.js`): each city has its own night colours (`CYBER`): sky, ambient light, tubes on rooflines, towers and shopfronts with the glow they throw on walls and pavement, hanging signs, coloured lamps and windows, underglow on some cars, and the night's colour grade.
+**Neon** (`neon.js`): each city has its own night colours (`CYBER`): sky, ambient light, tubes on rooflines, towers and shopfronts with the glow they throw on walls and pavement, hanging signs, coloured lamps and windows, underglow on some cars, and the night's colour grade. The lamps, shopfronts and signs nearest the view are real lights (`cityLights`: 2 on Medium, 3 on High, 6 on Ultra).
 
 **Road edges** (`barriers.js`): freeway medians are cast concrete barriers with their real cross-section and joints; bridges have parapets with a steel rail, street bridges a low wall with posts and two rails, footbridges a kerb, posts and bars.
 

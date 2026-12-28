@@ -20,6 +20,8 @@ const CYBER = {
     tubes: ['#ff3a7a', '#23c8ff', '#8a5cff', '#ffb52e', '#23c8ff', '#ff3dd0'], lamps: ['#ffd4a0', '#8fc4ff', '#ffd4a0', '#c08fff'], words: ['HOTEL', 'PIZZA', '酒吧|BAR', 'JAZZ', 'DELI', '電影|CINEMA', 'KARAOKE', 'DUMPLINGS'] },
 };
 const NEON = { key: '', c: null, L: -1 };
+// light laid over the picture. (It leaves the picture's alpha alone: that says how much of a mirror the street is, gfx.js)
+const ADDLIGHT = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 // this city's colours, ready to use
 function cyber() {
   if (NEON.key === cityKey && NEON.c) return NEON.c;
@@ -50,13 +52,13 @@ function neonMaterials() {
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const a = Math.abs(y - 31.5) / 31.5, e = Math.min(x, 63 - x) / 5, v = Math.pow(1 - a, 2.4) * Math.min(1, e + 0.15) * 255, o = (y * 64 + x) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = v; im.data[o + 3] = 255; }
   g.putImageData(im, 0, 0);
   MM.haloTex = new THREE.CanvasTexture(cv);
-  MM.halo = new THREE.MeshBasicMaterial({ map: MM.haloTex, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide });
+  MM.halo = new THREE.MeshBasicMaterial({ map: MM.haloTex, vertexColors: true, ...ADDLIGHT, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide });
   nearer(MM.halo, 0.9985);
   // light from a shopfront lying on the pavement and the road in front of it
   const c2 = document.createElement('canvas'); c2.width = 64; c2.height = 64; const q = c2.getContext('2d'), r = q.createLinearGradient(0, 64, 0, 0); r.addColorStop(0, '#fff'); r.addColorStop(0.3, '#8a8a8a'); r.addColorStop(1, '#000'); q.fillStyle = r; q.fillRect(0, 0, 64, 64);
   { q.globalCompositeOperation = 'multiply'; const e = q.createLinearGradient(0, 0, 64, 0); e.addColorStop(0, '#000'); e.addColorStop(0.22, '#fff'); e.addColorStop(0.78, '#fff'); e.addColorStop(1, '#000'); q.fillStyle = e; q.fillRect(0, 0, 64, 64); }          // (and softly at the ends)
   MM.spillTex = new THREE.CanvasTexture(c2);
-  MM.spill = nearer(new THREE.MeshBasicMaterial({ map: MM.spillTex, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide }), 0.994);
+  MM.spill = nearer(new THREE.MeshBasicMaterial({ map: MM.spillTex, vertexColors: true, ...ADDLIGHT, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide }), 0.994);
   MM.bladeTex = bladeAtlas();
   MM.blade = new THREE.MeshBasicMaterial({ map: MM.bladeTex, toneMapped: false, side: THREE.DoubleSide });
   NEON.L = -1;
@@ -122,13 +124,14 @@ function neonBuilding(N, I) {
 }
 // the shopfronts of a tile: a line over the windows, its light on the wall and the ground, and here and there a tall sign
 function neonFronts(N, t) {
-  const Y = cyber(), m = MAP, low = quality === 'low', most = low ? 260 : 700;
+  const Y = cyber(), m = MAP, low = quality === 'low', most = low ? 260 : 700; t.neonAt = [];
   for (const f of t.fronts) {
     if (f.L < 3.2 || N.n > most) continue; const H = (k) => hash2(f.b * 3 + f.k, k), { x0, z0, x1, z1, nx, nz, L } = f, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
     if (buildingAt(mx + nx * 2, mz + nz * 2, 0.3) >= 0) continue; N.n++;
     const col = Y.tubes[Math.floor(hash2(f.b, 203) * Y.tubes.length)], c2 = Y.tubes[Math.floor(H(205) * Y.tubes.length)], on = H(206) < Math.min(0.95, Y.share + 0.25), ux = (x1 - x0) / L, uz = (z1 - z0) / L;
     if (on) N.line(x0 + ux * 0.2, z0 + uz * 0.2, x1 - ux * 0.2, z1 - uz * 0.2, nx, nz, 4.05, 0.09, col, 1.25, 0.25);
     if (on && H(207) < 0.4) N.line(x0 + ux * 0.2, z0 + uz * 0.2, x1 - ux * 0.2, z1 - uz * 0.2, nx, nz, 4.28, 0.05, c2, 0, 0.25);
+    if (on) for (let s = Math.min(L / 2, 6); s < L; s += 12) t.neonAt.push({ x: x0 + ux * s + nx * 2.8, z: z0 + uz * s + nz * 2.8, h: 3.4, col });
     // (in short pieces, so it lies on a sloping street)
     const pieces = Math.max(1, Math.round(L / 5)), D = 6.5; for (let i = 0; i < pieces; i++) { const a = L * i / pieces, b = L * (i + 1) / pieces, P = (s, o) => [x0 + ux * s + nx * o, z0 + uz * s + nz * o, (s + 0.8) / (L + 1.6)], A = i ? a : -0.8, B = i === pieces - 1 ? L + 0.8 : b, c = on ? col : c2;
       for (let j = 0; j < 2; j++) { const p = P(A, 0.1 + D * j / 2), q = P(B, 0.1 + D * j / 2), r = P(B, 0.1 + D * (j + 1) / 2), s = P(A, 0.1 + D * (j + 1) / 2), v0 = j / 2, v1 = (j + 1) / 2; for (const [w, v] of [[p, v0], [q, v0], [r, v1], [p, v0], [r, v1], [s, v1]]) N.spill.v(w[0], 0.2, w[1], 0, 1, 0, c, w[2], v); } }
@@ -155,12 +158,40 @@ let _under = null, _underGeo = null, _underN = 0;
 const underMats = () => _under || [];
 function underGlow(T) {
   if (hash2(++_underN, 641) > 0.36) return null;
-  if (!_under) { const tex = poolMaterials().haze.map; _under = ['#ff2d95', '#19e6ff', '#8a4dff', '#28ff9a'].map((c) => { const m = nearer(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending }), 0.994); m.userData.c = new THREE.Color(c); return m; }); NEON.L = -1; }
+  if (!_under) { const tex = poolMaterials().haze.map; _under = ['#ff2d95', '#19e6ff', '#8a4dff', '#28ff9a'].map((c) => { const m = nearer(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, toneMapped: false, ...ADDLIGHT }), 0.994); m.userData.c = new THREE.Color(c); return m; }); NEON.L = -1; }
   if (!_underGeo) _underGeo = new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2);
   const me = new THREE.Mesh(_underGeo, _under[_underN % 4]); me.scale.set((T.W || 1.8) * 2.1, 1, (T.L || 4.4) * 1.35); me.position.y = 0.13; me.renderOrder = 2; return me;
 }
 
 // ---------------------------------------------------------------- the grade at night
 // (applied with the day's: core.js on Ultra, effects.js on High and Medium; Low has the browser do some of it)
-const NEON_LOOK = { lift: [0.0, 0.004, 0.014], gamma: [1.0, 1.0, 1.02], gain: [1.03, 1.02, 1.05] };
+const NEON_LOOK = { lift: [0.0, 0.002, 0.008], gamma: [0.98, 0.98, 1.0], gain: [1.07, 1.05, 1.08] };
 const neonGrade = () => (camera.position.y < -400 ? 0 : neonLit());
+
+// ---------------------------------------------------------------- real light from the city's lights
+// The street lamps, shopfronts and signs nearest to what you're looking at are real lights: they shine on the rider, the
+// cars, people, walls and the damp road, each in its own colour. A few lights are handed round between them. A source's
+// share fades to nothing just before another takes its place, so nothing ever pops on or off. (Low does without.)
+const CITYL = { n: { low: 0, med: 2, high: 3, ultra: 6 }, list: [], src: [], t: 0, f: new THREE.Vector3() };
+function cityLightSetup() {
+  const n = CITYL.n[quality] || 0; while (CITYL.list.length > n) scene.remove(CITYL.list.pop());
+  while (CITYL.list.length < n) { const l = new THREE.PointLight('#fff', 0, 20, 1.5); l.userData.baked = true; scene.add(l); CITYL.list.push(l); }
+}
+function cityLights() {
+  if (CITYL.list.length !== (CITYL.n[quality] || 0)) cityLightSetup();
+  const N = CITYL.list.length; if (!N) return; const L = neonLit(), c = camera.position;
+  if (L < 0.03 || c.y < -400) { for (const l of CITYL.list) l.intensity = 0; return; }
+  // (looked at a little ahead of the camera: that's where the light is seen)
+  const f = camera.getWorldDirection(CITYL.f), h = Math.hypot(f.x, f.z) || 1, x = c.x + f.x / h * 9, z = c.z + f.z / h * 9, now = performance.now();
+  if (now - CITYL.t > 400) {
+    CITYL.t = now; const Y = cyber(), out = CITYL.src = [];
+    for (const t of tiles.values()) {
+      if (!t.detail && !t.base) continue;
+      for (const [lx, lz, r, col] of t.lampAt || []) if (Math.abs(lx - x) < 60 && Math.abs(lz - z) < 60) { const px = lx + Math.cos(r) * 2, pz = lz - Math.sin(r) * 2; out.push({ x: px, z: pz, y: GH(px, pz) + 6.6, col, k: 0.8, R: 23 }); }
+      for (const q of t.neonAt || []) if (Math.abs(q.x - x) < 60 && Math.abs(q.z - z) < 60) out.push({ x: q.x, z: q.z, y: GH(q.x, q.z) + q.h, col: q.col, k: 0.58, R: 17 });
+    }
+  }
+  const S_ = CITYL.src; for (const s of S_) s.d = Math.hypot(s.x - x, s.z - z); S_.sort((a, b) => a.d - b.d);
+  const end = Math.min(55, S_[N] ? S_[N].d : 55);
+  for (let i = 0; i < N; i++) { const l = CITYL.list[i], s = S_[i]; if (!s || s.d >= end) { l.intensity = 0; continue; } l.position.set(s.x, s.y, s.z); l.color.copy(s.col); l.distance = s.R; l.intensity = s.k * L * (GFX.on ? 1.25 : 1) * (1 - smooth(0.7, 1, s.d / end)); }
+}

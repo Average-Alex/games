@@ -364,12 +364,13 @@ function renderScene() {
     u.split.value = g.split * (1 - 0.5 * dull); u.contrast.value = 1 + (g.contrast - 1) * (1 - 0.4 * dull) + 0.03 * LIGHT.day;
     // by day: bright and vivid (dull colours lifted the most), clean whites, hardly any tint or dark corners. The night keeps its own look
     const d = LIGHT.day; u.saturation.value = g.saturation + 0.2 * d; u.vibrance.value = 0.06 + 0.52 * d; u.split.value *= 1 - 0.75 * d; u.warmth.value = g.warmth * (1 - 0.6 * d); u.vignette.value = 0.16 - 0.1 * d; gradeFrame(u);
-    { const n = neonGrade(); u.saturation.value += 0.12 * n; u.vibrance.value += 0.16 * n; u.warmth.value *= 1 - n; }          // (neon.js)
+    { const n = neonGrade(); u.saturation.value += 0.12 * n; u.vibrance.value += 0.16 * n; u.contrast.value += 0.05 * n; u.vignette.value += 0.05 * n; u.warmth.value *= 1 - n; }          // (neon.js)
   }
   // the moving things and the camera up onto the hills for the frame (terrain.js)
   if (typeof terrainLift === 'function') terrainLift();
   if (typeof carsFrame === 'function') carsFrame();          // every car, where it now stands (cars.js)
   aimSun();          // shadows (lighting.js)
+  cityLights();      // street lamps, shopfronts and signs as real lights (neon.js)
   roomFrame();       // indoors, the room's own light (rooms.js)
   cinemaFrame(); updateForest(); flushParticles();
   winFrame();          // the rooms behind the shop windows (windows.js)
@@ -538,10 +539,10 @@ const skyMat = new THREE.ShaderMaterial({
     'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(vh(vec3(i, 1.0)), vh(vec3(i + vec2(1.0, 0.0), 1.0)), f.x), mix(vh(vec3(i + vec2(0.0, 1.0), 1.0)), vh(vec3(i + 1.0, 1.0)), f.x), f.y); }',
     'vec3 vegasSky(vec3 d) {',
     '  float y = max(d.y, 0.0), a = atan(d.z, d.x), st = 0.72 + 0.2 * cos(a - 1.2) + 0.1 * cos(a * 3.0 + 0.6);',
-    '  vec3 c = mix(nZen, nMid, exp(-y * 2.2)) * 0.5;',
-    '  c += nGlow * 0.15 * st * exp(-y * 4.6) + nLow * 0.24 * st * st * exp(-y * 15.0);',
+    '  vec3 c = mix(nZen, nMid, exp(-y * 2.2)) * 0.22;',
+    '  c += nGlow * 0.085 * st * exp(-y * 4.6) + nLow * 0.17 * st * st * exp(-y * 15.0);',
     '  vec2 q = d.xz / (y + 0.22) * 1.15; float n = vn(q) * 0.52 + vn(q * 2.13 + 4.0) * 0.28 + vn(q * 4.4 + 9.0) * 0.14 + vn(q * 9.1) * 0.06, cl = smoothstep(0.50, 0.80, n);',
-    '  c = mix(c, nCloud * 0.32 * (0.7 + 0.7 * st * exp(-y * 1.8)) + c * 0.35, cl * 0.75);',
+    '  c = mix(c, nCloud * 0.16 * (0.7 + 0.7 * st * exp(-y * 1.8)) + c * 0.35, cl * 0.75);',
     '  vec3 g = d * 150.0, k = floor(g), o = fract(g) - 0.5; float h = vh(k), tw = step(0.9935, h), r = length(o - (vec3(vh(k + 3.0), vh(k + 7.0), vh(k + 11.0)) - 0.5) * 0.5);',
     '  c += mix(vec3(1.0, 0.86, 0.7), vec3(0.75, 0.85, 1.0), fract(h * 977.0)) * tw * smoothstep(0.24, 0.05, r) * (0.24 + 0.9 * pow(fract(h * 3571.0), 4.0)) * smoothstep(0.10, 0.55, y) * (1.0 - cl);',
     '  float m = dot(d, vgMoon); vec3 mx = normalize(cross(vgMoon, vec3(0.0, 1.0, 0.01))), my = cross(mx, vgMoon); vec2 mp = vec2(dot(d, mx), dot(d, my)) / 0.0125;',
@@ -708,7 +709,7 @@ function applyWeather(dt, force) {
   if (D) { if (u.sunDir.value === SUN) u.sunDir.value = DAY.sun; u.sunCol.value.copy(DAY.disc); if (cityKey === 'vegas') u.tint.value.setRGB(1, 1, 1); else u.tint.value.setRGB(lerp(1, 0.42, DAY.n), lerp(1, 0.56, DAY.n), lerp(1, 1.0, DAY.n));
     // (the photographed day skies are a little pale: bluer while the sun is up and it's clear)
     if (!GFX.on) { const b = (1 - DAY.n) * (1 - DAY.low) * (1 - wCloud) * (1 - wStorm) * (1 - wMist); u.tint.value.multiply(wxC.tmp.setRGB(1 - 0.2 * b, 1 - 0.04 * b, 1 + 0.16 * b)); const w = DAY.low * (1 - DAY.n * 0.7); u.tint.value.multiply(wxC.tmp.setRGB(1 + 0.1 * w, 1 - 0.34 * w, 1 - 0.04 * w)); }          // (and pink as it sets)
-    wxC.fog.multiply(u.tint.value); if (u.vg.value) { const Y = cyber(); wxC.fog.lerp(wxC.tmp.copy(Y.mid).multiplyScalar(0.4).add(wxC.top.copy(Y.glow).multiplyScalar(0.1)).multiplyScalar(1 + WX.fog), u.vg.value * (1 - wCloud * 0.35)); } u.fogc.value.copy(wxC.fog); } else { u.tint.value.setRGB(1, 1, 1); u.sunDir.value = SUN; u.sunCol.value.set(C.sun || '#ffffff'); }
+    wxC.fog.multiply(u.tint.value); if (u.vg.value) { const Y = cyber(); wxC.fog.lerp(wxC.tmp.copy(Y.mid).multiplyScalar(0.16).add(wxC.top.copy(Y.glow).multiplyScalar(0.055)).multiplyScalar(1 + WX.fog), u.vg.value * (1 - wCloud * 0.35)); } u.fogc.value.copy(wxC.fog); } else { u.tint.value.setRGB(1, 1, 1); u.sunDir.value = SUN; u.sunCol.value.set(C.sun || '#ffffff'); }
   u.sunK.value = (D ? smooth(-1.2, 0.8, DAY.el) : C.sun && !C.night) ? clamp(1 - (WX.cloud * 1.2 + WX.fog * 1.4) * (1 - up), 0, 1) * (D ? smooth(-1.2, 0.8, DAY.el) : 1) : 0;
   if (refreshEnv) updateEnv();
   scene.fog.color.copy(wxC.fog);

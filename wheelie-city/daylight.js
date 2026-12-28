@@ -41,13 +41,13 @@ function dayStep(dt) {
   const moonlit = el < -6; SUN.copy(moonlit ? DAY.moon : DAY.sun); if (!moonlit) { SUN.y = Math.max(SUN.y, 0.02); SUN.normalize(); }
   // sunlight: white when it's high, gold, then red through more and more air. Moonlight: faint and blue
   DAY.disc.copy(_dc.red); lerpC(DAY.disc, _dc.gold, smooth(1, 9, el)); lerpC(DAY.disc, _dc.day, smooth(14, 50, el));
-  if (moonlit) { DAY.dir.copy(_dc.moon); DAY.dirI = 0.46 * smooth(6, 12, -el); } else { DAY.dir.copy(DAY.disc); DAY.dirI = lerp(0, 1.0, smooth(-1.5, 7, el)) * (1 + 0.12 * DAY.low); }
+  if (moonlit) { DAY.dir.copy(_dc.moon); DAY.dirI = 0.26 * smooth(6, 12, -el); } else { DAY.dir.copy(DAY.disc); DAY.dirI = lerp(0, 1.0, smooth(-1.5, 7, el)) * (1 + 0.12 * DAY.low); }
   if (!moonlit && !DAY.was.get(cityKey).night && el > 9) lerpC(DAY.dir, _dt.set(city.dir[0]), 0.35 * (1 - smooth(12, 32, el)));
   // light from the whole sky, and what the ground gives back
   DAY.hemi.copy(_dc.hNight); lerpC(DAY.hemi, _dc.hLow, smooth(-9, -1, el)); lerpC(DAY.hemi, _dc.hDay, smooth(3, 20, el));
   DAY.gnd.copy(_dc.gNight); lerpC(DAY.gnd, _dc.gLow, smooth(-9, -1, el)); lerpC(DAY.gnd, _dc.gDay, smooth(3, 20, el));
   { const k = DAY.n, Y = cyber(); lerpC(DAY.hemi, Y.hemi, k); lerpC(DAY.gnd, Y.gnd, k); if (moonlit) lerpC(DAY.dir, Y.dir, 0.8); }          // (the neon city's own light: neon.js)
-  DAY.hemiI = lerp(lerp(1.12, 1.25, smooth(-9, -1, el)), GFX.on ? 1.2 : 1.05, smooth(2, 22, el));
+  DAY.hemiI = lerp(lerp(0.46, 0.95, smooth(-9, -1, el)), GFX.on ? 1.2 : 1.05, smooth(2, 22, el));
   // the photographed skies: which two are showing, and how far from one to the other (Ultra works the daytime sky out itself)
   const day = DAY_SKY[cityKey], dg = DAY_GAIN[cityKey] || 0.8, P = GFX.on ? [[90, day, 1], [-3, day, 1], [-11, 'night_vegas', cityKey === 'vegas' ? 0.13 : 0.1], [-90, 'night_vegas', cityKey === 'vegas' ? 0.13 : 0.1]]
     : [[90, day, dg], [17, day, dg], [6, 'sunset_la', 0.92], [2, 'sunset_la', 0.92], [-4, 'dusk_nyc', 0.42], [-6, 'dusk_nyc', 0.34], [-11, 'night_vegas', 0.12], [-90, 'night_vegas', 0.12]];

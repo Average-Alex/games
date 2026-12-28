@@ -311,7 +311,7 @@ function cinemaUniforms() {
   // the sun (or moon) on the clouds, and the city's glow under them at night
   const D = DAY.dyn; if (D) U.sunCol.value.copy(DAY.el < -6 ? DAY.dir : DAY.disc); else { U.sunCol.value.set(C.sun || '#ffffff'); if (SUN.y < 0.25 && !C.night) U.sunCol.value.lerp(_sunLow, 0.55); }
   U.sunK.value = (D ? (DAY.el < -6 ? 0.1 * smooth(6, 12, -DAY.el) : lerp(0, 1.05, smooth(-7, 8, DAY.el))) : C.night ? 0.1 : C.dusk ? 0.7 : 1.05) * (1 - 0.45 * WX.rain - 0.25 * WX.fog); U.nightK.value = D ? 0.13 * DAY.n : C.night ? 0.16 : C.dusk ? 0.05 : 0;
-  if (D || C.night) U.glowCol.value.copy(cyber().glow).lerp(cyber().cloud, 0.6).multiplyScalar(0.8); else U.glowCol.value.set('#ffb27a');
+  if (D || C.night) U.glowCol.value.copy(cyber().glow).lerp(cyber().cloud, 0.6).multiplyScalar(0.4); else U.glowCol.value.set('#ffb27a');
   const base = GFX.groundY; U.groundY.value = base; U.cBase.value = base + CLOUD_BASE - 120 * WX.rain; U.cTop.value = base + CLOUD_TOP;
   U.cover.value = clamp(lerp(lerp(CLOUD_CLEAR[cityKey] || 0.44, 0.68, WX.cloud), 0.8, WX.rain * 0.8), 0, 0.9); U.dense.value = 1 + 0.8 * WX.rain;
   U.wind.value.set(simTime * 7, simTime * 3.5);

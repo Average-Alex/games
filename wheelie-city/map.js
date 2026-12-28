@@ -542,7 +542,7 @@ function addWetRoad(mat, walk) {
 }
 const SHEEN = { value: 0 };             // (street lamps have a faint shine on even a dry road)
 // (at night the streets stay a little damp: neon needs something to shine in)
-function applyWetness() { const L = neonLit(); WET.value = Math.max(WX.wet, 0.36 * L); SHEEN.value = 0.2 * L; neonGlow(); }
+function applyWetness() { const L = neonLit(); WET.value = Math.max(WX.wet, 0.5 * L); SHEEN.value = 0.2 * L; neonGlow(); }
 function acquireSign(key, makeTex, lit) {
   let v = signTexCache.get(key);
   if (!v) {
