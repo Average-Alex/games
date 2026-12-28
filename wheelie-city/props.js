@@ -34,7 +34,7 @@ function prop(name, x, y, z, yaw = 0, o = {}) {
   const R = ROOM.props || (ROOM.props = new Map()), g = ROOM.g; let L = R.get(name);
   if (!L) {
     R.set(name, L = { put: [], mesh: null });
-    propGet(name).then((P) => { if (ROOM.g !== g) return; L.P = P; if (!P) { for (const q of L.put) if (q.o.alt) q.o.alt(); return; } propBuild(L); ROOM.stale = 2; });
+    propGet(name).then((P) => roomWith(g, () => { L.P = P; if (!P) { for (const q of L.put) if (q.o.alt) q.o.alt(); return; } propBuild(L); ROOM.stale = 2; }));
   }
   L.put.push({ x, y, z, yaw, o }); if (L.P) propBuild(L);
   if (o.solid) { const [a, b] = o.solid === true ? [0.3, 0.3] : o.solid; ROOM.solids.push({ x0: x - a, x1: x + a, z0: z - b, z1: z + b }); }

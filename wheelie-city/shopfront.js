@@ -18,8 +18,9 @@ vec3 shopRoom( float X, float Y, float n, vec2 gx, vec2 gy ) {
 function shopGlass(mat) {
   if (!mat.isMeshStandardMaterial || !renderer.capabilities.isWebGL2) return mat; shopRooms(); const was = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (sh, r) => {
-    was(sh, r); Object.assign(sh.uniforms, { shC: SHOPW.c, shOk: SHOPW.ok, shDay: SRF.day });
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float shDay;\n' + SHOP_GLSL)
+    was(sh, r); Object.assign(sh.uniforms, { shC: SHOPW.c, shOk: SHOPW.ok, shDay: SRF.day }, WIN.u );
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWin;').replace('#include <project_vertex>', '#include <project_vertex>\nvWin = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float shDay; varying vec3 vWin; float winK = 0.0, winPane = 0.0;\n' + SHOP_GLSL + WIN_GLSL)
       // the building's colour goes on its wall, toned down to a colour a wall would really be; frames keep their own
       .replace('#include <color_fragment>', '{ vec3 mk = texture2D( roughnessMap, vUv ).rgb; vec3 tint = vColor; diffuseColor.rgb *= mix( vec3( 1.0 ), tint, mk.r ); }')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -30,11 +31,13 @@ function shopGlass(mat) {
     float bay = floor( vUv.x * 4.0 ) + 3.0, X = ( fract( vUv.x * 4.0 ) * 6.0 - 3.0 ) * turn, hu = floor( dot( vColor / max( max( vColor.r, vColor.g ), max( vColor.b, 0.001 ) ), vec3( 9.0, 5.7, 3.3 ) ) * 4.0 + 0.37 ), h = fract( sin( bay * 12.9898 + hu * 7.233 ) * 43758.5453 ), h2 = fract( h * 57.31 );
     vec3 room = shopRoom( X, vUv.y * 4.5, mod( bay * 5.0 + hu * 7.0, 12.0 ), vec2( a.x * turn, a.y * 1.42 ), vec2( b.x * turn, b.y * 1.42 ) );
     float shut = step( h2, 0.12 ); room *= mix( mix( 0.62, 0.52, shDay ), 0.04, shut * ( 1.0 - shDay * 0.5 ) );
-    float fr = pow( 1.0 - clamp( rz, 0.0, 1.0 ), 5.0 ); totalEmissiveRadiance += room * pane * ( 0.94 - 0.9 * fr );
+    float fr = pow( 1.0 - clamp( rz, 0.0, 1.0 ), 5.0 ); winK = winAt( vWin.xz ); winPane = pane * ( 0.94 - 0.9 * fr ) * winK; totalEmissiveRadiance += room * pane * ( 0.94 - 0.9 * fr ) * ( 1.0 - winK );
   } } }`);
+    // the real room, where there is one: laid under what the glass reflects
+    sh.fragmentShader = sh.fragmentShader.replace('#include <encodings_fragment>', `#include <encodings_fragment>\nif ( winPane > 0.0 ) { vec3 w = winSee() * winPane; gl_FragColor.rgb = ${composer ? 'gl_FragColor.rgb + w' : '1.0 - ( 1.0 - clamp( gl_FragColor.rgb, 0.0, 1.0 ) ) * ( 1.0 - clamp( w, 0.0, 1.0 ) )'}; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 1.0 - 0.5 * step( 0.03, texture2D( roughnessMap, vUv ).b );');
   };
-  mat.customProgramCacheKey = () => key() + '|shopin'; return mat;
+  mat.customProgramCacheKey = () => key() + '|shopin' + (composer ? 'H' : ''); return mat;
 }
 // which of the twelve rooms suits a kind of shop
 function shopRoomOf(kind, i) {

@@ -174,14 +174,14 @@ function wearMat(W, what, col) {
 }
 // a garment on hangers: at: [{x, y, z, yaw}] (y is the rail), squashed flat the way clothes hang
 function hangWear(id, what, col, at) {
-  const g = ROOM.g; wearShape(id, what).then((S) => {
-    if (!S || ROOM.g !== g) return; const bb = S.g.boundingBox, top = what === 'legs' ? bb.max.y : bb.max.y - 0.02, im = new THREE.InstancedMesh(S.g, wearMat(S.W, what, col), at.length); im.castShadow = im.receiveShadow = true; im.frustumCulled = false;
+  const g = ROOM.g; wearShape(id, what).then((S) => S && roomWith(g, () => {
+    const bb = S.g.boundingBox, top = what === 'legs' ? bb.max.y : bb.max.y - 0.02, im = new THREE.InstancedMesh(S.g, wearMat(S.W, what, col), at.length); im.castShadow = im.receiveShadow = true; im.frustumCulled = false;
     const m = new THREE.Matrix4(), q = new THREE.Matrix4(); at.forEach((a, i) => { m.compose(_pp.set(a.x, a.y - 0.07, a.z), _pq.setFromEuler(_pe.set(0, a.yaw, 0)), _ps.set(0.92, 0.96, a.flat || 0.42)); m.multiply(q.makeTranslation(0, -top, -(bb.max.z + bb.min.z) / 2)); im.setMatrixAt(i, m); }); g.add(im); ROOM.stale = Math.max(ROOM.stale, 1);
-  });
+  }));
   const S = RP('steel'); for (const a of at) { const s = Math.sin(a.yaw), c = Math.cos(a.yaw); S(new THREE.TorusGeometry(0.02, 0.0028, 5, 12, 4.2).toNonIndexed(), a.x, a.y + 0.004, a.z, a.yaw); RP('walnut')(bevelBox(0.4, 0.022, 0.014, 0.004), a.x, a.y - 0.055, a.z, a.yaw); void s; void c; }
 }
 function mannequin(id, x, y, z, yaw, tops, legs) {
-  const g = ROOM.g; wearShape(id, 'man').then((S) => { if (!S || ROOM.g !== g) return; const m = wearMat(S.W, 'man', tops || 'own'); if (legs) m.userData.folk.fLegs.value.set(...new THREE.Color(legs).convertSRGBToLinear().toArray(), 1); const me = new THREE.Mesh(S.g, m); me.position.set(x, y + 0.02 - S.g.boundingBox.min.y, z); me.rotation.y = yaw; me.castShadow = me.receiveShadow = true; g.add(me); ROOM.stale = Math.max(ROOM.stale, 1); });
+  const g = ROOM.g; wearShape(id, 'man').then((S) => S && roomWith(g, () => { const m = wearMat(S.W, 'man', tops || 'own'); if (legs) m.userData.folk.fLegs.value.set(...new THREE.Color(legs).convertSRGBToLinear().toArray(), 1); const me = new THREE.Mesh(S.g, m); me.position.set(x, y + 0.02 - S.g.boundingBox.min.y, z); me.rotation.y = yaw; me.castShadow = me.receiveShadow = true; g.add(me); ROOM.stale = Math.max(ROOM.stale, 1); }));
   RP('steel')(new THREE.CylinderGeometry(0.2, 0.2, 0.012, 28).toNonIndexed(), x, y + 0.006, z); ROOM.solids.push({ x0: x - 0.28, x1: x + 0.28, z0: z - 0.25, z1: z + 0.25 });
 }
 function foldedStack(x, y, z, yaw, r, col, n = 5) { const st = stock(); for (let i = 0; i < n; i++) st('fold', null, x + (r() - 0.5) * 0.012, y + i * 0.034, z + (r() - 0.5) * 0.012, 0.29, 0.036, 0.25, yaw + (r() - 0.5) * 0.05, col, { rough: 0.93 }); }

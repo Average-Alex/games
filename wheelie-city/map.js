@@ -654,7 +654,7 @@ function disposePart(t, part) {
   if (part === 'detail') { t.street = null; FITS.dirty = true; t.obs = t.baseObs ? t.baseObs.slice() : []; for (let i = parkedCars.length - 1; i >= 0; i--) if (parkedCars[i].t === t) parkedCars.splice(i, 1); }
   t[part] = null;
 }
-function clearTiles() { for (const t of [...tiles.values()]) disposeTile(t); tiles.clear(); liveSignals.clear(); parkedCars.length = 0; TAKEN_PARKED.clear(); }
+function clearTiles() { winReset(); for (const t of [...tiles.values()]) disposeTile(t); tiles.clear(); liveSignals.clear(); parkedCars.length = 0; TAKEN_PARKED.clear(); }
 function updateTiles(cx, cz, force) {
   if (!MAP || !MM.landCol) return;          // (the map can be in a moment before its colours and textures are)
   const ti = Math.floor(cx / TILE), tj = Math.floor(cz / TILE), RB = tileRadius(), RD = 1;
@@ -921,7 +921,7 @@ function* baseSteps(t) {
   // Buildings. Style comes from the mapped material or the building type; colour from OSM where it's mapped.
   const STY = Object.keys(FACADE_SIZE);
   const W = Object.fromEntries(STY.map((st) => [st, new GeoBuf(true, true, facOn() && st !== 'shop')])), roof = new GeoBuf(true, true), tiles = new GeoBuf(true, true);
-  const signs = [], labels = [], domes = [], shopSigns = [];
+  const signs = [], labels = [], domes = [], shopSigns = []; t.fronts = []; t.frontSigns = []; t.winUnits = null;          // (which shops stand along which walls: windows.js)
   const neon = C.neon && MM.neon ? new GeoBuf(true) : null, kit = PARTS_MAX[quality] ? new PartKit() : null;
   // real businesses (shop / cafe / restaurant nodes) matched to the building they're in
   const shopsIn = new Map();
@@ -986,7 +986,7 @@ function* baseSteps(t) {
       const k2 = (k + 1) % n, x0 = bxs[k], z0 = bzs[k], x1 = bxs[k2], z1 = bzs[k2], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1e-3;
       const nx = dz / L * sgn, nz = -dx / L * sgn;
       if (shop && !lift && fronts && !fronts[k]) facWall(W[style], x0, z0, x1, z1, -0.3, band, nx, nz, colMid, runs.at[k], runs.at[k] + L, [runs.len[k], h0, seed, band], colDark);
-      else if (shop && !lift) W.shop.wall(x0, z0, x1, z1, -0.3, band, nx, nz, shopCol, per / 24, (per + L) / 24, 0, 1, shopDark);
+      else if (shop && !lift) { if (L > 1.4) t.fronts.push({ b, k, x0, z0, x1, z1, nx, nz, per, L }); W.shop.wall(x0, z0, x1, z1, -0.3, band, nx, nz, shopCol, per / 24, (per + L) / 24, 0, 1, shopDark); }
       if (h0 > band) {
         // darker toward the street (grime and shade), full colour higher up
         const split = Math.min(h0, band + 6), uA = per / texW, uB = (per + L) / texW;
@@ -1102,6 +1102,7 @@ function* baseSteps(t) {
         let along = (sx - x0) * ux + (sz - z0) * uz;
         if (list.length > 1) { const sl = L / list.length, o = Math.max(0, (sl - w) / 2 - 0.1); along = clamp(along, (k + 0.5) * sl - o, (k + 0.5) * sl + o); }          // (each inside its own stretch: no board over another)
         along = clamp(along, w / 2 + 0.2, L - w / 2 - 0.2);
+        t.frontSigns.push({ b, k: best, along, name });
         shopSigns.push({ x: x0 + ux * along + nx * 0.16, z: z0 + uz * along + nz * 0.16, y: shop ? 3.55 : Math.min(h - 0.6, 3.6), w, rot: Math.atan2(nx, nz), name, kind });
       });
       }

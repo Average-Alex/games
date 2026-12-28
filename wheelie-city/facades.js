@@ -179,7 +179,7 @@ if ( fcGl + fcSide > 0.01 ) normal = normalize( mix( mix( normal, ( viewMatrix *
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = mix( material.specularColor, vec3( fcF0 ) * mix( vec3( 1.0 ), fcTint, 0.6 ), fcGl );');
   };
   m.customProgramCacheKey = () => 'fac' + (quality === 'med' ? 'L' : '') + (style === 'house' ? 'h' : '');
-  return surface(m, 'castconc', { t: base[0], s: base[1], uv: [1, 1], fac: 1, keep: 1, ...o.srf });
+  return winCuts(surface(m, 'castconc', { t: base[0], s: base[1], uv: [1, 1], fac: 1, keep: 1, ...o.srf }));
 }
 const facWallOf = (st, warm) => ({ house: warm ? ['stucco', 2.4] : ['siding', 2.4], mid: [warm ? 'stucco' : 'concwall', warm ? 2.4 : 3], brick: ['brickwall', 2.2], brickt: ['brickwall', 2.2], stone: ['concwall', 3], tower: [warm ? 'stucco' : 'concwall', warm ? 2.4 : 3], office: ['concwall', 3], industrial: ['corrugated', 2.2], glass: ['paintmetal', 1.5], glass2: ['paintmetal', 1.5] })[st];
 function facMaterials() {

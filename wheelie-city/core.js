@@ -371,6 +371,7 @@ function renderScene() {
   aimSun();          // shadows (lighting.js)
   roomFrame();       // indoors, the room's own light (rooms.js)
   cinemaFrame(); updateForest(); flushParticles();
+  winFrame();          // the rooms behind the shop windows (windows.js)
   renderer.waiting = 0; renderer.skipUnready = 1;          // (what has no shader yet is left out, not waited for: perf.js)
   if (composer) { gradePass.uniforms.exposure.value = LIGHT.exp; bloomPass.strength = DAY.dyn ? lerp(0.28, 0.42, DAY.lit) + 0.08 * WX.wet * (1 - DAY.lit) : C.night ? 0.42 : C.dusk ? 0.32 : 0.2 + 0.08 * WX.wet; composer.render(); }
   else { renderer.render(scene, camera); renderer.skipUnready = 0; highPost(); }          // (effects.js)

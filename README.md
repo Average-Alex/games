@@ -324,6 +324,7 @@ All made in code or from the CC0/MIT models already in the game: nothing new to 
 - **Police motorcycles (`copmoto.js`):** built on the detailed CBR model.
 - **Building shapes (`massing.js`, Medium and up):** towers that step in, slanted and pointed tops, mansard roofs, bay windows, piers, sun ledges; walls with repairs and stains. `roofTop(b, x, z)` is the roof height at a spot: use it, not `MAP.bH[b]`, for anything that lands on a building.
 - **Light:** Medium and High now get the daytime colour grade and shafts of sunlight (`effects.js`); stronger on Ultra (`atmos.js`). Night is unchanged.
+- **Shop windows you see through (`windows.js`, Medium and up):** the room behind a shop window is the real one you walk into, with its people moving. Rooms near you are built ahead and drawn through the glass each frame (2 at once on Medium, 4 on High, 5 on Ultra: `WIN_MAX`); further off, and on Low, the glass shows pictures (`shopfront.js`). Room code works on `ROOM`; `winIn(c, fn)` runs something in a room that's standing behind a window, and anything fetched later for a room must go through `roomWith(g, fn)`.
 - **Brighter days:** each city has its own daytime brightness (`DAY_EXP` in `lighting.js`, `DAY_GAIN` for the skies in `daylight.js`), with more light in the shade, bluer skies, lighter roads and stronger colours. Los Angeles and New York start in the afternoon instead of at sunset. The bike has no headlight; cars keep theirs.
 
 ## Wheelie City: made-up shop names, Vegas night sky, police helicopter (2026-12-27)

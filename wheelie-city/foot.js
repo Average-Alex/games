@@ -416,10 +416,15 @@ function buildingInFront() {
   const fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);
   const bi = solidBuildingAt(FOOT.x + fx * 1.1, FOOT.z + fz * 1.1, 0.1);      // (only a building you can see)
   if (bi < 0) return null;
-  const m = MAP, key = m.tkey(FOOT.x, FOOT.z);
   // a home of your own (economy.js)
   const mine = typeof ownedHomeAt === 'function' && ownedHomeAt(bi);
   if (mine) return { type: 'myhome', name: mine.name, bi, prop: mine };
+  // at a shop front, the shop you see through its window (windows.js)
+  return winUnitAt(bi, FOOT.x, FOOT.z) || buildingIs(bi);
+}
+// what a building is inside
+function buildingIs(bi) {
+  const m = MAP;
   const k = m.bKind[bi], bb = bi * 4, area = (m.bBox[bb + 2] - m.bBox[bb]) * (m.bBox[bb + 3] - m.bBox[bb + 1]), H = m.bH[bi], bnm = m.bName[bi] ? m.names[m.bName[bi]] : '';
   // a mall: a concourse with shops off it (levels.js)
   // (a big commercial building with several shops in it, or one that's called a mall or centre; not a bank's HQ)
@@ -432,7 +437,6 @@ function buildingInFront() {
   const seen = new Set(), inside = shopsInBuilding(bi).filter((s) => !seen.has(s.name) && seen.add(s.name)).slice(0, 10);
   if (inside.length > 1) return { type: 'shops', name: bnm || 'the shops', shops: inside, bi };
   if (inside.length) return { type: 'store', name: inside[0].name, kind: inside[0].kind, bi };
-  void key;
   if (m.bFlags[bi] & 1) return { type: 'store', name: 'Corner Store', kind: 'convenience', bi };
   // a mid-rise office block with no shop on the street: a lobby and stairs up to its floors
   if ((k === 0 || k === 3) && H > 12 && area > 300) return { type: 'tower', name: bnm || 'Office building', offices: true, floors: clamp(Math.floor(H / 3.6) - 1, 2, 60), bi };
@@ -506,7 +510,7 @@ function clearRoom() {
   propClear(); ROOM.rp = ROOM.st = ROOM.shade = null;
   if (ROOM.g) { scene.remove(ROOM.g); for (const d of ROOM.disp) d.dispose && d.dispose(); }
   for (const p of ROOM.people) scene.remove(p.g);
-  Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false, stairs: null, flights: [], sway: 0, shut: false, openCam: false, ceil: null }); FOOT.ry = 0;
+  Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false, stairs: null, flights: [], sway: 0, shut: false, openCam: false, ceil: null, winKey: null, view: null, walk: null }); FOOT.ry = 0;
   if (typeof FCOPS !== 'undefined') for (const p of FCOPS.slice()) if (p.inRoom) removeFootCop(p);
   ROOM.door.z = ROOM.box.z0 + 0.4;
 }
@@ -628,7 +632,8 @@ function buildBuildingRoom(b) {
 function enterRoom(b, at) {
   streetSnap();
   clearRoom();
-  buildBuildingRoom(b);
+  if (!winEnter(b)) buildBuildingRoom(b);
+  ROOM.winKey = b.unit ? b.unit.key : null;
   ROOM.door.z = ROOM.box.z0 + 0.4;
   const fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);
   FOOT.store = { b, name: b.name, kind: b.kind || 'home', type: b.type, bi: b.bi, door: { x: FOOT.x - fx * 0.6, z: FOOT.z - fz * 0.6, yaw: FOOT.yaw + Math.PI }, wall: at || (MAP && !FOOT.store ? wallPoint() : null), y: FOOT.y };
@@ -658,7 +663,7 @@ function leaveStore() {
   const D = FOOT.store.door, W = FOOT.store.wall; if (W) streetDoor(W, FOOT.store.b, false, 3);
   FOOT.store = null;
   FOOT.x = D.x; FOOT.z = D.z; FOOT.yaw = D.yaw; FOOT.camYaw = D.yaw;
-  clearRoom();
+  winLeave(); clearRoom();
   camSnap = true;
   if (typeof afterLeave === 'function') afterLeave();          // (a car out of your garage, waiting: economy.js)
 }
@@ -865,7 +870,7 @@ function setKeyBubble(key, label, pos) {
   keyBubble.style.display = 'block';
 }
 function footFrame(dt = 1 / 60) {
-  updateRideables(dt); updateFacadeDoors(dt);
+  updateRideables(dt); updateFacadeDoors(dt); winStep(dt);
   if (typeof fightFrame === 'function') fightFrame(dt);
   if (typeof jobsFrame === 'function') jobsFrame(dt);
   if (typeof missionsFrame === 'function') missionsFrame(dt);

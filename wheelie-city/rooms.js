@@ -207,12 +207,17 @@ function streetSnap() {
     renderScene(); const c = renderer.domElement, ch = Math.min(c.height, c.width * h / w); RM.view.cv.getContext('2d').drawImage(c, 0, (c.height - ch) / 2, c.width, ch, 0, 0, w, h); RM.view.texture.needsUpdate = true; RM.viewOk = true;
   } finally { if (me) me.visible = was; camera.position.copy(P); camera.quaternion.copy(Q); camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
 }
+// (a room that stood ready before you came in: the street as it is now goes behind its glass)
+function streetLook() {
+  const v = ROOM.view; if (!v) return; const L = DAY.dyn ? DAY.lit : C.night ? 1 : 0, ok = RM.viewOk && RM.view; if (ok) { v.m.map = RM.view.texture; v.m.color.setScalar(composer ? 1.5 : 1); v.m.needsUpdate = true; }
+  const day = (1 - L) * (1 - 0.6 * Math.max(WX.cloud * 0.5, WX.rain)); RM.lamps = RM.lamps.filter((l) => !v.lamps.includes(l)); if (day > 0.05) for (const l of v.lamps) { l.p = -9 * day; RM.lamps.push(l); }
+}
 function streetView(x0, x1, z0, H) {
   const ok = RM.viewOk && RM.view, L = DAY.dyn ? DAY.lit : C.night ? 1 : 0, r = 9, w = 2.05;
   const m = new THREE.MeshBasicMaterial({ color: ok ? new THREE.Color(1, 1, 1).multiplyScalar(composer ? 1.5 : 1) : L > 0.5 ? '#101620' : '#a8b8c4', map: ok ? RM.view.texture : null, side: THREE.DoubleSide, toneMapped: false, fog: false }); ROOM.disp.push(m);
   const geo = new THREE.CylinderGeometry(r, r, 8.4, 32, 1, true, Math.PI - w / 2, w), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); const me = roomAdd(geo, m, 0, 2.3, z0 + 3.4); me.frustumCulled = false; me.userData.sign = true;   // (from outside in, the picture reads the right way round)
   // daylight comes in with it
-  const day = (1 - L) * (1 - 0.6 * Math.max(WX.cloud * 0.5, WX.rain)); if (day > 0.05) for (const x of [(x0 - 1.4) / 2, (x1 + 1.4) / 2]) rmLamp(x, 1.9, z0 - 0.9, '#dfeaff', 9 * day, true);
+  const day = (1 - L) * (1 - 0.6 * Math.max(WX.cloud * 0.5, WX.rain)); ROOM.view = { m, lamps: [] }; for (const x of [(x0 - 1.4) / 2, (x1 + 1.4) / 2]) { rmLamp(x, 1.9, z0 - 0.9, '#dfeaff', 9 * day, true); ROOM.view.lamps.push(RM.lamps[RM.lamps.length - 1]); if (day <= 0.05) RM.lamps.pop(); }
 }
 
 // ---------------------------------------------------------------- once it's furnished: shade under things, wear where people walk
@@ -243,6 +248,13 @@ function roomProbe() {
 const _rk = { on: false };
 function roomFrame() {
   if (camera.position.y > -400 || !ROOM.g) { _rk.on = false; return; }
+  roomOn();
+  // (once everything in it has its shader: at most a second)
+  if (ROOM.stale > 0 && !(PERF.waiting && (ROOM.wait = (ROOM.wait || 0) + 1) < 60)) { ROOM.wait = 0; if (ROOM.stale === 2) roomSettle(); if (--ROOM.stale === 0) { roomProbe(); if (RM.capt++ < 0) ROOM.stale = 1; } }
+  if (quality !== 'low' && RM.env) scene.environment = RM.env.texture;
+}
+// the light of the room that's up (also one behind a shop window: windows.js)
+function roomOn() {
   const b = ROOM.box, N = Math.min(12, RM.lamps.length), sg = ROOM.g.scale.x;
   RM.b0.value.set(b.x0, STORE_Y, b.z0); RM.b1.value.set(b.x1, STORE_Y + (ROOM.H || 3.2), b.z1); RM.n.value = N;
   // (more fittings than the shader takes: every so many, each as bright as those it stands for)
@@ -250,8 +262,6 @@ function roomFrame() {
   for (let i = 0; i < N; i++) { const l = L[i]; RM.p.value[i].set(l.x * sg, STORE_Y + l.y, l.z, l.p * k * RM.power); RM.c.value[i].set(l.c.r, l.c.g, l.c.b); }
   Object.assign(_rk, { on: true, di: dirL.intensity, hi: hemi.intensity, dc: dirL.color.getHex(), hc: hemi.color.getHex(), hg: hemi.groundColor.getHex(), env: scene.environment, sf: sunFar.intensity, hl: headlight.intensity });
   dirL.intensity = 0.8 * RM.power * (N ? 1 : 0.3); if (L[0]) dirL.color.copy(L[0].c); hemi.intensity = 0.34 * (0.35 + 0.65 * RM.power); hemi.color.copy(RM.amb); hemi.groundColor.copy(RM.gnd); sunFar.intensity = 0; headlight.intensity = 0;
-  // (once everything in it has its shader: at most a second)
-  if (ROOM.stale > 0 && !(PERF.waiting && (ROOM.wait = (ROOM.wait || 0) + 1) < 60)) { ROOM.wait = 0; if (ROOM.stale === 2) roomSettle(); if (--ROOM.stale === 0) { roomProbe(); if (RM.capt++ < 0) ROOM.stale = 1; } }
   if (quality !== 'low' && RM.env) scene.environment = RM.env.texture;
 }
 function roomAfter() { if (!_rk.on) return; dirL.intensity = _rk.di; hemi.intensity = _rk.hi; dirL.color.setHex(_rk.dc); hemi.color.setHex(_rk.hc); hemi.groundColor.setHex(_rk.hg); scene.environment = _rk.env; sunFar.intensity = _rk.sf; headlight.intensity = _rk.hl; _rk.on = false; }

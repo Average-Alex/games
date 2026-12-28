@@ -10,9 +10,10 @@ function doorRooms() {
   new THREE.TextureLoader().load('wheelie-city/assets/tex/doorin.webp?v=1', (t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; DOORIN.tex.value = t; });
   return DOORIN;
 }
-const DOOR_FS = `#include <common>
+const DOOR_FS = () => `#include <common>
 #include <logdepthbuf_pars_fragment>
-varying vec2 vU; varying vec3 vV; varying mat3 vB; uniform vec2 sz, grid, cell; uniform float open, day, style, pair, off; uniform vec3 leafC; uniform sampler2D room;
+varying vec2 vU; varying vec3 vV; varying mat3 vB; uniform vec2 sz, grid, cell; uniform float open, day, style, pair, off; uniform vec3 leafC; uniform sampler2D room; uniform float live; varying vec3 vWin;
+${WIN_GLSL}
 // a door leaf: its colour, and in w how much of what's behind shows through it
 vec4 leaf( vec2 p, vec2 s, float shade ) {
   vec2 e = min( p, s - p ); float edge = min( e.x, e.y ); vec3 c = leafC; float k = shade * mix( 0.16, 0.62, day );
@@ -31,14 +32,15 @@ void main() {
   // the room: a photograph standing a few metres in, and a floor and ceiling that run to it
   float s = 3.4; vec2 q = ( vec2( P.x + off, P.y - 1.594 ) + d * s ) * 4.5 / ( 4.5 + s ) / vec2( 5.98, 3.17 ) + 0.5; q.x = 1.0 - abs( mod( q.x, 2.0 ) - 1.0 ); q = clamp( q, vec2( 0.006, 0.06 ), vec2( 0.994, 0.94 ) );
   vec3 c = texture2D( room, ( cell + q ) / grid ).rgb; c = c * c * ( c * 0.3 + 0.7 ) * mix( 1.15, 0.75, day );
-  // light from the street on the floor just inside
+  float lk = live > 0.5 ? winAt( vWin.xz ) : 0.0, through = lk; c *= 1.0 - lk;
   float ca = cos( open * 1.5 ), sa = sin( open * 1.5 ), lw = pair > 0.5 ? hw : sz.x;
-  for ( int i = 0; i < 2; i ++ ) { if ( i == 1 && pair < 0.5 ) break; float g = i == 0 ? 1.0 : -1.0, den = ca - g * d.x * sa; if ( abs( den ) < 1e-3 ) continue; float u = ( P.x + g * hw ) * g / den, t = u * sa; float y = P.y + d.y * t; if ( u < 0.0 || u > lw || y < 0.0 || y > sz.y ) continue; vec4 l = leaf( vec2( u, y ), vec2( lw, sz.y ), mix( 1.0, 0.5, open ) ); c = l.rgb + c * l.w; }
+  for ( int i = 0; i < 2; i ++ ) { if ( i == 1 && pair < 0.5 ) break; float g = i == 0 ? 1.0 : -1.0, den = ca - g * d.x * sa; if ( abs( den ) < 1e-3 ) continue; float u = ( P.x + g * hw ) * g / den, t = u * sa; float y = P.y + d.y * t; if ( u < 0.0 || u > lw || y < 0.0 || y > sz.y ) continue; vec4 l = leaf( vec2( u, y ), vec2( lw, sz.y ), mix( 1.0, 0.5, open ) ); c = l.rgb + c * l.w; through *= l.w; }
   gl_FragColor = vec4( c, 1.0 );
   #include <tonemapping_fragment>
   #include <encodings_fragment>
+  if ( through > 0.0 ) gl_FragColor.rgb += winSee() * through;
 }`;
-const DOOR_VS = '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec2 vU; varying vec3 vV; varying mat3 vB; void main() { vU = uv; vec4 p = modelViewMatrix * vec4( position, 1.0 ); vV = -p.xyz; vB = mat3( normalize( mat3( modelViewMatrix ) * vec3( 1.0, 0.0, 0.0 ) ), normalize( mat3( modelViewMatrix ) * vec3( 0.0, 1.0, 0.0 ) ), normalize( mat3( modelViewMatrix ) * vec3( 0.0, 0.0, 1.0 ) ) ); gl_Position = projectionMatrix * p;\n#include <logdepthbuf_vertex>\n}';
+const DOOR_VS = '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec2 vU; varying vec3 vV, vWin; varying mat3 vB; void main() { vU = uv; vWin = ( modelMatrix * vec4( position, 1.0 ) ).xyz; vec4 p = modelViewMatrix * vec4( position, 1.0 ); vV = -p.xyz; vB = mat3( normalize( mat3( modelViewMatrix ) * vec3( 1.0, 0.0, 0.0 ) ), normalize( mat3( modelViewMatrix ) * vec3( 0.0, 1.0, 0.0 ) ), normalize( mat3( modelViewMatrix ) * vec3( 0.0, 0.0, 1.0 ) ) ); gl_Position = projectionMatrix * p;\n#include <logdepthbuf_vertex>\n}';
 const DOOR_T = 0.6, doorList = [];
 // what kind of door a building has
 function doorLook(b) {
@@ -50,7 +52,7 @@ function doorLook(b) {
 function streetDoor(at, b, opening, life) {
   const L = doorLook(b), g = new THREE.Group(); g.position.set(at.x, at.y, at.z); g.rotation.y = at.yaw; scene.add(g);
   const w = at.w, h = 2.32, n = L.room === 'shop' ? shopRoomOf(b.kind, b.bi || 0) : { home1: 0, home3: 1, lobby: 2, mall: 3 }[L.room]; doorRooms(); if (L.room === 'shop') shopRooms();
-  const mat = new THREE.ShaderMaterial({ vertexShader: DOOR_VS, fragmentShader: DOOR_FS, uniforms: { sz: { value: new THREE.Vector2(w, h) }, grid: { value: L.room === 'shop' ? new THREE.Vector2(4, 3) : new THREE.Vector2(4, 1) }, cell: { value: L.room === 'shop' ? new THREE.Vector2(n % 4, 2 - Math.floor(n / 4)) : new THREE.Vector2(n, 0) }, open: { value: opening ? 0 : 1 }, day: SRF.day, style: { value: L.style }, pair: { value: w > 1.4 ? 1 : 0 }, off: { value: L.room === 'shop' ? -0.4 : 0 }, leafC: { value: new THREE.Color(L.col).convertSRGBToLinear() }, room: L.room === 'shop' ? SHOPW.c : DOORIN.tex } });
+  const mat = new THREE.ShaderMaterial({ vertexShader: DOOR_VS, fragmentShader: DOOR_FS(), uniforms: { ...WIN.u, live: { value: L.room === 'shop' || b.unit ? 1 : 0 }, sz: { value: new THREE.Vector2(w, h) }, grid: { value: L.room === 'shop' ? new THREE.Vector2(4, 3) : new THREE.Vector2(4, 1) }, cell: { value: L.room === 'shop' ? new THREE.Vector2(n % 4, 2 - Math.floor(n / 4)) : new THREE.Vector2(n, 0) }, open: { value: opening ? 0 : 1 }, day: SRF.day, style: { value: L.style }, pair: { value: w > 1.4 ? 1 : 0 }, off: { value: L.room === 'shop' ? -0.4 : 0 }, leafC: { value: new THREE.Color(L.col).convertSRGBToLinear() }, room: L.room === 'shop' ? SHOPW.c : DOORIN.tex } });
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); pane.position.set(0, h / 2 + 0.02, 0.035); g.add(pane);
   // the frame round it, and a step
   const fm = M(L.style ? '#d8d2c4' : L.col, L.style ? 0.7 : 0.4, L.style ? 0 : 0.5), sm = M('#8a8884', 0.9), put = (bw, bh, bd, x, y, z, m) => { const me = new THREE.Mesh(bevelBox(bw, bh, bd, 0.008), m); me.position.set(x, y, z); me.castShadow = me.receiveShadow = true; g.add(me); };
