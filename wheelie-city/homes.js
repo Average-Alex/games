@@ -140,7 +140,7 @@ function buildWellOffHome(home, r, P) {
   hmBed(side * 4, z1 - 2.0, Math.PI, 1.8, acc, st.wood);
   ixBox(1.4, 0.85, 0.5, st.wood, -side * 4.5, 0.43, z1 - 0.4);
   const watch = ixBox(0.12, 0.03, 0.12, '#c8a040', -side * 4.8, 0.88, z1 - 0.4, false, 0.6), jb = ixBox(0.3, 0.16, 0.2, '#6a2a2a', -side * 4.2, 0.93, z1 - 0.4, false, 0.4);
-  hmLoot(home.bi + 'watch', 'Rolex', 2500, 9000, watch, -side * 4.8, z1 - 1.0, r);
+  hmLoot(home.bi + 'watch', 'Gold watch', 2500, 9000, watch, -side * 4.8, z1 - 1.0, r);
   hmLoot(home.bi + 'jewels', 'Jewellery', 500, 2500, jb, -side * 4.2, z1 - 1.0, r);
   const bag = ixBox(0.35, 0.26, 0.15, P(['#c8a070', '#1a1a1e', '#8a2a2a']), side * 1.6, 0.13, z1 - 0.5, false, 0.4);
   hmLoot(home.bi + 'bag', 'Designer bag', 400, 1600, bag, side * 1.6, z1 - 1.0, r);

@@ -137,7 +137,7 @@ function upRoom(type, o) {
     hmArt(cx, 1.95, z1 - 0.04, 1.3, 0.7, Math.PI, Math.floor(r() * 1e6));
     ixBox(0.5, 0.85, 1.4, wood, rx0 + 0.3, 0.43, zp + 1.6);
     const w = ixBox(0.1, 0.03, 0.1, '#c8a040', rx0 + 0.3, 0.88, zp + 1.3, false, 0.6), j = ixBox(0.26, 0.14, 0.18, '#6a2a2a', rx0 + 0.3, 0.92, zp + 1.9, false, 0.4);
-    loot('watch', tier >= 2 ? 'Rolex' : 'Watch', tier >= 2 ? 2500 : 80, tier >= 2 ? 9000 : 400, w, rx0 + 1.0, zp + 1.3);
+    loot('watch', tier >= 2 ? 'Gold watch' : 'Watch', tier >= 2 ? 2500 : 80, tier >= 2 ? 9000 : 400, w, rx0 + 1.0, zp + 1.3);
     loot('jewels', 'Jewellery', 150 * (tier + 1), 900 * (tier + 1), j, rx0 + 1.0, zp + 1.9);
     ixBox(0.6, 2.2, 1.6, wood, rx1 - 0.32, 1.1, zp + 1.5);
     if (mine) { addSpot(cx + 1.2, z1 - 2.8, 'Bed: sleep (heal, lie low)', homeSleep); addSpot(rx1 - 1.2, zp + 1.5, 'Wardrobe: change clothes', () => openWardrobe({ fromGame: true })); }

@@ -933,7 +933,7 @@ function updatePolice(d) {
     if (have < want[kind] && Math.random() < d * 0.8) { const u = units.find((x) => !x.on && x.kind === kind); if (u && activate(u, false) && st >= 1) u.chasing = true; }
   }
   if (st >= 4 && !heli.on) {
-    Object.assign(heli, { on: true, x: S.x - 150, y: 45, z: S.z - 150, vx: 0, vz: 0 });
+    Object.assign(heli, { on: true, x: S.x - 150, y: copHeliStart(S.x - 150, S.z - 150), z: S.z - 150, vx: 0, vz: 0, vy: 0 });
     heli.g.visible = true; popup('Air support', 'cop');
   }
   if (st >= 1) {
@@ -1033,17 +1033,7 @@ function updateUnits(d) {
     u.body.position.y = u.hv.p; u.body.rotation.z = Math.sin(simTime * 18) * u.rock; u.body.rotation.x = Math.sin(simTime * 13) * u.rock * 0.5 - u.dv.p; if (u.kind === 'moto') copMotoFrame(u, d);
   }
   if (cars < C.traffic * (quality === 'low' ? 0.7 : quality === 'ultra' ? 1.4 : 1) && Math.random() < d * 3) { const u = units.find((x) => !x.on && x.kind === 'car' && !x.own); if (u) activate(u, false); }
-  if (heli.on) {
-    const tx = S.x + Math.sin(S.psi) * S.v * 1.2, tz = S.z + Math.cos(S.psi) * S.v * 1.2;
-    const dx = tx - heli.x, dz = tz - heli.z, dd = Math.hypot(dx, dz) || 1;
-    const topv = 20 + 2 * stars(), sp = Math.min(topv, dd * 0.9);
-    heli.vx += ((dx / dd) * sp - heli.vx) * Math.min(1, d * 1.2); heli.vz += ((dz / dd) * sp - heli.vz) * Math.min(1, d * 1.2);
-    heli.x += heli.vx * d; heli.z += heli.vz * d; heli.y += (55 - heli.y) * Math.min(1, d);
-    heli.g.position.set(heli.x, heli.y, heli.z);
-    heli.g.rotation.y = Math.atan2(heli.vx, heli.vz); heli.g.rotation.x = Math.min(0.25, Math.hypot(heli.vx, heli.vz) * 0.012);
-    heli.rotor.rotation.y += d * 30;
-    heli.red.visible = Math.floor(performance.now() / 500) % 2 === 0;
-  }
+  if (heli.on) copHeliFly(d);          // (copheli.js)
 }
 function busted() {
   popup('BUSTED', 'cop');
@@ -1296,18 +1286,7 @@ function updateCamera(dt) {
     for (let i = 0; i < arr.length; i += 6) { arr[i + 1] -= fall; arr[i + 4] -= fall; if (arr[i + 1] < 0) { arr[i + 1] += 30; arr[i + 4] += 30; } }
     pa.needsUpdate = true;
   }
-  if (heli) {
-    const lit = heli.on;
-    heli.beam.visible = lit;
-    heli.spot.intensity = lit ? (C.night || C.dusk ? 3 : 1.2) : 0;
-    if (lit) {
-      heli.spot.position.set(heli.x, heli.y - 1, heli.z); heli.spot.target.position.set(S.x, 0, S.z);
-      const dx = S.x - heli.x, dy = -(heli.y - 1), dz = S.z - heli.z, len = Math.hypot(dx, dy, dz);
-      heli.beam.position.set(heli.x, heli.y - 1, heli.z);
-      heli.beam.scale.set(1, len / 40, 1);
-      heli.beam.quaternion.setFromUnitVectors(tmp.set(0, -1, 0), tmp2.set(dx / len, dy / len, dz / len));
-    }
-  }
+  if (heli) copHeliLight();
   // flashing light from the nearest chasing cop, at night or dusk
   let near = null, nd = 60;
   for (const u of units) if (u.on && u.chasing) { const d = Math.hypot(u.x - S.x, u.z - S.z); if (d < nd) { nd = d; near = u; } }

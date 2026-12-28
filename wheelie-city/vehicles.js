@@ -281,23 +281,9 @@ function buildUnitPools() {
     g.visible = false; g.userData.tilt = true; scene.add(g);
     units.push({ g, body, T: { L: 1.9, W: 0.8 }, kind: 'moto', on: false, lights: [L, R] });
   }
-  if (!heli) heli = buildHeli();
+  if (!heli) heli = copHeliBuild();
   heli.on = false; heli.g.visible = false; heli.beam.visible = false;
 }
-function buildHeli() {
-  const { g, body, rotor, tail } = heliModel('#1b2436', { id: 'police', map: acCanvas(1024, 512, (c, W, H) => {
-    c.fillStyle = '#18202f'; c.fillRect(0, 0, W, H); for (const s of [1, -1]) { c.save(); c.translate(0, s > 0 ? H * 0.75 : H * 0.25); c.scale(1, s > 0 ? -1 : 1); c.fillStyle = '#e9ecef'; c.fillRect(0, 30, W, 26); c.translate(W * 0.33, -2); if (s > 0) c.scale(-1, 1); c.font = '800 40px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('POLICE', 0, 12); c.restore(); }
-  }) }); body.position.y = 0;
-  const red = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), carMats.red); red.position.set(0, -1.1, 1.2); g.add(red);
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), acMat('glass', '')); eye.position.set(0.25, -1.12, 1.7); g.add(eye);
-  const beamGeo = new THREE.ConeGeometry(7, 40, 24, 1, true); beamGeo.translate(0, -20, 0);
-  const beamM = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: '#fff7d6', transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide }));
-  scene.add(beamM);
-  const spot = new THREE.SpotLight('#fff3d0', 0, 90, 0.22, 0.5, 1.2); scene.add(spot); scene.add(spot.target);
-  scene.add(g);
-  return { g, rotor, tail, beam: beamM, spot, on: false, x: 0, y: 40, z: 0, vx: 0, vz: 0, red };
-}
-
 // ---------------------------------------------------------------- driving the real road graph
 const EP = { x: 0, z: 0, tx: 0, tz: 1 };
 function lanesPerDir(e) {

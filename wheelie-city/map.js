@@ -229,7 +229,7 @@ async function decodeMap(meta, b64) {
   }
   m.pois = meta.pois || [];
   m.stops = meta.stops || [];
-  m.shops = meta.shops || [];
+  m.shops = meta.shops || []; m.names = meta.names; shopNames(m);          // (made-up names on every business: names.js)
 
   // landcover raster (RLE) and municipalities
   m.W = meta.W; m.H = meta.H; m.res = meta.res;
@@ -266,7 +266,7 @@ async function decodeMap(meta, b64) {
   m.pois.forEach((p, i) => tPoi.add(tkey(p[2], p[3]), i));
   m.lines.forEach((ln) => ln.stations.forEach((s) => { linePoint(ln, s.s, s); tSta.add(tkey(s.px, s.pz), s); }));
   m.tSeg = tSeg.mp; m.tNode = tNode.mp; m.tBld = tBld.mp; m.tTree = tTree.mp; m.tRail = tRail.mp; m.tStop = tStop.mp; m.tPoi = tPoi.mp; m.tSta = tSta.mp; m.tShop = tShop.mp;
-  m.names = meta.names; m.munis = meta.munis;
+  m.munis = meta.munis;
   m.places = meta.places.filter((p) => ['neighbourhood', 'suburb', 'quarter', 'borough', 'village'].includes(p[1]));
   m.towns = meta.places.filter((p) => p[1] === 'city' || p[1] === 'town');
   lap('end');
@@ -552,10 +552,10 @@ function acquireSign(key, makeTex, lit) {
   return v.mat;
 }
 const streetSignMat = (text) => acquireSign(text, () => streetSignTexture(text), false);
-// Real business names over the shop door, coloured by what kind of place it is
+// The business's name over the shop door (made up: names.js), coloured by what kind of place it is
 const SHOP_COL = { cafe: '#5a3a28', restaurant: '#8a1c2a', fast_food: '#c8102e', bar: '#4a2a6a', pub: '#2a4a2a', bank: '#1f3f7a', pharmacy: '#1f7a4a',
   supermarket: '#2a7a3a', convenience: '#1f5f9a', clothes: '#222226', casino: '#8a1c6a', cinema: '#6a1a1a', ice_cream: '#d84a8a', bakery: '#a0682a', fuel: '#c8102e', nightclub: '#3a1a5a' };
-const shopSignMat = (name, kind) => { const col = SHOP_COL[kind] || ['#1f5f9a', '#2a2a2e', '#7a3a2a', '#2a6a6a', '#5a2a5a', '#3a4a2a'][Math.floor(hash2(name.length, name.charCodeAt(0) || 0, 3) * 6)]; return [acquireSign(`shop|${name}|${col}`, () => shopSignTexture(name, col), true), `shop|${name}|${col}`]; };
+const shopSignMat = (name, kind) => { const col = SHOP_COL[kind] || ['#1f5f9a', '#2a2a2e', '#7a3a2a', '#2a6a6a', '#5a2a5a', '#3a4a2a'][Math.floor(hash2(name.length, name.charCodeAt(0) || 0, 3) * 6)]; return [acquireSign(`shop|${name}|${col}`, () => shopBoardTexture(name, kind, col), true), `shop|${name}|${col}`]; };
 function releaseSign(text) {
   const v = signTexCache.get(text); if (!v) return;
   if (--v.refs <= 0) { v.tex.dispose(); v.mat.dispose(); signTexCache.delete(text); }
@@ -1078,7 +1078,7 @@ function* baseSteps(t) {
     // landmark name tags
     const nm = m.bName[b] ? m.names[m.bName[b]] : '';
     if ((fl & 8) && nm) labels.push({ text: nm, sub: '', x: cx, z: cz, y: h + 9 + ((fl & 2) ? Math.min(40, Math.sqrt(absA) * 0.2) : 0) });
-    // shop signs: real business names from the map over the street-facing wall; neon casino signs in Vegas
+    // shop signs: the business's name (names.js) over the street-facing wall; neon casino signs in Vegas
     const here = shopsIn.get(b) || [], bnm = m.bName[b] ? m.names[m.bName[b]] : '';
     if (!here.length && (fl & 1) && bnm && h < 40) here.push([bnm, 'shop', cx, cz]);
     if (here.length && longest > 3) {
@@ -1096,11 +1096,11 @@ function* baseSteps(t) {
       }
       if (best >= 0) {
       const k2 = (best + 1) % n, x0 = bxs[best], z0 = bzs[best], x1 = bxs[k2], z1 = bzs[k2], L = Math.hypot(x1 - x0, z1 - z0);
-      const ux = (x1 - x0) / L, uz = (z1 - z0) / L, nx = uz * sgn, nz = -ux * sgn, list = here.slice(0, Math.max(1, Math.floor(L / 3.5)));
+      const ux = (x1 - x0) / L, uz = (z1 - z0) / L, nx = uz * sgn, nz = -ux * sgn, list = here.slice(0, Math.max(1, Math.floor(L / 3.5))).sort((a, b2) => (a[2] - b2[2]) * ux + (a[3] - b2[3]) * uz);          // (in the order they stand along the wall)
       const w = Math.min(4.6, L / list.length - 0.4);
       list.forEach(([name, kind, sx, sz], k) => {
         let along = (sx - x0) * ux + (sz - z0) * uz;
-        if (list.length > 1) along = clamp(along, (k + 0.5) * L / list.length - L / list.length * 0.4, (k + 0.5) * L / list.length + L / list.length * 0.4);
+        if (list.length > 1) { const sl = L / list.length, o = Math.max(0, (sl - w) / 2 - 0.1); along = clamp(along, (k + 0.5) * sl - o, (k + 0.5) * sl + o); }          // (each inside its own stretch: no board over another)
         along = clamp(along, w / 2 + 0.2, L - w / 2 - 0.2);
         shopSigns.push({ x: x0 + ux * along + nx * 0.16, z: z0 + uz * along + nz * 0.16, y: shop ? 3.55 : Math.min(h - 0.6, 3.6), w, rot: Math.atan2(nx, nz), name, kind });
       });

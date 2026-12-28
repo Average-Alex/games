@@ -324,3 +324,9 @@ All made in code or from the CC0/MIT models already in the game: nothing new to 
 - **Police motorcycles (`copmoto.js`):** built on the detailed CBR model.
 - **Building shapes (`massing.js`, Medium and up):** towers that step in, slanted and pointed tops, mansard roofs, bay windows, piers, sun ledges; walls with repairs and stains. `roofTop(b, x, z)` is the roof height at a spot: use it, not `MAP.bH[b]`, for anything that lands on a building.
 - **Light:** Medium and High now get the daytime colour grade and shafts of sunlight (`effects.js`); stronger on Ultra (`atmos.js`). Night is unchanged.
+
+## Wheelie City: made-up shop names, Vegas night sky, police helicopter (2026-12-27)
+
+- **Shop names (`names.js`):** the map data still holds real business names, but none are shown as they are: `shopNames(m)` turns each one into a made-up name as the city loads. The same real name always gives the same made-up one, so chains stay chains and online players see the same signs. Theatres, casinos, malls and landmarks keep the map's names. New sign boards (`shopBoardTexture`), and boards no longer overlap.
+- **Vegas night sky on Low, Medium and High (`vegasSky` in `core.js`):** city glow on the horizon, thin lit cloud, stars and the moon, in place of a flat grey sky. Ultra and the other cities are unchanged.
+- **Police helicopter (`copheli.js`):** see-through windows, a cockpit with two officers, police paint, a searchlight and camera that follow you. It circles you and climbs over rooftops before crossing them.
