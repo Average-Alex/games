@@ -99,6 +99,12 @@ if ( vFc.x > 1.7 ) {
   vec2 c = vec2( floor( vUv.x / bw ), floor( ( vUv.y - vFc.w ) / fl ) ), q = vec2( vUv.x - c.x * bw, vUv.y - vFc.w - c.y * fl ); float ok = step( 0.0, c.y ) * step( c.y, nF - 0.5 ) * step( bw, fcA.x * 2.0 );
   vec3 N = normalize( vSN ), T = vec3( - N.z, 0.0, N.x ) * sign( vFc.z ), V = normalize( ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz ), v = vec3( dot( V, T ), V.y, max( abs( dot( V, N ) ), 0.09 ) ); vec2 sl = - v.xy / v.z;
   vec4 r = vec4( fcH( c + sd * 0.37 ), fcH( c * 1.7 + sd * 0.61 + 3.1 ), fcH( c * 2.3 + sd * 0.83 + 7.7 ), fcH( c * 3.1 + sd * 0.29 + 11.9 ) );
+  if ( fcA.z < 0.5 || fcA.z > 1.5 ) {
+    // no wall is one colour: an old repair with a ragged edge, a stretch that's been repainted, a storey more weathered than the next
+    vec2 pc = vUv / vec2( 4.7 + 2.0 * b1, 3.6 ), pj = pc + vec2( sin( vUv.y * 2.3 + sd ) + 0.4 * sin( vUv.y * 7.1 ), sin( vUv.x * 2.9 + sd ) + 0.4 * sin( vUv.x * 8.3 ) ) * 0.05; float ph = fcH( floor( pj ) + sd * 0.13 ), wm = 0.5 + 0.5 * sin( vUv.x * 0.31 + sd ) * sin( vUv.y * 0.23 + sd * 1.7 );
+    diffuseColor.rgb *= ( 1.0 + ( fcH( vec2( c.y, sd * 0.7 ) ) - 0.5 ) * 0.07 ) * mix( 0.88, 1.07, wm ) * ( ph > 0.94 ? 1.13 : ph < 0.07 ? 0.82 : 1.0 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 1.05, 0.98, 0.88 ), b3 * 0.7 * wm );
+  }
   vec3 wall = diffuseColor.rgb, frame = b4 < 0.4 ? vec3( 0.72, 0.71, 0.68 ) : b4 < 0.75 ? vec3( 0.03, 0.032, 0.035 ) : vec3( 0.16, 0.12, 0.08 ), trim = mix( wall, vec3( 0.62, 0.58, 0.5 ), 0.6 );
   vec2 lo, hi; float sp = 0.0, bv = 0.0, bh = 0.0, fr = fcB.w, door = 0.0, vent = 0.0; fcTint = vec3( 0.93, 0.96, 0.95 ); fcF0 = 0.09;
   if ( fcA.z < 0.5 ) {
@@ -124,6 +130,10 @@ if ( vFc.x > 1.7 ) {
   // round the opening: a surround, a sill standing out below it and the shade under that
   if ( fcTrim > 0.0 && door < 0.5 ) { float tw = fcTrim * ( 0.7 + 0.6 * b2 ), t1 = fcBox( q, lo - vec2( tw, 0.0 ), hi + vec2( tw, tw * 1.3 ), fw ) * step( 0.3, b1 ); wall = mix( wall, trim, t1 * ok ); fcTr = t1 * ok; }
   if ( fcA.z < 0.5 && door < 0.5 ) { float s1 = fcBox( q, vec2( lo.x - 0.1, lo.y - 0.11 ), vec2( hi.x + 0.1, lo.y ), fw ), s2 = fcBox( q, vec2( lo.x - 0.1, lo.y - 0.27 ), vec2( hi.x + 0.1, lo.y - 0.11 ), fw ); wall = mix( wall, trim, s1 * ok ); fcTr = max( fcTr, s1 * ok ); wall *= 1.0 - 0.38 * s2 * ok; }
+  if ( fcA.z < 0.5 && door < 0.5 ) {      // (rain runs off the ends of the sill)
+    float dy = lo.y - 0.11 - q.y, run = 0.5 + 1.3 * r.x, st = max( 1.0 - abs( q.x - lo.x + 0.04 ) / ( 0.05 + 0.07 * r.y ), 1.0 - abs( q.x - hi.x - 0.04 ) / ( 0.05 + 0.07 * r.z ) );
+    wall *= 1.0 - ( 0.16 + 0.34 * b3 ) * clamp( st, 0.0, 1.0 ) * step( 0.0, dy ) * clamp( 1.0 - dy / run, 0.0, 1.0 ) * ok * step( r.w, 0.7 );
+  }
   if ( vFc.w < 0.5 && fcA.z < 0.5 ) wall *= 1.0 - 0.28 * clamp( ( 0.5 - vUv.y ) / fw.y + 0.5, 0.0, 1.0 );      // (a plinth)
   if ( fcA.z > 0.5 ) { float jy = fcBar( min( q.y, fl - q.y ), 0.012, fw.y ); wall *= 1.0 - 0.4 * jy; }
   fcSide = o * ( 1.0 - i1 ); vec2 out_ = q1 - clamp( q1, lo, hi ); fcNs = abs( out_.y ) * bw > abs( out_.x ) * fl ? vec3( 0.0, - sign( out_.y ), 0.0 ) : - sign( out_.x ) * T;
@@ -134,7 +144,7 @@ if ( vFc.x > 1.7 ) {
   back = vec3( 0.16 ) * fcAir * fcDay * 0.4 + vec3( 1.0, 0.76, 0.46 ) * lit * 0.5;
 #else
   float rw = bw, ox = 0.0; if ( bw < 2.6 ) { float k = floor( 4.0 / bw ), ci = floor( c.x / k ); ox = ( c.x - ci * k ) * bw; rw = bw * k; r = vec4( fcH( vec2( ci, c.y ) + sd * 0.37 ), fcH( vec2( ci, c.y ) * 1.7 + sd * 0.61 + 3.1 ), fcH( vec2( ci, c.y ) * 2.3 + sd * 0.83 + 7.7 ), fcH( vec2( ci, c.y ) * 3.1 + sd * 0.29 + 11.9 ) ); on = step( r.x * 0.96 + 0.02, share * fcLit ); lit = on * ( 0.5 + 0.7 * r.y ); }
-  back = fcRoom( vec2( q1.x + ox, clamp( q1.y, 0.02, fl - 0.05 ) ), sl, vec3( rw, fl - 0.02, 4.0 + 3.0 * r.z ), r, lit );
+  back = fcRoom( vec2( q1.x + ox, clamp( q1.y, 0.02, fl - 0.05 ) ), sl * 0.35, vec3( rw, fl - 0.02, 4.0 + 3.0 * r.z ), r, lit );
 #endif
   // blinds let down some of the way, or curtains drawn part of the way across
   { float by = mix( lo.y, hi.y, 0.25 + 0.75 * r.z ), cw = ( hi.x - lo.x ) * ( 0.12 + 0.26 * r.w ), k = 0.0; vec3 cl = vec3( 0.62, 0.6, 0.55 ); vec2 q2 = q1 + sl * 0.06;
@@ -147,9 +157,9 @@ if ( vFc.x > 1.7 ) {
   // far away a window is less than a dot: everything goes over to what it comes to on average
   float far = smoothstep( 0.28, 0.7, max( fw.x / bw, fw.y / fl ) ), A = ( hi.x - lo.x ) * ( hi.y - lo.y ) / ( bw * fl ) * 0.86 * ok * ( 1.0 - vent );
   col = mix( col, wall * ( 1.0 - A ), far ); fcGl = mix( fcGl, A, far ); fcSide *= 1.0 - far; back = mix( back, fcAir * fcDay * 0.07 + vec3( 1.0, 0.76, 0.46 ) * share * fcLit * 0.42, far );
-  float wv = 1.0 - smoothstep( 0.1, 0.5, fw.x ); fcNg = T * ( ( r.w - 0.5 ) * 0.022 + sin( vUv.x * 2.1 + vUv.y * 1.3 + r.z * 6.0 ) * 0.0035 * wv ) + vec3( 0.0, ( r.z - 0.5 ) * 0.02 + sin( vUv.y * 2.7 + r.x * 6.0 ) * 0.0035 * wv, 0.0 ) + N;
+  float wv = 1.0 - smoothstep( 0.1, 0.5, fw.x ); fcNg = T * ( ( r.w - 0.5 ) * 0.009 + sin( vUv.x * 2.1 + vUv.y * 1.3 + r.z * 6.0 ) * 0.0035 * wv ) + vec3( 0.0, ( r.z - 0.5 ) * 0.008 + sin( vUv.y * 2.7 + r.x * 6.0 ) * 0.0035 * wv, 0.0 ) + N;
   float fres = fcF0 + ( 1.0 - fcF0 ) * pow( 1.0 - clamp( v.z, 0.0, 1.0 ), 5.0 ); fcEm = back * fcTint * fcGl * ( 1.0 - fres );
-  diffuseColor.rgb = col * ( 1.0 - fcGl ); roughnessFactor = mix( mix( roughnessFactor, 0.5, inW ), 0.07, step( 0.3, fcGl ) );
+  diffuseColor.rgb = col * ( 1.0 - fcGl ); roughnessFactor = mix( mix( roughnessFactor, 0.5, inW ), 0.2, step( 0.3, fcGl ) );
 }`;
 // the wall itself (brick, stucco, concrete) is laid on afterwards by surface(), only where fcWall says wall
 function facMaterial(style, base, o) {
@@ -178,7 +188,7 @@ function facMaterials() {
   return out;
 }
 // once a frame: the sun, the light of the sky, and how much of the city has its lights on
-const _facC = new THREE.Color();
+const _facC = new THREE.Color(), _msC = new THREE.Color();
 function facFrame() {
   if (!facOn()) return; const L = DAY.dyn ? DAY.lit : C.night ? 1 : C.dusk ? 0.8 : 0, up = clamp((SUN.y + 0.02) * 6, 0, 1) * (1 - 0.85 * WX.cloud);
   FACU.lit.value = clamp(L * 1.25 - 0.1, 0, 1); FACU.sun.value.set(SUN.x, SUN.y, SUN.z, up * (1 - (DAY.dyn ? DAY.n : C.night ? 1 : 0))); FACU.day.value = clamp(hemi.intensity * 0.5, 0, 1) * lerp(1, 0.12, DAY.dyn ? DAY.n : C.night ? 1 : 0);

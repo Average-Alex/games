@@ -312,3 +312,15 @@ python tools/build_terrain.py [city]                              # terrain and 
 The headless-Chrome tests live in `C:\Users\alexd\games-test`:
 - `node test.mjs <city> <bike>` runs a full gameplay pass.
 - `node probe.mjs <city> <steps.mjs>` takes scripted screenshots. Set the `PORT` and `ROOT` environment variables to run several at once.
+
+## Wheelie City: riding on roofs, real doors and stairs, trains, building shapes (2026-12-27)
+
+All made in code or from the CC0/MIT models already in the game: nothing new to download.
+
+- **Riding:** ramps throw you high enough to land on roofs and the train deck; a high jump no longer kills you by itself. You can run over police. Less smoke.
+- **People:** they get out of your way, tell you to back off, leave, or call the police if you go behind a counter (`react.js`).
+- **Buildings you enter:** doors swing open onto the room (`doors.js`), lifts take time to ride, stairs are walked. Blood stays where it was spilled.
+- **Trains (`trains.js`):** new cars, real people on board and on platforms, new piers and track. Cars now follow the slope of the track.
+- **Police motorcycles (`copmoto.js`):** built on the detailed CBR model.
+- **Building shapes (`massing.js`, Medium and up):** towers that step in, slanted and pointed tops, mansard roofs, bay windows, piers, sun ledges; walls with repairs and stains. `roofTop(b, x, z)` is the roof height at a spot: use it, not `MAP.bH[b]`, for anything that lands on a building.
+- **Light:** Medium and High now get the daytime colour grade and shafts of sunlight (`effects.js`); stronger on Ultra (`atmos.js`). Night is unchanged.

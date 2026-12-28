@@ -159,7 +159,7 @@ function adFrame(K, F, s0, s1, y, hh, o, both) {
   }
 }
 function roofAd(K, ads, I) {
-  const { b, xs, zs, n, sgn, h, area, fronts } = I; if (!ads || !facOn() || I.pitched || I.dome || I.lift || h < 5 || h > 20 || area < 180) return;
+  const { b, xs, zs, n, sgn, h, area, fronts } = I; if (I.h0 < h || !ads || !facOn() || I.pitched || I.dome || I.lift || h < 5 || h > 20 || area < 180) return;
   if (hash2(b, 631) > ({ la: 0.16, vegas: 0.22, nyc: 0.13, miami: 0.07, van: 0.03 }[cityKey] || 0.08)) return; let best = -1, bL = 11;
   for (let k = 0; k < n; k++) { const L = Math.hypot(xs[(k + 1) % n] - xs[k], zs[(k + 1) % n] - zs[k]); if (fronts && fronts[k] && L > bL) { best = k; bL = L; } } if (best < 0) return;
   const k2 = (best + 1) % n, x0 = xs[best], z0 = zs[best], ux = (xs[k2] - x0) / bL, uz = (zs[k2] - z0) / bL, nx = uz * sgn, nz = -ux * sgn, q = roadQuery(x0 + ux * bL / 2 + nx * 5, z0 + uz * bL / 2 + nz * 5, 30, (e) => MAP.eCls[e] <= 4); if (q.e < 0) return;

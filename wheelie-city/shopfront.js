@@ -1,27 +1,24 @@
 'use strict';
 // Shop fronts on the street: framed glazing, doors, stall risers and a sign board (four designs, 6 m a bay), and behind
-// the glass real rooms: twelve furnished shops photographed in the game with their depth (tools/build_shopwin.py).
-// Each line of sight is followed into the picture's depth, so what's inside shifts as you go past.
-const SHOPW = { c: { value: null }, d: { value: null }, ok: { value: 0 } };
+// the glass real rooms: twelve furnished shops photographed in the game (tools/build_shopwin.py). The picture stays put
+// behind its pane: sharp, and still as you go past.
+const SHOPW = { c: { value: null }, ok: { value: 0 } };
 function shopRooms() {
-  if (SHOPW.asked) return SHOPW; SHOPW.asked = true; SHOPW.c.value = SHOPW.d.value = rmBlank('b');
-  const L = new THREE.TextureLoader(), n = { c: 0, d: 0 }; for (const k of ['c', 'd']) L.load(`wheelie-city/assets/tex/shopin_${k}.webp?v=1`, (t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; if (k === 'd') { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = 4; SHOPW[k].value = t; n[k] = 1; if (n.c && n.d) SHOPW.ok.value = 1; });
+  if (SHOPW.asked) return SHOPW; SHOPW.asked = true; SHOPW.c.value = rmBlank('b');
+  new THREE.TextureLoader().load('wheelie-city/assets/tex/shopin_c.webp?v=1', (t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 8; SHOPW.c.value = t; SHOPW.ok.value = 1; });
   return SHOPW;
 }
-// X, Y: where on the glass, metres from the middle of the bay and from the pavement; d: how far the look slides per metre in
+// X, Y: where on the glass, metres from the middle of the bay and from the pavement; n: which room
 const SHOP_GLSL = `
-uniform sampler2D shC, shD; uniform float shOk;
-vec2 shAt( vec2 P, float s, vec2 cell ) { vec2 q = P * 4.5 / ( 4.5 + s ) / vec2( 5.98, 3.17 ) + 0.5; q.x = 1.0 - abs( mod( q.x, 2.0 ) - 1.0 ); q = clamp( q, vec2( 0.006, 0.01 ), vec2( 0.994, 0.985 ) ); return ( cell + q ) / vec2( 4.0, 3.0 ); }
-vec3 shopRoom( float X, float Y, vec2 d, float n, vec2 gx, vec2 gy ) {
-  vec2 cell = vec2( mod( n, 4.0 ), 2.0 - floor( n / 4.0 ) ), P0 = vec2( X, Y - 1.594 ); float s = 0.0, was = 0.0; d *= vec2( 0.55 / sqrt( 1.0 + d.x * d.x * 2.4 ), 0.6 );
-  for ( int i = 1; i < 19; i ++ ) { was = s; s = 11.0 * pow( float( i ) / 18.0, 1.4 ); if ( s >= texture2DLodEXT( shD, shAt( P0 + d * s, s, cell ), 0.0 ).r * 12.0 ) break; }
-  for ( int i = 0; i < 4; i ++ ) { float m = 0.5 * ( s + was ); if ( m >= texture2DLodEXT( shD, shAt( P0 + d * m, m, cell ), 0.0 ).r * 12.0 ) s = m; else was = m; }
-  vec3 c = texture2DGradEXT( shC, shAt( P0 + d * s, s, cell ), gx, gy ).rgb; return c * c * ( c * 0.3 + 0.7 ) * shOk;
+uniform sampler2D shC; uniform float shOk;
+vec3 shopRoom( float X, float Y, float n, vec2 gx, vec2 gy ) {
+  vec2 cell = vec2( mod( n, 4.0 ), 2.0 - floor( n / 4.0 ) ), q = clamp( vec2( X, Y - 1.594 ) / vec2( 5.98, 3.17 ) + 0.5, vec2( 0.006, 0.01 ), vec2( 0.994, 0.985 ) );
+  vec3 c = texture2DGradEXT( shC, ( cell + q ) / vec2( 4.0, 3.0 ), gx, gy ).rgb; c = c * c * ( c * 0.3 + 0.7 ); return c * shOk * ( 0.72 + 0.28 * smoothstep( 0.0, 0.35, q.y ) );
 }`;
 function shopGlass(mat) {
   if (!mat.isMeshStandardMaterial || !renderer.capabilities.isWebGL2) return mat; shopRooms(); const was = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (sh, r) => {
-    was(sh, r); Object.assign(sh.uniforms, { shC: SHOPW.c, shD: SHOPW.d, shOk: SHOPW.ok, shDay: SRF.day });
+    was(sh, r); Object.assign(sh.uniforms, { shC: SHOPW.c, shOk: SHOPW.ok, shDay: SRF.day });
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float shDay;\n' + SHOP_GLSL)
       // the building's colour goes on its wall, toned down to a colour a wall would really be; frames keep their own
       .replace('#include <color_fragment>', '{ vec3 mk = texture2D( roughnessMap, vUv ).rgb; vec3 tint = vColor; diffuseColor.rgb *= mix( vec3( 1.0 ), tint, mk.r ); }')
@@ -31,8 +28,8 @@ function shopGlass(mat) {
   if ( abs( det ) > 1e-14 && length( vViewPosition ) < 160.0 ) {
     vec3 pu = normalize( ( p0 * b.y - p1 * a.y ) / det ), pv = normalize( ( p1 * a.x - p0 * b.x ) / det ); if ( dot( gn, V ) < 0.0 ) gn = -gn; float turn = dot( cross( pu, pv ), gn ) < 0.0 ? -1.0 : 1.0, rz = max( dot( V, gn ), 0.1 );
     float bay = floor( vUv.x * 4.0 ) + 3.0, X = ( fract( vUv.x * 4.0 ) * 6.0 - 3.0 ) * turn, hu = floor( dot( vColor / max( max( vColor.r, vColor.g ), max( vColor.b, 0.001 ) ), vec3( 9.0, 5.7, 3.3 ) ) * 4.0 + 0.37 ), h = fract( sin( bay * 12.9898 + hu * 7.233 ) * 43758.5453 ), h2 = fract( h * 57.31 );
-    vec2 d = vec2( -dot( V, pu ) * turn, -dot( V, pv ) ) / rz; vec3 room = shopRoom( X, vUv.y * 4.5, d, mod( bay * 5.0 + hu * 7.0, 12.0 ), vec2( a.x * turn, a.y * 1.42 ), vec2( b.x * turn, b.y * 1.42 ) );
-    float shut = step( h2, 0.12 ); room *= mix( mix( 1.25, 0.5, shDay ), 0.05, shut * ( 1.0 - shDay * 0.5 ) );
+    vec3 room = shopRoom( X, vUv.y * 4.5, mod( bay * 5.0 + hu * 7.0, 12.0 ), vec2( a.x * turn, a.y * 1.42 ), vec2( b.x * turn, b.y * 1.42 ) );
+    float shut = step( h2, 0.12 ); room *= mix( mix( 0.62, 0.52, shDay ), 0.04, shut * ( 1.0 - shDay * 0.5 ) );
     float fr = pow( 1.0 - clamp( rz, 0.0, 1.0 ), 5.0 ); totalEmissiveRadiance += room * pane * ( 0.94 - 0.9 * fr );
   } } }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 1.0 - 0.5 * step( 0.03, texture2D( roughnessMap, vUv ).b );');
@@ -46,12 +43,12 @@ function shopRoomOf(kind, i) {
 }
 // a shop window by itself (the mall): w x h metres, room n
 function shopPane(w, h, n) {
-  shopRooms(); const m = new THREE.ShaderMaterial({ uniforms: { shC: SHOPW.c, shD: SHOPW.d, shOk: SHOPW.ok, sz: { value: new THREE.Vector2(w, h) }, n: { value: n } }, side: THREE.DoubleSide,
+  shopRooms(); const m = new THREE.ShaderMaterial({ uniforms: { shC: SHOPW.c, shOk: SHOPW.ok, sz: { value: new THREE.Vector2(w, h) }, n: { value: n } }, side: THREE.DoubleSide,
     vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec2 vU; varying vec3 vV; varying mat3 vB; void main() { vU = uv; vec4 p = modelViewMatrix * vec4( position, 1.0 ); vV = -p.xyz; vB = mat3( normalize( mat3( modelViewMatrix ) * vec3( 1.0, 0.0, 0.0 ) ), normalize( mat3( modelViewMatrix ) * vec3( 0.0, 1.0, 0.0 ) ), normalize( mat3( modelViewMatrix ) * vec3( 0.0, 0.0, 1.0 ) ) ); gl_Position = projectionMatrix * p;\n#include <logdepthbuf_vertex>\n}',
     fragmentShader: `#include <logdepthbuf_pars_fragment>
 varying vec2 vU; varying vec3 vV; varying mat3 vB; uniform vec2 sz; uniform float n;\n${SHOP_GLSL}\nvoid main() {
 #include <logdepthbuf_fragment>
-vec3 V = normalize( vV ); float rz = max( abs( dot( V, vB[ 2 ] ) ), 0.1 ), turn = dot( cross( vB[ 0 ], vB[ 1 ] ), V ) < 0.0 ? -1.0 : 1.0; vec2 d = vec2( -dot( V, vB[ 0 ] ) * turn, -dot( V, vB[ 1 ] ) ) / rz, g1 = dFdx( vU ) * vec2( 0.25, 0.33 ), g2 = dFdy( vU ) * vec2( 0.25, 0.33 ); vec3 c = shopRoom( ( vU.x - 0.5 ) * min( sz.x, 5.9 ) * turn, vU.y * min( sz.y, 3.18 ), d, n, g1, g2 ); gl_FragColor = vec4( c * 1.15, 1.0 ); }` }); ROOM.disp.push(m); return m;
+vec3 V = normalize( vV ); float turn = dot( cross( vB[ 0 ], vB[ 1 ] ), V ) < 0.0 ? -1.0 : 1.0; vec2 g1 = dFdx( vU ) * vec2( 0.25, 0.33 ), g2 = dFdy( vU ) * vec2( 0.25, 0.33 ); vec3 c = shopRoom( ( vU.x - 0.5 ) * min( sz.x, 5.9 ) * turn, vU.y * min( sz.y, 3.18 ), n, g1, g2 ); gl_FragColor = vec4( c * 1.15, 1.0 ); }` }); ROOM.disp.push(m); return m;
 }
 // the painted part: colour, lights and (red: painted wall, green: roughness, blue: glass you can see through)
 function shopTextures(city, seed) {

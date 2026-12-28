@@ -120,11 +120,11 @@ function driveStep(d) {
   D.steer += (steerIn * maxS - D.steer) * Math.min(1, d * 5);
   let yawRate = D.v * Math.tan(D.steer) / (T.wb || 2.7);
   if (inAir) yawRate *= 0.12;
-  if (hb && !inAir && Math.abs(D.v) > 6) { yawRate *= 1.6; S.skid = 0.35; } else S.skid = !inAir && Math.abs(yawRate * D.v) > 9 ? 0.25 : 0; D.slip = S.skid;          // (foot.js clears S.skid)
+  if (hb && !inAir && Math.abs(D.v) > 6) { yawRate *= 1.6; S.skid = 0.35; } else S.skid = !inAir && Math.abs(yawRate * D.v) > 12 ? 0.25 : 0; D.slip = S.skid;          // (foot.js clears S.skid)
   const nyaw = D.yaw - yawRate * d;
   const nx = u.x + Math.sin(nyaw) * D.v * d, nz = u.z + Math.cos(nyaw) * D.v * d;
   // the back or side of a ramp is a wall too
-  const stepUp = !inAir && GH(nx, nz) + RH(nx, nz) - (u.vb ? u.vb.Y : 1e9) > 0.45 + Math.abs(D.v) * d * 1.3;
+  const stepUp = !inAir && GH(nx, nz) + RH(nx, nz) - (u.vb ? u.vb.Y : 1e9) > 0.6 + Math.abs(D.v) * d * 1.6;
   if (stepUp || carBlocked(u, nx, nz, nyaw, upH)) {
     // a wall: crunch and bounce back
     const hit = Math.abs(D.v);
@@ -152,8 +152,8 @@ function driveStep(d) {
     if (!p.on || p.dead || p.kid) continue;
     const dx = p.x - u.x, dz = p.z - u.z, along = dx * fx + dz * fz, lat = -dx * fz + dz * fx;
     if (Math.abs(along) < (T.L || 4.4) / 2 + 0.3 && Math.abs(lat) < (T.W || 1.9) / 2 + 0.25 && (p.hitCd || 0) <= 0) {
-      p.hitCd = 1.5; hurtPed(p, Math.abs(D.v) * 9, u.x - fx * 3, u.z - fz * 3, 'car'); sfx.bodyHit(Math.min(1, Math.abs(D.v) / 12));
-      if (!p.dead) startFlee(p, u.x, u.z, 8);
+      if (Math.abs(D.v) > 6) { runDown(p, fx * Math.sign(D.v), fz * Math.sign(D.v), Math.abs(D.v)); D.v *= 0.94; }
+      else { p.hitCd = 1.5; hurtPed(p, Math.abs(D.v) * 9, u.x - fx * 3, u.z - fz * 3, 'car'); sfx.bodyHit(Math.min(1, Math.abs(D.v) / 12)); if (!p.dead) startFlee(p, u.x, u.z, 8); }
       reportCrime(p.x, p.z, 1.0, true, { outside: true });
     }
   }

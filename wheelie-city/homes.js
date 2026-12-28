@@ -171,10 +171,10 @@ function buildMansion(home, r, P) {
   prop('Chandelier_02', 0, 4.1, cz, 0, { s: 2.6 }); rmLamp(0, 4.6, cz, '#ffe0b0', 9, true); prop('marble_bust_01', side * 3.4, 1.0, z1 - 1.0, Math.PI, { s: 1.4 }); ixBox(0.5, 1.0, 0.5, '#e8e2d4', side * 3.4, 0.5, z1 - 1.0); hmBooks(-side * 13.9, 12, 5, side, r);
   hmRug(6, 6, P(['#5a1f20', '#24304a', '#8a7a5c']), 0, cz);
   // the staircase up the back wall to a landing
-  for (let i = 0; i < 14; i++) ixBox(3.2, 0.2, 0.42, P(['#f2efe8', '#e8e0d0']), side * 6, 0.1 + i * 0.22, z1 - 7.5 + i * 0.42, i < 2);
+  for (let i = 0; i < 14; i++) { const c = P(['#f2efe8', '#e8e0d0']), h = (i + 1) * 0.232; ixBox(3.2, h, 0.42, c, side * 6, h / 2, z1 - 8.65 + i * 0.42, false); }
+  for (const e of [-1, 1]) { const g = new THREE.BoxGeometry(0.07, 0.06, 6.7).rotateX(-Math.atan2(3.25, 5.88)); RP('brass')(g.toNonIndexed(), side * 6 + e * 1.5, 2.6, z1 - 5.9); for (let i = 0; i < 14; i++) RP('brass').cyl(0.012, 0.012, 0.9, side * 6 + e * 1.5, (i + 1) * 0.232 + 0.45, z1 - 8.65 + i * 0.42); }
   ixBox(7, 0.25, 3.2, '#f2efe8', side * 6, 3.2, z1 - 1.6, false); RP('brass').box(7, 0.05, 0.07, side * 6, 4.3, z1 - 3.2); RP('brass').box(7, 0.03, 0.04, side * 6, 3.42, z1 - 3.2); for (let i = 0; i <= 28; i++) RP('brass').cyl(0.011, 0.011, 0.9, side * 6 - 3.5 + i * 0.25, 3.86, z1 - 3.2);
-  ROOM.solids.push({ x0: side * 6 - 1.6, x1: side * 6 + 1.6, z0: z1 - 7.7, z1: z1 });
-  if (typeof registerStairs === 'function') registerStairs(side * 6, z1 - 8.4, 0, 1);       // (it goes up: floors.js)
+  addFlight(side * 6, z1 - 8.86, 0, 1, 5.88, 3.2, 3.33, goUpstairs);       // (it goes up: floors.js)
   // the gallery: paintings down the long wall, each worth a lot
   for (let i = 0; i < 3; i++) {
     const z = 0 + i * 4.5, wx = -side * 13.95;

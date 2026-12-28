@@ -89,4 +89,9 @@ function bloodFrame(d) {
   if ((B.tick -= d) > 0) return; B.tick = 0.1;
   for (const [L, pool] of [[B.marks, 0], [B.pools, 1]]) for (let i = 0; i < L.im.count; i++) { if (L.dead[i]) continue; const t = now - L.born[i], life = pool ? BLOOD_LIFE + 25 : BLOOD_LIFE; L.a.setY(i, Math.min(1, t / life)); if (pool) L.a.setZ(i, 0.12 + 0.82 * (1 - Math.exp(-t / 5))); if (t > life) L.dead[i] = 1; L.a.needsUpdate = true; }
 }
+// out of a building, or up to another floor: every room is built in the same spot, so what was spilt in this one goes with it
+function bloodRoomClear() {
+  const e = new Float32Array(16), B = BLOOD; B.D = B.D.filter((p) => p.y > -400);
+  for (const L of [B.marks, B.pools]) for (let i = 0; i < L.im.count; i++) { if (L.im.instanceMatrix.array[i * 16 + 13] > -400) continue; for (let k = 0; k < 16; k++) L.im.instanceMatrix.array[i * 16 + k] = e[k]; L.im.instanceMatrix.needsUpdate = true; L.dead[i] = 1; L.a.setY(i, 1); L.a.needsUpdate = true; }
+}
 function bloodClear() { BLOOD.D.length = 0; BLOOD.drops.count = 0; for (const L of [BLOOD.marks, BLOOD.pools]) { L.im.count = 0; L.next = 0; } }

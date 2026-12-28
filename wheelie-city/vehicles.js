@@ -248,6 +248,7 @@ function carPaintMat(c, dust, vary = 0) {
   m.vertexColors = true; return shiny(surface(m, 'paint', { car: 1, dust, vary: vary * 0.137, rust: dust > 0.6 ? 0.16 : 0 }));
 }
 function buildUnitPools() {
+  if (typeof copMotoReset === 'function') copMotoReset();
   for (const u of units) scene.remove(u.g);
   units.length = 0;
   for (const m of carPaint) m.dispose();

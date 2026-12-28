@@ -24,7 +24,7 @@ class PartKit {
 function buildParts(K, I) {
   roofAd(K, I.ads, I);
   const max = PARTS_MAX[quality] || 0; if (K.n > max || I.pitched || I.lift || I.dome) return;
-  const { b, xs, zs, n, sgn, h, style, shop, col } = I, rich = quality !== 'med', H = (k) => hash2(b, k), [bay0, flr] = bayOf(style), base = I.runs ? I.base : 0, masonry = style === 'brick' || style === 'stone' || style === 'mid' || style === 'brickt';
+  const { b, xs, zs, n, sgn, style, shop, col } = I, h = I.h0 ?? I.h, rich = quality !== 'med', H = (k) => hash2(b, k), [bay0, flr] = bayOf(style), base = I.runs ? I.base : 0, masonry = style === 'brick' || style === 'stone' || style === 'mid' || style === 'brickt';
   const trim = col.clone().lerp(PART_COL.white, 0.45), awn = AWNING_COL[Math.floor(H(201) * AWNING_COL.length)], aw2 = H(202) < 0.5 ? PART_COL.white : awn, neonC = NEON_COL[Math.floor(H(203) * NEON_COL.length)];
   const deco = isDeco(b, h, style), decoC = deco && _pc(DECO_TRIM[Math.floor(H(413) * DECO_TRIM.length)]);
   const balconies = !deco && rich && h > 9 && h < 70 && ((style === 'mid' && H(204) < 0.55) || (style === 'glass' && (cityKey === 'van' || cityKey === 'miami') && H(204) < 0.5) || (style === 'tower' && H(204) < 0.4));
@@ -92,8 +92,12 @@ function buildParts(K, I) {
     }
   }
   // rooftop water tank: a stave barrel with a pointed lid, on legs
+  if (I.flatTop !== false) buildTank(K, I, H);
+}
+function buildTank(K, I, H) {
+  const { b, h } = I;
   if (cityKey === 'nyc' && I.area > 130 && I.area < 4000 && h > 13 && h < 95 && H(209) < 0.5) {
-    const a = H(210) * TAU, off = Math.min(5, Math.sqrt(I.area) * 0.22), cx = I.cx + Math.cos(a) * off, cz = I.cz + Math.sin(a) * off, R = 1.5 + H(212) * 0.6, y0 = h + 2.6, y1 = y0 + R * 1.9, N = 10; if (solidBuildingAt(cx, cz, -R - 0.3) !== b) return;
+    const a = H(210) * TAU, off = Math.min(5, Math.sqrt(I.area) * 0.22), cx = I.cx + Math.cos(a) * off, cz = I.cz + Math.sin(a) * off, R = 1.5 + H(212) * 0.6, y0 = h + 2.6, y1 = y0 + R * 1.9, N = 10; if (solidBuildingAt(cx, cz, -R - 0.3) !== b || (I.crown && !inOutline(I.crown.xs, I.crown.zs, cx, cz))) return;
     for (let i = 0; i < N; i++) { const p = i / N * TAU, q = (i + 1) / N * TAU, m = (p + q) / 2, A = [cx + Math.cos(p) * R, cz + Math.sin(p) * R], B = [cx + Math.cos(q) * R, cz + Math.sin(q) * R], c = i % 2 ? PART_COL.wood : PART_COL.woodD.clone().lerp(PART_COL.wood, 0.6);
       K.q([A[0], y0, A[1]], [B[0], y0, B[1]], [B[0], y1, B[1]], [A[0], y1, A[1]], Math.cos(m), 0, Math.sin(m), c); K.q([A[0], y1, A[1]], [B[0], y1, B[1]], [cx, y1 + R * 0.8, cz], [cx, y1 + R * 0.8, cz], Math.cos(m) * 0.6, 0.8, Math.sin(m) * 0.6, PART_COL.woodD); K.q([A[0], y0, A[1]], [B[0], y0, B[1]], [cx, y0, cz], [cx, y0, cz], 0, -1, 0, PART_COL.woodD); }
     for (let i = 0; i < 4; i++) { const p = (i + 0.5) / 4 * TAU, F = (s, o) => [cx + Math.cos(p) * R * 0.72 + s, cz + Math.sin(p) * R * 0.72 + o]; F.d = [1, 0, 0, 1]; K.box(F, -0.09, 0.09, -0.09, 0.09, h, y0, PART_COL.iron); }

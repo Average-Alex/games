@@ -281,6 +281,8 @@ const sfx = (() => {
     init, update, setBike,
     thump(s) { if (!can()) return; tone('sine', 90, 45, 0.35 + 0.5 * s, 0.004, 0.2); noiseHit('lowpass', 300, 0.7, 0.2 * s, 0.002, 0.08); },
     pop() { if (!can()) return; tone('sine', 160, 90, 0.18, 0.003, 0.09); },
+    // a lift: the bell, a tick at each floor, the motor humming for as long as the ride takes
+    lift(k, T) { if (!can()) return; if (k === 'bell') { tone('sine', 1180, 1176, 0.16, 0.004, 0.9); tone('sine', 2360, 2352, 0.05, 0.004, 0.5); } else if (k === 'tick') tone('sine', 900, 880, 0.03, 0.002, 0.05); else { tone('triangle', 52, 58, 0.09, 0.6, T); tone('sine', 104, 117, 0.035, 0.6, T); noiseHit('lowpass', 220, 0.6, 0.12, 0.7, T); } return true; },
     // getting into a car: the door, then the starter cranking and the engine catching
     carStart() {
       if (!can()) return;

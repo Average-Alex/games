@@ -46,7 +46,7 @@ const copLook = () => { const r = Math.random, female = r() < 0.3; return { cop:
 // holed up in a building (a home with hostages, a store you've robbed): after a while they come in through the door
 function raidRoom(d) {
   const st = stars();
-  if (st < 1) { ROOM.raidT = 0; return; }
+  if (st < 1 || ROOM.shut || ROOM.kind === 'cab') { ROOM.raidT = 0; return; }
   ROOM.raidT = (ROOM.raidT || 0) + d;
   const inside = FCOPS.filter((p) => p.inRoom && !p.dead).length, want = Math.min(4, 1 + st);
   if (ROOM.raidT > 7 && inside < want && (ROOM.raidNext || 0) <= ROOM.raidT) {
@@ -81,6 +81,25 @@ function copHurt(p, dmg, how) {
   p.model.cur = null; personPlay(p.model, how === 'shot' ? 'Hit_Chest' : 'Hit_Head', 0.06);
   if (Math.random() < 0.4) say(p, pick(Math.random, FCOP_LINES.hurt), false);
 }
+// run over by you: into the air, along the road, and down
+function copRunDown(p, ux, uz, v) {
+  p.hitCd = 1.5; p.knock = { vx: ux * v * 0.75 + (Math.random() - 0.5) * 2, vz: uz * v * 0.75 + (Math.random() - 0.5) * 2, vy: 2 + v * 0.18, y: 0.1, spin: -(4 + v * 0.5), down: 0 }; p.hp -= 10 + v * 9;
+  sfx.bodyHit(Math.min(1.2, v / 10)); flash(0.35); S.shake = Math.max(S.shake, reduceMotion ? 0 : 0.2); bloodHit(p, p.g.position.y, p.x - ux, p.z - uz, 'car'); p.bleedT = 20;
+  if (heat < 3) addHeat(Math.max(0.05, 3.05 - heat)); for (const q of FCOPS) q.hostile = true;
+  popup(p.hp <= 0 ? 'Officer down' : 'Hit an officer', 'cop'); if (p.hp <= 0) addHeat(1.2); else say(p, pick(Math.random, FCOP_LINES.hurt), false);
+}
+function copTumble(p, d) {
+  const k = p.knock, F = p.model.folk; k.vy -= G * d; p.x += k.vx * d; p.z += k.vz * d; k.y += k.vy * d;
+  if (buildingAt(p.x, p.z, 0.2) >= 0) { p.x -= k.vx * d; p.z -= k.vz * d; k.vx *= -0.2; k.vz *= -0.2; }
+  if (k.y < 0) { k.y = 0; if (k.vy < -2) sfx.bodyHit(Math.min(1, -k.vy / 8)); k.vy = Math.abs(k.vy) * 0.25; k.vx *= 0.55; k.vz *= 0.55; if (Math.hypot(k.vx, k.vz) < 0.3) k.down += d; }
+  if (F) {
+    if (!F.rag) { ragStart(F, p.g.position.x, p.g.position.z, [k.vx, k.vy, k.vz], -k.spin * 0.6, Math.atan2(k.vx, k.vz)); p.model.mixer.stopAllAction(); p.model.cur = p.model.curA = null; }
+    p.g.position.set(p.x, 0.03, p.z); if (F.rag.t < 9) ragStep(F, d, p.x, p.z, p.x, p.z);
+  } else { personPlay(p.model, 'Death01', 0.1); p.g.position.set(p.x, k.y, p.z); p.model.mixer.update(d); }
+  if (k.down < 0.4) return;
+  if (p.hp <= 0) { if (!p.dead) { p.dead = true; p.deadT = 0; bloodPool(p.x, p.g.position.y, p.z); } if (p.deadT > 30) removeFootCop(p); return; }
+  if (k.down > 2.6) { p.knock = null; if (F) ragEnd(F); p.model.cur = null; p.g.position.y = fcopGround(p.x, p.z); }
+}
 // can the officer see you (no building in between)?
 function fcopSees(p, tx, tz) {
   if (p.inRoom) return true;
@@ -99,7 +118,7 @@ function updateFootCops(d) {
   const inside = !!(FOOT.on && FOOT.store);
   // where they head: you; or, while you're inside somewhere, the officers outside cover the door
   const door = inside ? FOOT.store.door : null;
-  const tx = FOOT.car ? FOOT.car.x : FOOT.x, tz = FOOT.car ? FOOT.car.z : FOOT.z;
+  const tx = FOOT.car ? FOOT.car.x : FOOT.on ? FOOT.x : S.x, tz = FOOT.car ? FOOT.car.z : FOOT.on ? FOOT.z : S.z;
   // pointing a gun at an officer makes them all draw
   if (FOOT.aiming && isGun(FOOT.weapon) && st < 3) {
     for (const p of FCOPS) {
@@ -113,6 +132,14 @@ function updateFootCops(d) {
     const p = FCOPS[k], m = p.model;
     const guarding = inside && !p.inRoom, ptx = guarding ? door.x : tx, ptz = guarding ? door.z : tz, dist = Math.hypot(ptx - p.x, ptz - p.z);
     if (p.dead) { p.deadT += d; m.mixer.update(d); if (p.deadT > 40 || (!p.inRoom && dist > 140)) removeFootCop(p); continue; }
+    // run over: by your bike or your car. They go flying like anyone else, and a hard enough hit is the end of them
+    if (p.knock) { copTumble(p, d); if (p.dead) { FCOPS.indexOf(p) >= 0 && (p.deadT += d); } continue; }
+    if (!p.inRoom && COMING.v > 2 && (p.hitCd = (p.hitCd || 0) - d) <= 0) {
+      const T = COMING, ux = T.vx / T.v, uz = T.vz / T.v, rx = p.x - T.x, rz = p.z - T.z, ahead = rx * ux + rz * uz, lat = Math.abs(rx * uz - rz * ux), car = FOOT.on && FOOT.car, up = car ? carUp(car) : S.y || 0;
+      if (up < 1.4 && (car || !FOOT.on) && ahead > -0.4 && ahead < (car ? (car.T.L || 4.4) / 2 + 0.4 : BIKES[bikeKey].L + 0.35) && lat < (car ? (car.T.W || 1.9) / 2 + 0.3 : 0.75)) { copRunDown(p, ux, uz, T.v); if (car) DRIVE.v *= 0.93; else bikeBump(T.v); continue; }
+      // they see it coming too, and mostly get clear
+      if (T.v > 6 && ahead > 0 && ahead < T.v * 0.75 && lat < T.w + 0.3 && !p.hostile) { const k = (rx * uz - rz * ux >= 0 ? 1 : -1) * 3 * d, nx = p.x + uz * k, nz = p.z - ux * k; if (buildingAt(nx, nz, 0.3) < 0) { p.x = nx; p.z = nz; } }
+    }
     if (!p.inRoom && (dist > 160 || (!FOOT.on && dist > 70))) { removeFootCop(p); continue; }
     const busy = m.cur && /Hit|Shoot/.test(m.cur) && m.actions[m.cur].isRunning();
     // just out of the car: a moment stepping away from the door before they come for you
@@ -121,6 +148,9 @@ function updateFootCops(d) {
     if (guarding) {
       // waiting outside, weapons on the door
       if (dist > 5) { speed = 4.5; anim = 'Jog_Fwd_Loop'; } else anim = st >= 3 || p.hostile ? 'Pistol_Aim_Neutral' : 'Idle_Loop';
+    } else if (!FOOT.on && st > 0 && dist < 60 && !S.riding && p.leaveT < 20) {
+      // you're on your bike: they stand their ground with a gun on you
+      p.leaveT += d; anim = 'Pistol_Aim_Neutral'; if (dist > 26) { speed = 4.4; anim = 'Jog_Fwd_Loop'; }
     } else if (st === 0 || !FOOT.on || FOOT.downT > 0) {
       // lost you: walk off, then gone
       p.leaveT += d; speed = 1.4; face = Math.atan2(p.x - tx, p.z - tz); anim = 'Walk_Loop';

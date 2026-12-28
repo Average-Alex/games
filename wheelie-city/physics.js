@@ -8,7 +8,8 @@
 //   carBody()      your car: springs, pitch and roll, jumps, landing damage;  unitBody(): the same for traffic and cops
 //   shove()        momentum in crashes and explosions: a hit car slides, spins and can be thrown
 //   footFall()     on foot: jump, step off roofs, fall damage, bail out of aircraft with a parachute
-//   RAMPS          stunt ramps round the city (Miami has no hills)
+//   RAMPS          stunt ramps round the city (Miami has no hills): up either end, and a good run at one puts you on a roof
+//   deckAt()       the elevated railway is solid: land on it, ride along it
 //
 // The rest of the game keeps y as "height above the local ground" (terrain.js); here heights are absolute: GH + y.
 
@@ -17,14 +18,16 @@ const RAMPS = [], RAMP_BAD = new Map();
 const rampK = (t) => 0.35 * t + 0.65 * t * t;             // a curved kicker: gentle in, steep off the lip
 function rampFind(x, z) {
   for (const r of RAMPS) {
-    const dx = x - r.x, dz = z - r.z, f = dx * r.fx + dz * r.fz; if (f < 0 || f > r.L) continue;
+    const dx = x - r.x, dz = z - r.z, f = dx * r.fx + dz * r.fz; if (f < 0 || f > r.L * 2 + RAMP_TOP) continue;
     if (Math.abs(dx * r.fz - dz * r.fx) <= r.W / 2) return r;
   }
   return null;
 }
-function RH(x, z) { if (!RAMPS.length) return 0; const r = rampFind(x, z); return r ? r.H * rampK(((x - r.x) * r.fx + (z - r.z) * r.fz) / r.L) : 0; }
+// how far up it you are, 0 to 1, from whichever end: both ends go up, to a short flat top
+const RAMP_TOP = 1.2, rampT01 = (r, f) => f <= r.L ? f / r.L : f <= r.L + RAMP_TOP ? 1 : Math.max(0, 2 - (f - RAMP_TOP) / r.L);
+function RH(x, z) { if (!RAMPS.length) return 0; const r = rampFind(x, z); return r ? r.H * rampK(rampT01(r, (x - r.x) * r.fx + (z - r.z) * r.fz)) : 0; }
 // the ramp's own slope along a heading
-function RS(x, z, fx, fz) { if (!RAMPS.length) return 0; const r = rampFind(x, z); if (!r) return 0; const t = ((x - r.x) * r.fx + (z - r.z) * r.fz) / r.L; return r.H / r.L * (0.35 + 1.3 * t) * (r.fx * fx + r.fz * fz); }
+function RS(x, z, fx, fz) { if (!RAMPS.length) return 0; const r = rampFind(x, z); if (!r) return 0; const f = (x - r.x) * r.fx + (z - r.z) * r.fz; if (f > r.L && f < r.L + RAMP_TOP) return 0; return (f <= r.L ? 1 : -1) * r.H / r.L * (0.35 + 1.3 * rampT01(r, f)) * (r.fx * fx + r.fz * fz); }
 let rampMats = null;
 function rampMesh(r) {
   if (!rampMats) {
@@ -37,16 +40,18 @@ function rampMesh(r) {
     for (let x = -32; x < 256; x += 48) { g.fillStyle = '#ffd200'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 24, 0); g.lineTo(x + 48, 36); g.lineTo(x + 24, 36); g.fill(); g.fillStyle = '#17181b'; g.beginPath(); g.moveTo(x + 24, 0); g.lineTo(x + 48, 0); g.lineTo(x + 72, 36); g.lineTo(x + 48, 36); g.fill(); }
     rampMats = [new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(cv), roughness: 0.85, side: THREE.DoubleSide }), new THREE.MeshStandardMaterial({ color: '#33363c', roughness: 0.5, metalness: 0.7, side: THREE.DoubleSide })];
   }
-  const N = 12, top = new GeoBuf(false, true), side = new GeoBuf();
-  const at = (t, s, k) => { const x = r.x + r.fx * r.L * t + r.fz * s, z = r.z + r.fz * r.L * t - r.fx * s, g = GH(x, z); return [x, g + 0.05 + (r.H * rampK(t) - 0.05) * k + (k ? 0.02 : 0), z]; };
+  const N = 12, top = new GeoBuf(false, true), side = new GeoBuf(); let far = false;                  // (far: the other end, a mirror of this one)
+  const at = (t, s, k) => { const f = far ? r.L * (2 - t) + RAMP_TOP : r.L * t, x = r.x + r.fx * f + r.fz * s, z = r.z + r.fz * f - r.fx * s, g = GH(x, z); return [x, g + 0.05 + (r.H * rampK(t) - 0.05) * k + (k ? 0.02 : 0), z]; };
   const tri = (b, A, B, C2, uv) => { const n = new THREE.Vector3().subVectors(new THREE.Vector3(...B), new THREE.Vector3(...A)).cross(new THREE.Vector3().subVectors(new THREE.Vector3(...C2), new THREE.Vector3(...A))).normalize(); if (uv && n.y < 0) n.negate(); [A, B, C2].forEach((p, i) => b.v(p[0], p[1], p[2], n.x, n.y, n.z, null, uv ? uv[i][0] : 0, uv ? uv[i][1] : 0)); };
-  for (let i = 0; i < N; i++) {
+  for (far of [false, true]) for (let i = 0; i < N; i++) {
     const a = i / N, b = (i + 1) / N, h = r.W / 2, A = at(a, -h, 1), B = at(a, h, 1), C2 = at(b, h, 1), D = at(b, -h, 1);
     tri(top, A, B, C2, [[0, a], [1, a], [1, b]]); tri(top, A, C2, D, [[0, a], [1, b], [0, b]]);
     for (const s of [-h, h]) { const p = at(a, s, 1), q = at(b, s, 1), p0 = at(a, s, 0), q0 = at(b, s, 0); tri(side, p, q, q0); tri(side, p, q0, p0); }
   }
-  // the back: posts and braces
-  for (const [s0, s1, k0, k1] of [[-0.5, -0.42, 0, 1], [0.42, 0.5, 0, 1], [-0.04, 0.04, 0, 1], [-0.5, 0.5, 0.86, 1], [-0.5, 0.5, 0.42, 0.52]]) { const A = at(1, s0 * r.W, k0), B = at(1, s1 * r.W, k0), C2 = at(1, s1 * r.W, k1), D = at(1, s0 * r.W, k1); tri(side, A, B, C2); tri(side, A, C2, D); }
+  // the flat top between them, with its posts and braces
+  { const h = r.W / 2, two = (t, s, k) => { far = t > 0; return at(1, s, k); };
+    for (const [k0, k1, s] of [[0.93, 1, -h], [0.93, 1, h], [0.4, 0.47, -h], [0.4, 0.47, h]]) { const A = two(0, s, k0), B = two(1, s, k0), C2 = two(1, s, k1), D = two(0, s, k1); tri(side, A, B, C2); tri(side, A, C2, D); }
+    const A = two(0, -h, 1), B = two(0, h, 1), C2 = two(1, h, 1), D = two(1, -h, 1); tri(top, A, B, C2, [[0, 0.9], [1, 0.9], [1, 0.99]]); tri(top, A, C2, D, [[0, 0.9], [1, 0.99], [0, 0.99]]); }
   const g = new THREE.Group(); g.userData.baked = true;
   const m1 = new THREE.Mesh(top.build(), rampMats[0]), m2 = new THREE.Mesh(side.build(), rampMats[1]);
   for (const m of [m1, m2]) { m.castShadow = m.receiveShadow = true; g.add(m); }
@@ -58,10 +63,12 @@ function clearRamps() { while (RAMPS.length) dropRamp(0); RAMP_BAD.clear(); }
 function rampFits(r, curbside) {
   const loaded = (x, z) => { const t = tiles.get(MAP.tkey(x, z)); return t && t.detail; };
   const at = (f, s) => [r.x + r.fx * f + r.fz * s, r.z + r.fz * f - r.fx * s];
-  for (const f of [-16, 0, r.L, 30]) { const [x, z] = at(f, 0); if (!loaded(x, z)) return null; }
-  for (let f = -1; f <= r.L + 1; f += 1.2) for (const s of [-r.W / 2, 0, r.W / 2]) { const [x, z] = at(f, s); if (hitAt(x, z, 0.35) || landAt(x, z) === 1 || (!curbside && onRoadway(x, z))) return false; }
+  const TL = r.L * 2 + RAMP_TOP;
+  for (const f of [-16, 0, TL, TL + 22]) { const [x, z] = at(f, 0); if (!loaded(x, z)) return null; }
+  for (let f = -1; f <= TL + 1; f += 1.2) for (const s of [-r.W / 2, 0, r.W / 2]) { const [x, z] = at(f, s); if (hitAt(x, z, 0.35) || landAt(x, z) === 1 || (!curbside && onRoadway(x, z))) return false; }
   for (let f = -14; f < 0; f += 1.5) { const [x, z] = at(f, 0); if (hitAt(x, z, 0.5) || landAt(x, z) === 1) return false; }
-  for (let f = r.L; f < 32; f += 1.5) for (const s of [-1, 1]) { const [x, z] = at(f, s); if (landAt(x, z) === 1 && !onRoadway(x, z)) return false; const h = hitAt(x, z, 0.4); if (h && (f > r.L + 15 || hitHeight(h) > 1.5)) return false; }
+  // past it: clear ground, or a building low enough to land on (that's what it's for)
+  for (let f = TL; f < TL + 26; f += 1.5) { let roof = false; for (const s of [-1, 1]) { const [x, z] = at(f, s); if (landAt(x, z) === 1 && !onRoadway(x, z)) return false; const b = solidBuildingAt(x, z, 0.3); if (b >= 0) { if (f < TL + 7 || MAP.bH[b] > 15) return false; roof = true; continue; } const h = hitAt(x, z, 0.4); if (h && hitHeight(h) > 3) return false; } if (roof) break; }
   if (AIRCRAFT.some((a) => Math.hypot(a.x - r.x, a.z - r.z) < 22)) return false;
   return true;
 }
@@ -80,10 +87,10 @@ function updateRamps(dt) {
         // in the curb lane of an ordinary street, pointing the way the traffic goes
         const q = roadQuery(x, z, 40, (e) => { const R = RC[MAP.eCls[e]]; return R.drive && !R.hwy && R.park > 0.9 && MAP.eLen[e] > 70 && !(MAP.eFlag[e] & (F_BRIDGE | F_TUNNEL)); }); if (q.e < 0) continue;
         const e = q.e, one = MAP.eFlag[e] & F_ONEWAY, L = MAP.eLen[e], dir = one || hash2(i, j, 303) < 0.5 ? 1 : -1; edgePoint(e, clamp(q.s, 30, Math.max(30, L - 34)), EP);
-        const fx = EP.tx * dir, fz = EP.tz * dir, off = MAP.eHW[e] - 1.15; r = { x: EP.x - fz * off, z: EP.z + fx * off, fx, fz, L: 5.4, W: 2.0, H: 1.35 }; curb = true;
+        const fx = EP.tx * dir, fz = EP.tz * dir, off = MAP.eHW[e] - 1.15; r = { x: EP.x - fz * off, z: EP.z + fx * off, fx, fz, L: 6.6, W: 2.5, H: 2.0 }; curb = true;
       } else {
         const lc = landAt(x, z); if (lc === 1 || lc === 3 || lc === 6) continue;
-        const a = hash2(i + k, j, 304) * TAU; r = { x, z, fx: Math.sin(a), fz: Math.cos(a), L: 8, W: 3.4, H: 2.2 };
+        const a = hash2(i + k, j, 304) * TAU; r = { x, z, fx: Math.sin(a), fz: Math.cos(a), L: 9.5, W: 4.6, H: 3.4 };
       }
       const ok = rampFits(r, curb); if (ok === null) { n = 9; k--; break; } if (!ok) continue;
       if (RAMPS.some((o) => Math.hypot(o.x - r.x, o.z - r.z) < 60)) continue;
@@ -99,16 +106,48 @@ function drawRampBlips(g, P) { g.fillStyle = '#ff7a1a'; g.strokeStyle = '#1a0c02
 // what holds you up at (x, z), above the local ground: a ramp, or a roof you're already above
 function floorRel(x, z, yRel) {
   let f = RH(x, z);
-  if (yRel > 1.8 && MAP) { const b = solidBuildingAt(x, z, 0); if (b >= 0 && yRel >= MAP.bH[b] - 0.7) f = Math.max(f, MAP.bH[b]); }
+  if (yRel > 1.8 && MAP) { const b = solidBuildingAt(x, z, 0); if (b >= 0) { const rt = roofTop(b, x, z); if (yRel >= rt - 0.7) f = Math.max(f, rt); } const k = deckAt(x, z); if (k > 1.8 && yRel >= k - 0.9) f = Math.max(f, k); }
   return f;
+}
+// the elevated railway's deck (or a station platform beside it) at (x, z), above the local ground; -1 if there's none.
+// DECK then says which way it runs and how far across it you are
+const DECK = { px: 0, pz: 0, tx: 0, tz: 1, s: 0, h: 0, plat: false }, DECK_C = 40, DECK_W = 1.9;
+function deckAt(x, z) {
+  const m = MAP; if (!m || !m.lines) return -1;
+  if (!m.deckG) {
+    m.deckG = new Map(); const put = (cx, cz, v) => { const k = cx * 100003 + cz; let a = m.deckG.get(k); if (!a) m.deckG.set(k, a = []); if (!a.includes(v)) a.push(v); };
+    m.lines.forEach((ln, li) => { for (let i = 0; i < ln.xs.length - 1; i++) { if (Math.max(ln.hs[i], ln.hs[i + 1]) < 1.8) continue; const x0 = ln.xs[i], z0 = ln.zs[i], dx = ln.xs[i + 1] - x0, dz = ln.zs[i + 1] - z0, n = Math.ceil(Math.hypot(dx, dz) / 12) || 1; for (let k = 0; k <= n; k++) for (const ox of [-6, 6]) for (const oz of [-6, 6]) put(Math.floor((x0 + dx * k / n + ox) / DECK_C), Math.floor((z0 + dz * k / n + oz) / DECK_C), li * 65536 + i); } });
+  }
+  const a = m.deckG.get(Math.floor(x / DECK_C) * 100003 + Math.floor(z / DECK_C)); if (!a) return -1;
+  let best = -1;
+  for (const code of a) {
+    const ln = m.lines[code >> 16], i = code & 0xffff, x0 = ln.xs[i], z0 = ln.zs[i], dx = ln.xs[i + 1] - x0, dz = ln.zs[i + 1] - z0, L = Math.hypot(dx, dz) || 1, t = ((x - x0) * dx + (z - z0) * dz) / (L * L); if (t < -0.02 || t > 1.02) continue;
+    const s = ((x - x0) * -dz + (z - z0) * dx) / L, h = ln.hs[i] + (ln.hs[i + 1] - ln.hs[i]) * clamp(t, 0, 1), at = ln.cs[i] + t * L, plat = s > DECK_W && s < 5.5 && ln.stations.some((q) => Math.abs(q.s - at) < PLAT_LEN / 2);
+    if (Math.abs(s) > DECK_W && !plat) continue; const y = plat ? h + 1 : h; if (y <= best) continue;
+    best = y; DECK.px = x0 + dx * t; DECK.pz = z0 + dz * t; DECK.tx = dx / L; DECK.tz = dz / L; DECK.s = s; DECK.h = h; DECK.plat = plat;
+  }
+  return best;
+}
+// off the lip of a ramp: a good kick upwards, and if there's a roof or the railway up ahead that the bike could make,
+// enough to clear its edge. (More than a real ramp would give you: that's the fun of it)
+function rampLaunch(o, x, z, fx, fz, v) {
+  if (v < 4) return; let vy = Math.max(o.vy, 0) * 1.3;
+  for (let s = 4; s < 80; s += 1.5) {
+    const px = x + fx * s, pz = z + fz * s, b = solidBuildingAt(px, pz, 0.3); let top = b >= 0 ? roofTop(b, px, pz) : -1; if (b < 0) { const k = deckAt(px, pz); if (k > 2.5) top = k + 0.6; } if (top < 0) continue;
+    const t = Math.max(0.2, (s - 1) / v), need = (GH(px, pz) + top + 1.1 - o.Y) / t + 0.5 * G * t; if (need >= 21) break;
+    // come down on it, a little way in, rather than sail right over
+    let deep = 0; while (deep < 24 && (b >= 0 ? solidBuildingAt(px + fx * (deep + 2), pz + fz * (deep + 2), 0) === b : false)) deep += 2;
+    const t2 = (s + (b >= 0 ? Math.min(9, deep * 0.45, v * 0.3) : 1.9)) / v, land = (GH(px, pz) + top - (b >= 0 ? 0 : 0.6) - o.Y) / t2 + 0.5 * G * t2; if (s < 50 || need > vy) vy = b >= 0 ? Math.max(need, land) : Math.max(land, need - 1.5); break;
+  }
+  o.vy = vy;
 }
 const HIT_H = { 'Hit a hedge': 1.4, 'Hit a wall': 1.3, 'Hit a tree': 6, 'Hit a lamp post': 8, 'Hit a traffic light': 6.2, 'Hit a sign post': 2.8, 'Hit a bus shelter': 2.6, 'Hit a bus stop sign': 2.8, 'Hit a pillar': 9, 'Hit a hydrant': 0.85, 'Hit a bench': 0.9, 'Hit a power box': 1.15, 'Hit a power pole': 8, 'Hit a fence': 2.5, 'Hit a concrete block': 1.1, 'Hit a picnic table': 0.8, 'Hit a planter': 0.6, 'Hit a billboard pole': 9 };
 const hitHeight = (l) => HIT_H[l] ?? 1.45;
 // hitAt for something h metres up: it clears whatever is lower than that
 function hitAtH(x, z, pad, h) {
   if (h < 0.8) return hitAt(x, z, pad);
-  const b = solidBuildingAt(x, z, pad); if (b >= 0 && !onRoadway(x, z)) return MAP.bH[b] > h + 0.7 ? 'Hit a wall' : null;
-  const l = hitAt(x, z, pad); return l && h < hitHeight(l) ? l : null;
+  const b = solidBuildingAt(x, z, pad); if (b >= 0 && !onRoadway(x, z)) return roofTop(b, x, z) > h + 0.7 ? 'Hit a wall' : null;
+  const l = hitAt(x, z, pad); if (l === 'Hit a pillar') { const k = deckAt(x, z); if (k > 0 && h > k - 1) return null; } return l && h < hitHeight(l) ? l : null;
 }
 const waterAt = (x, z) => landAt(x, z) === 1 && !roadQuery(x, z, 8, null, RQP).in;
 
@@ -141,18 +180,30 @@ const bikeAirborne = () => !!(S.vb && S.vb.air && S.vb.airT > 0.1);
 function bikeInit() { const f = floorRel(S.x, S.z, S.y || 0); S.vb = vbody(GH(S.x, S.z) + f); S.cy = Math.max(0, (S.y || 0) - f); if (S.cy > 0.4) S.cy = 0; S.hv = { p: 0, v: 0 }; S.gp = Math.atan(bikeSlope()); S.pitch = S.gp; S.pitchV = 0; }
 function bikeSlope() {
   const fx = Math.sin(S.psi), fz = Math.cos(S.psi), L = BIKES[bikeKey].L;
-  return (S.y > 2 && S.vb && S.vb.Y - GH(S.x, S.z) > 1.8 && !rampFind(S.x, S.z)) ? 0 : (GH(S.x + fx * L, S.z + fz * L) - GH(S.x - fx * 0.3, S.z - fz * 0.3)) / (L + 0.3) + RS(S.x, S.z, fx, fz);
+  const up = S.y > 1.8 && S.vb ? S.vb.Y - GH(S.x, S.z) : 0;
+  if (up > 1.8 && !rampFind(S.x, S.z)) { const k = deckAt(S.x, S.z); if (k > 1.8 && up > k - 1 && up < k + 0.6) { const a = deckAt(S.x + fx * 2, S.z + fz * 2), b = deckAt(S.x - fx * 2, S.z - fz * 2); return a > 0 && b > 0 ? clamp((GH(S.x + fx * 2, S.z + fz * 2) + a - GH(S.x - fx * 2, S.z - fz * 2) - b) / 4, -0.3, 0.3) : 0; } }
+  return (S.y > 2 && up > 1.8 && !rampFind(S.x, S.z)) ? 0 : (GH(S.x + fx * L, S.z + fz * L) - GH(S.x - fx * 0.3, S.z - fz * 0.3)) / (L + 0.3) + RS(S.x, S.z, fx, fz);
 }
 // after the bike has moved along the ground: is it still on it? (true: it crashed)
 function bikeContact(d, gy) {
-  const o = S.vb, B = BIKES[bikeKey], g0 = GH(S.x, S.z), f = floorRel(S.x, S.z, o.Y - g0);
+  const o = S.vb, B = BIKES[bikeKey]; let g0 = GH(S.x, S.z), f = floorRel(S.x, S.z, o.Y - g0);
   S.cy += (gy - S.cy) * Math.min(1, d * 18);
-  // the side or the back of a ramp is a wall
-  if (g0 + f - o.Y > 0.42 + Math.abs(S.v) * d * 1.3 && rampFind(S.x, S.z)) {
-    const fx = Math.sin(S.psi), fz = Math.cos(S.psi); S.x -= fx * 0.4; S.z -= fz * 0.4;
-    if (S.v > 4) { crash('Hit the side of a ramp', 'wall'); return true; } S.v = 0; return false;
+  // into the side of a ramp: it turns you along it, and you lose some speed
+  const R = RAMPS.length ? rampFind(S.x, S.z) : null;
+  if (R && g0 + f - o.Y > 0.42 + Math.abs(S.v) * d * 1.3) {
+    const dx = S.x - R.x, dz = S.z - R.z, s = dx * R.fz - dz * R.fx, w = (s < 0 ? -1 : 1) * (R.W / 2 + 0.12) - s, a = Math.atan2(R.fx, R.fz), to = Math.abs(wrapPi(a - S.psi)) < Math.PI / 2 ? a : a + Math.PI;
+    S.x += R.fz * w; S.z -= R.fx * w; S.psi += wrapPi(to - S.psi) * 0.7; if (S.v > 5) sfx.plastic ? sfx.plastic(0.5) : sfx.thump(0.4); S.v *= 0.72; f = floorRel(S.x, S.z, o.Y - GH(S.x, S.z)); g0 = GH(S.x, S.z);
   }
-  vstep(o, g0 + f, d); S.y = S.cy + o.Y - g0;
+  // on the railway: its parapets keep you on it, unless you mean to go over (keep steering at one)
+  if (f > 1.8 && !R && deckAt(S.x, S.z) === f && !DECK.plat) {
+    const lim = DECK_W - 0.35, over = Math.abs(DECK.s) - lim, out = Math.sign(DECK.s), into = (Math.sin(S.psi) * -DECK.tz + Math.cos(S.psi) * DECK.tx) * out, a = Math.atan2(DECK.tx, DECK.tz), to = Math.abs(wrapPi(a - S.psi)) < Math.PI / 2 ? a : a + Math.PI, st = keys.has('KeyD') || keys.has('KeyA') || Math.abs(S.steerMouse) > 0.35;
+    S.railT = over > 0 && into > 0.1 && st ? (S.railT || 0) + d : 0;
+    if (over > 0 && S.railT < 0.7) { S.x -= -DECK.tz * out * over; S.z -= DECK.tx * out * over; if (into > 0) { S.psi += wrapPi(to - S.psi) * Math.min(1, d * 9); S.v *= 1 - Math.min(0.6, into * d * 2); } }
+  }
+  const was = o.air; vstep(o, g0 + f, d);
+  if (R) { S.offRamp = 0.12; } else S.offRamp = Math.max(0, (S.offRamp || 0) - d);
+  if (o.air && !was && (R || S.offRamp > 0)) { S.offRamp = 0; rampLaunch(o, S.x, S.z, Math.sin(S.psi), Math.cos(S.psi), S.v); }
+  S.y = S.cy + o.Y - g0;
   // the springs: squashed in a dip and by bumps, stretched over a crest
   const T = bikeSusp(B), rough = (S.surface === 'grass' ? 0.5 : S.surface === 'sand' ? 0.35 : S.surface === 'pave' ? 0.14 : 0.05) * Math.min(1, S.v / 14);
   S.hv.v += (Math.random() - 0.5) * rough * 22 * T.travel * Math.sqrt(d * 120) * 0.25;
@@ -183,10 +234,12 @@ function bikeAir(d, B) {
   S.spawnGrace = Math.max(0, (S.spawnGrace || 0) - d); S.hv.p = 0; S.hv.v = 0; spring(S.hv, bikeSusp(B).travel * 0.4, 190, 15, d);
   const h = o.Y - GH(S.x, S.z);
   // what's in the way up here: walls that are higher than you, trees, poles, cars you didn't clear, people
-  const hit = hitAtH(S.x + fx * B.L, S.z + fz * B.L, 0.2, h) || hitAtH(S.x, S.z, 0.15, h);
+  let hit = hitAtH(S.x + fx * B.L, S.z + fz * B.L, 0.2, h) || hitAtH(S.x, S.z, 0.15, h);
+  // just short of the top of a wall: the bike hops up over the edge
+  if (hit === 'Hit a wall') { let b = solidBuildingAt(S.x + fx * B.L, S.z + fz * B.L, 0.2); if (b < 0) b = solidBuildingAt(S.x, S.z, 0.15); const rt = b >= 0 ? roofTop(b, S.x + fx * B.L, S.z + fz * B.L) : 0; if (b >= 0 && rt - h < 1.7 && h > 2) { o.Y = GH(S.x, S.z) + rt + 0.1; o.vy = Math.max(o.vy, 1.2); sfx.thump(0.5); hit = null; } }
   if (hit && !(S.spawnGrace > 0 && hit !== 'Hit a wall')) { crash(hit, /pole|post|light|sign|pillar|tree/i.test(hit) ? 'pole' : 'wall'); return; }
   for (const u of units) {
-    if (!u.on) continue; const dx = S.x + fx * B.L * 0.5 - u.x, dz = S.z + fz * B.L * 0.5 - u.z; if (dx * dx + dz * dz > 30) continue;
+    if (!u.on || h > 6) continue; const dx = S.x + fx * B.L * 0.5 - u.x, dz = S.z + fz * B.L * 0.5 - u.z; if (dx * dx + dz * dz > 30) continue;
     const c = Math.cos(u.yaw), s = Math.sin(u.yaw), ax = dx * c - dz * s, az = dx * s + dz * c; if (Math.abs(ax) > (u.T.W || 1.9) / 2 + 0.25 || Math.abs(az) > (u.T.L || 4.4) / 2 + 0.6) continue;
     if (h < 1.3) { if (u.kind === 'car') { offense(0.8); say(u, pick(Math.random, CURSES_HIT), false); sfx.horn(u); } else if (!u.chasing) addHeat(1); crash(h > 0.8 ? 'Landed on a car' : 'Hit a car', 'car', u, Math.hypot(fx * S.v - Math.sin(u.yaw) * u.v, fz * S.v - Math.cos(u.yaw) * u.v)); return; }
     S.overCars.add(u);
@@ -206,12 +259,11 @@ function bikeLand(ev, B) {
   // coming down the way the slope goes keeps your speed; into it costs you
   S.v = Math.max(0, (S.v + ev.vy * sl) / (1 + sl * sl)) * Math.max(0.3, Math.cos(yawOff));
   if (stuck && rel < 0.25) { crash(stuck.hands ? 'Hands off the bars' : 'Feet off the pegs', 'loop'); return; }
-  if (rel > 1.35) { crash('Over-rotated', 'loop'); return; }
-  if (rel < -0.7) { crash('Nosedived', 'nose'); return; }
-  if (Math.abs(yawOff) > 0.95) { crash('Landed sideways', 'lowside'); return; }
-  if (impact > T.max) { crash(`Landed too hard · ${ev.peak.toFixed(1)} m drop`, 'loop'); return; }
+  // (however high it was, the height doesn't throw you off: only coming down upside down does)
+  if (rel > 1.75) { crash('Over-rotated', 'loop'); return; }
+  if (rel < -1.25) { crash('Nosedived', 'nose'); return; }
   // down: the tyres bite, the springs take it, dust or rubber smoke
-  const hard = impact / T.max; S.theta = Math.max(0, rel); S.omega = rel > 0.05 ? -impact * 0.28 : 0; S.wob += (Math.random() - 0.5) * hard * 1.5; if (hard > 0.7) S.v *= 0.86; if (rel < -0.25) S.v *= 0.9;
+  const hard = Math.min(1.25, impact / T.max); S.theta = clamp(rel, 0, 0.55); S.omega = rel > 0.05 ? -Math.min(3.5, impact * 0.28) : 0; S.wob += (Math.random() - 0.5) * hard * 1.5; if (hard > 0.7) S.v *= 0.86; if (rel < -0.25) S.v *= 0.9;
   S.psi = S.psi - yawOff * 0.45; sfx.thump(Math.min(1, 0.25 + hard)); if (hard > 0.5 && sfx.plastic) sfx.plastic(hard * 0.6);
   S.shake = Math.max(S.shake, reduceMotion ? 0 : hard * 0.28);
   const fx = Math.sin(S.psi), fz = Math.cos(S.psi), soft = S.surface === 'grass' || S.surface === 'sand';
@@ -244,6 +296,8 @@ const carUp = (u) => (u.vb ? u.vb.Y - GH(u.x, u.z) : 0);
 function carBody(u, D, d, a, yawRate, base) {
   const g0 = GH(u.x, u.z); if (!u.vb || !D.sp) { u.vb = vbody(g0 + floorRel(u.x, u.z, u.g.position.y > 1.8 ? u.g.position.y : 0)); D.sp = { p: 0, v: 0 }; D.sr = { p: 0, v: 0 }; D.sh = { p: 0, v: 0 }; carLie(u.x, u.z, D.yaw, u.T, _lie); D.pitch = _lie.p; D.roll = _lie.r; D.pitchV = 0; }
   const o = u.vb, was = o.air, h = o.Y - g0, f = floorRel(u.x, u.z, h), ev = vstep(o, g0 + f, d);
+  if (rampFind(u.x, u.z)) D.offRamp = 0.15; else D.offRamp = Math.max(0, (D.offRamp || 0) - d);
+  if (o.air && !was && D.offRamp > 0) { D.offRamp = 0; rampLaunch(o, u.x, u.z, Math.sin(D.yaw) * Math.sign(D.v), Math.cos(D.yaw) * Math.sign(D.v), Math.abs(D.v)); }
   const roof = f > 1.8 && !rampFind(u.x, u.z); if (roof) _lie.p = _lie.r = 0; else carLie(u.x, u.z, D.yaw, u.T, _lie);
   if (o.air) {
     if (!was) { D.pitchV = -0.1; D.airFrom = [u.x, u.z]; D.rollV = 0; }
@@ -253,8 +307,8 @@ function carBody(u, D, d, a, yawRate, base) {
   if (ev && ev.t > 0.12) {
     const rel = Math.max(Math.abs(D.pitch - _lie.p), Math.abs(D.roll - _lie.r)), hard = ev.impact; D.sh.v -= hard * 0.42; D.sp.v += (D.pitch - _lie.p) * 5;
     if (waterAt(u.x, u.z)) { D.hp = 0; D.v = 0; popup('Drove into the water', 'bad'); spawnSplash(u.x, u.z, 60); sfx.splash && sfx.splash(); }
-    if (hard > 1.5) { sfx.thump(Math.min(1, hard / 9)); S.shake = Math.max(S.shake, Math.min(0.4, hard * 0.03)); for (let i = 0; i < hard * 1.4; i++) spawnSmoke(u.x + (Math.random() - 0.5) * 2, o.Y - g0 + 0.2, u.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, 0.7); }
-    if (hard > 6) { D.hp -= (hard - 6) * 5; sfx.metal(Math.min(1, hard / 14)); spawnSparks(u.x, o.Y - g0 + 0.2, u.z, Math.sin(D.yaw) * D.v * 0.6, Math.cos(D.yaw) * D.v * 0.6, 18); }
+    if (hard > 1.5) { sfx.thump(Math.min(1, hard / 9)); S.shake = Math.max(S.shake, Math.min(0.4, hard * 0.03)); for (let i = 0; i < Math.min(5, hard * 0.5); i++) spawnSmoke(u.x + (Math.random() - 0.5) * 2, o.Y - g0 + 0.2, u.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, 0.7); }
+    if (hard > 11) { D.hp = Math.max(Math.min(D.hp, 25), D.hp - (hard - 11) * 2); sfx.metal(Math.min(1, hard / 14)); spawnSparks(u.x, o.Y - g0 + 0.2, u.z, Math.sin(D.yaw) * D.v * 0.6, Math.cos(D.yaw) * D.v * 0.6, 18); }
     if (rel > 0.75) { dentCar(u, Math.sin(D.yaw), Math.cos(D.yaw), 12); D.hp -= rel * 22; D.v *= 0.4; sfx.crash && sfx.crash('car', 0.7); popup('Nosed it in', 'bad'); }
     const dist = Math.hypot(u.x - D.airFrom[0], u.z - D.airFrom[1]); if (ev.t > 0.55) { const pts = Math.round((ev.t * 300 + dist * 8) * heatMult()); banked += pts; popup(`Car jump ${ev.t.toFixed(1)}s · ${Math.round(dist)} m +${pts}`, 'good'); }
   }
@@ -298,7 +352,7 @@ function pushStep(u, d) {
   if (sp > 0.05) {
     if (buildingAt(u.x + (graph ? p.x : 0) + dx, u.z + (graph ? p.z : 0) + dz, 0.9) >= 0) { if (sp > 3) sfx.metal(Math.min(0.8, sp / 16)); p.vx *= -0.3; p.vz *= -0.3; }
     else if (graph) { p.x += dx; p.z += dz; p.a += da; } else { u.x += dx; u.z += dz; u.yaw += da; }
-    if (!(u.vb && u.vb.air)) { const k = Math.max(0, sp - 7.5 * d) / sp; p.vx *= k; p.vz *= k; p.w *= Math.exp(-d * 2.2); if (sp > 5 && Math.random() < d * 14) spawnSmoke(u.x + p.x, 0.2, u.z + p.z, 0, 0, 0.8); }
+    if (!(u.vb && u.vb.air)) { const k = Math.max(0, sp - 7.5 * d) / sp; p.vx *= k; p.vz *= k; p.w *= Math.exp(-d * 2.2); if (sp > 7 && Math.random() < d * 4) spawnSmoke(u.x + p.x, 0.2, u.z + p.z, 0, 0, 0.8); }
   } else { p.vx = p.vz = p.w = 0; if (!graph) u.push = null; else if (u.hitT <= 0) { const k = Math.exp(-d * 0.9); p.x *= k; p.z *= k; p.a = wrapPi(p.a) * k; if (Math.abs(p.x) + Math.abs(p.z) + Math.abs(p.a) < 0.06) u.push = null; } }
   if (graph && u.push) { u.x += p.x; u.z += p.z; u.yaw += p.a; }
 }
@@ -337,7 +391,7 @@ function footFall(d, gy) {
   else if (o.air) o.vy += o.vy * o.vy * 0.0033 * d;                 // (air drag: a fall tops out about 55 m/s)
   if (o.air && F.fallV) {
     const nx = F.x + F.fallV.x * d, nz = F.z + F.fallV.z * d, b = solidBuildingAt(nx, nz, 0.3);
-    if (b >= 0 && MAP.bH[b] > h + 0.6) { if (Math.hypot(F.fallV.x, F.fallV.z) > 11) footHurt(30, 'Hit a building'); F.fallV.x *= -0.2; F.fallV.z *= -0.2; } else { F.x = nx; F.z = nz; }
+    if (b >= 0 && roofTop(b, nx, nz) > h + 0.6) { if (Math.hypot(F.fallV.x, F.fallV.z) > 11) footHurt(30, 'Hit a building'); F.fallV.x *= -0.2; F.fallV.z *= -0.2; } else { F.x = nx; F.z = nz; }
   }
   h = o.Y - GH(F.x, F.z); const f = floorRel(F.x, F.z, h), ev = vstep(o, GH(F.x, F.z) + f, d);
   F.cy += (gy - F.cy) * Math.min(1, d * 14); F.y = o.Y - GH(F.x, F.z) + (f > 1.8 ? 0 : F.cy);
@@ -348,7 +402,8 @@ function footFall(d, gy) {
   if (!ev) return;
   const soft = F.chute, v = ev.impact; F.chute = false; F.fallV = null; if (cg) cg.visible = false; if (v > 1) sfx.thump(Math.min(0.8, v / 14)); if (!soft && v > 5 && v < 13 && F.fig.actions.Roll) { F.fig.cur = null; personPlay(F.fig, 'Roll', 0.08, 1.4); }
   if (waterAt(F.x, F.z)) { spawnSplash(F.x, F.z, 60); sfx.splash && sfx.splash(); footHurt(200, 'Went in the water'); return; }
-  if (!soft && v > 7.5) footHurt((v - 7.5) * 10, `Fell ${ev.peak.toFixed(0)} m`); else if (soft) popup('Touchdown', 'good');
+  // (a fall hurts, but it never kills you)
+  if (!soft && v > 9) { const dmg = Math.min((v - 9) * 4, F.hp - 12); if (dmg > 1) footHurt(dmg, `Fell ${ev.peak.toFixed(0)} m`); } else if (soft) popup('Touchdown', 'good');
 }
 // jumping out of an aircraft in the air: it flies on without you until it hits something
 const DERELICT = [];

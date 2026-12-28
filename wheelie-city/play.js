@@ -387,13 +387,16 @@ function step(d) {
   S.onRoad = q.in; S.roadE = q.e;
   const lc = landAt(S.x, S.z);
   S.surface = q.in ? (RC[MAP.eCls[q.e]].path ? 'pave' : 'road') : lc === 1 ? 'water' : (lc === 2 || lc === 3 || lc === 6) ? 'grass' : lc === 4 ? 'sand' : 'pave';
+  const high = S.vb.Y - GH(S.x, S.z) > 1.9;           // (up on a roof, a ramp or the railway: the street's rules don't apply)
+  if (high && S.surface === 'water') S.surface = 'pave';
   if (S.surface === 'water' && S.v > 0.5) { crash('Into the water', 'water'); return; }
   const sf = SURF[S.surface] || SURF.pave;
   const wet = (S.surface === 'road' || S.surface === 'pave') ? 1 - 0.22 * WX.wet : 1;
   // (over a crest the tyres barely touch; in a dip they dig in)
   const load = clamp(S.vb.load, 0.12, 1.7), grip = B.grip * sf.grip * wet * (0.25 + 0.75 * load) * (B.knobby && (S.surface === 'grass' || S.surface === 'sand') ? 1.3 : 1);
   // bridges: you can't ride through the railing
-  if (q.in && (MAP.eFlag[q.e] & F_BRIDGE)) S.bridgeE = q.e;
+  if (high) S.bridgeE = -1;
+  else if (q.in && (MAP.eFlag[q.e] & F_BRIDGE)) S.bridgeE = q.e;
   else if (S.bridgeE >= 0 && !q.in) {
     const qb = roadQuery(S.x, S.z, 20, (e) => e === S.bridgeE);
     if (qb.e >= 0 && qb.d > qb.hw && qb.d < qb.hw + 3) {
@@ -450,7 +453,9 @@ function step(d) {
   }
   S.susp += ((-a * 0.012) - S.susp) * Math.min(1, d * 8);
   // Skid: hard braking near the grip limit (and the screech of a burnout)
-  S.skid = brake && S.v > 6 && brakeDecel > 7.2 * grip ? clamp((S.v - 6) / 20, 0.1, 0.35) : 0;
+  // (a dab of brake is silent; it takes holding them on, at speed, to get the back wheel sliding)
+  S.brT = brake && S.v > 11 ? (S.brT || 0) + d : 0;
+  S.skid = S.brT > 0.45 && !(S.nose > 0.05) && brakeDecel > 7.2 * grip ? clamp((S.v - 11) / 40, 0.05, 0.3) : 0;
   if (S.burnSpin > 2) S.skid = Math.max(S.skid, Math.min(0.4, S.burnSpin / 60));
   if (burning) a = 0;          // (no wheelie from a burnout)
 
@@ -495,7 +500,7 @@ function step(d) {
 
   // Buildings, poles, trees, signals: a slow bump just stops you; anything faster is a crash
   S.spawnGrace = Math.max(0, (S.spawnGrace || 0) - d);
-  let hit = hitAt(S.x + fx * B.L, S.z + fz * B.L, 0.25) || hitAt(S.x, S.z, 0.2);
+  let hit = high ? hitAtH(S.x + fx * B.L, S.z + fz * B.L, 0.25, S.vb.Y - GH(S.x, S.z)) || hitAtH(S.x, S.z, 0.2, S.vb.Y - GH(S.x, S.z)) : hitAt(S.x + fx * B.L, S.z + fz * B.L, 0.25) || hitAt(S.x, S.z, 0.2);
   if (hit === 'Hit a wall' && S.y > 1.8 && solidBuildingAt(S.x + fx * B.L, S.z + fz * B.L, 0) >= 0) hit = null;          // (riding on its roof)
   if (hit && S.spawnGrace > 0 && hit !== 'Hit a wall') hit = null;   // just respawned: ride out of anything you landed on
   if (hit) {
@@ -506,7 +511,7 @@ function step(d) {
   // Red lights: entering a signalised junction against the light, judged once per junction
   // (inside the junction the nearest road flips between the crossing streets, so only the approach counts)
   S.redCd = Math.max(0, (S.redCd || 0) - d);
-  if (prevE >= 0 && q.e >= 0 && q.e !== prevE && S.v > 4 && S.redCd <= 0) {
+  if (!high && prevE >= 0 && q.e >= 0 && q.e !== prevE && S.v > 4 && S.redCd <= 0) {
     const m2 = MAP, shared = [m2.eA[prevE], m2.eB[prevE]].find((n) => n === m2.eA[q.e] || n === m2.eB[q.e]);
     if (shared !== undefined && m2.nflag[shared] && RC[m2.eCls[prevE]].drive && shared !== S.lastJunction) {
       S.lastJunction = shared;
@@ -520,7 +525,7 @@ function step(d) {
 
   // Traffic and cops: collisions, close calls, angry drivers
   for (const u of units) {
-    if (!u.on) continue;
+    if (!u.on || Math.abs(S.vb.Y - GH(S.x, S.z) - carUp(u)) > 1.4) continue;          // (over it, or under it)
     const dx = S.x - u.x, dz = S.z - u.z;
     const c = Math.cos(u.yaw), s = Math.sin(u.yaw);
     const hx = (u.T.W || 1.9) / 2 + 0.3, hz = (u.T.L || 4.4) / 2 + 0.15;
@@ -563,7 +568,7 @@ function step(d) {
   }
 
   // Offences a cop might see (only counts when one is close enough to see you)
-  const onWalk = !S.onRoad && q.e >= 0 && q.d < q.hw + 2.8 && RC[MAP.eCls[q.e]].walk;
+  const onWalk = !high && !S.onRoad && q.e >= 0 && q.d < q.hw + 2.8 && RC[MAP.eCls[q.e]].walk;
   // wheelies are the game: they only count if a cop is right there watching, and slowly
   if (W.active && copNear(35)) addHeat((anyTrick ? 0.12 : 0.05) * d);
   if (q.e >= 0 && RC[MAP.eCls[q.e]].v && S.v > RC[MAP.eCls[q.e]].v * 1.4 + 5) offense(0.07 * d);
@@ -675,7 +680,7 @@ function bodyPhysics(b, d, radius, rest, mu, isRider) {
   let nx = b.x + b.vx * d, nz = b.z + b.vz * d;
   // walls: bounce off buildings
   const wallB = buildingAt(nx, nz, radius * 0.6);
-  if (wallB >= 0 && b.y < MAP.bH[wallB] - 0.2) {
+  if (wallB >= 0 && b.y < roofTop(wallB, nx, nz) - 0.2) {
     const sp = Math.hypot(b.vx, b.vz);
     if (sp > 2) { if (isRider) sfx.bodyHit(Math.min(1, sp / 12)); else sfx.metal(Math.min(0.8, sp / 15)); }
     b.vx *= -0.3; b.vz *= -0.3; nx = b.x; nz = b.z; b.ay += (Math.random() - 0.5) * 4;
@@ -1025,7 +1030,7 @@ function updateUnits(d) {
     u.g.rotation.y += wrapPi(u.yaw - u.g.rotation.y) * Math.min(1, d * 9);
     u.rock = (u.rock || 0) * Math.exp(-d * 2.5);
     unitBody(u, d);
-    u.body.position.y = u.hv.p; u.body.rotation.z = Math.sin(simTime * 18) * u.rock; u.body.rotation.x = Math.sin(simTime * 13) * u.rock * 0.5 - u.dv.p;
+    u.body.position.y = u.hv.p; u.body.rotation.z = Math.sin(simTime * 18) * u.rock; u.body.rotation.x = Math.sin(simTime * 13) * u.rock * 0.5 - u.dv.p; if (u.kind === 'moto') copMotoFrame(u, d);
   }
   if (cars < C.traffic * (quality === 'low' ? 0.7 : quality === 'ultra' ? 1.4 : 1) && Math.random() < d * 3) { const u = units.find((x) => !x.on && x.kind === 'car' && !x.own); if (u) activate(u, false); }
   if (heli.on) {

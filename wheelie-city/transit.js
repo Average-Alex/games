@@ -18,73 +18,7 @@ const stopAt = (t, st) => clamp(st.s + t.dir * trainHalf(t), 5, MAP.lines[t.line
 // Door centres along a car (local z) and the size of the opening
 const DOOR_Z = [-4.3, 4.3], DOOR_W = 1.4, DOOR_TOP = 2.95, FLOOR_Y = 1.0;
 
-// One car: an outer shell with real door openings and window glass, a furnished inside (floor, ceiling, seats, poles),
-// light strips, and sliding door leaves. Local axes: +z towards the front, +x across, y up from the rail.
-function carGeometry(L) {
-  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-  const shell = [], glass = [], inside = [], lights = [], leaves = { minus: [], plus: [] };
-  const X = 1.32, T = 0.06, ZE = CAR_LEN / 2;
-  // stretches of side wall between the door openings
-  const solid = [[-ZE, DOOR_Z[0] - DOOR_W / 2], [DOOR_Z[0] + DOOR_W / 2, DOOR_Z[1] - DOOR_W / 2], [DOOR_Z[1] + DOOR_W / 2, ZE]];
-  for (const s of [-1, 1]) {
-    for (const [z0, z1] of solid) {
-      const len = z1 - z0, zc = (z0 + z1) / 2;
-      shell.push([box(T, 1.35, len, s * X, 1.075, zc), L.body]);                 // below the windows
-      shell.push([box(T + 0.012, 0.3, len, s * X, 1.2, zc), L.band]);            // livery stripe
-      shell.push([box(T, 0.55, len, s * X, 3.025, zc), L.body]);                 // above the windows
-      shell.push([box(T + 0.012, 0.1, len, s * X, 3.1, zc), L.band2]);
-      // windows: panes of glass between slim pillars
-      const nW = Math.max(1, Math.round(len / 1.55)), pw = len / nW;
-      for (let k = 0; k <= nW; k++) shell.push([box(T, 1.0, k === 0 || k === nW ? 0.12 : 0.2, s * X, 2.25, z0 + k * pw), '#1d2228']);
-      for (let k = 0; k < nW; k++) glass.push([box(0.02, 0.98, pw - 0.18, s * X, 2.25, z0 + (k + 0.5) * pw), '#ffffff']);
-      // inside lining
-      inside.push([box(0.012, 0.75, len, s * (X - 0.04), 1.375, zc), '#d9dde0']);
-      inside.push([box(0.012, 0.52, len, s * (X - 0.04), 3.0, zc), '#e6e8ea']);
-    }
-    for (const zc of DOOR_Z) {
-      shell.push([box(T, FLOOR_Y - 0.4, DOOR_W, s * X, (0.4 + FLOOR_Y) / 2, zc), L.body]);                 // sill
-      shell.push([box(T, 3.3 - DOOR_TOP, DOOR_W, s * X, (DOOR_TOP + 3.3) / 2, zc), L.body]);                // lintel
-      inside.push([box(0.03, 0.05, DOOR_W, s * (X - 0.03), FLOOR_Y + 0.02, zc), '#ffd200']);                 // yellow edge on the step
-      // two leaves per door, sliding apart; a tall window in each
-      for (const [side, zl] of [['minus', zc - DOOR_W / 4], ['plus', zc + DOOR_W / 4]]) {
-        leaves[side].push([box(0.04, DOOR_TOP - FLOOR_Y, DOOR_W / 2 - 0.02, s * (X - 0.045), (FLOOR_Y + DOOR_TOP) / 2, zl), L.body]);
-        leaves[side].push([box(0.05, 0.9, DOOR_W / 2 - 0.22, s * (X - 0.045), 2.3, zl), '#1d2228']);
-      }
-    }
-  }
-  // roof, underframe, ends
-  shell.push([box(2.7, 0.14, CAR_LEN, 0, 3.37, 0), L.body]);
-  shell.push([box(2.2, 0.45, CAR_LEN - 2, 0, 0.35, 0), '#2a2c30']);
-  shell.push([box(2.7, 0.2, CAR_LEN, 0, 0.5, 0), L.body]);
-  for (const s of [-1, 1]) {
-    shell.push([box(2.64, 2.9, 0.06, 0, 1.85, s * (ZE - 0.03)), L.body]);
-    inside.push([box(0.9, 1.9, 0.02, 0, 1.95, s * (ZE - 0.07)), '#5d6670']);      // end door
-    inside.push([box(0.6, 0.7, 0.025, 0, 2.3, s * (ZE - 0.075)), '#1d2228']);
-  }
-  // floor, ceiling and two light strips
-  inside.push([box(2.58, 0.08, CAR_LEN - 0.1, 0, FLOOR_Y - 0.04, 0), '#3d4752']);
-  inside.push([box(2.58, 0.03, CAR_LEN - 0.1, 0, 3.27, 0), '#eceef0']);
-  for (const x of [-0.6, 0.6]) lights.push([box(0.2, 0.02, CAR_LEN - 1.2, x, 3.25, 0), '#ffffff']);
-  // transverse seats in facing pairs: [cushion z, facing +1/-1]
-  const SEATS = [[-3.0, 1], [-1.4, -1], [1.4, 1], [3.0, -1], [-8.15, 1], [-5.65, -1], [5.65, 1], [8.15, -1]];
-  for (const s of [-1, 1]) for (const [zc, f] of SEATS) {
-    const x = s * 0.82;
-    inside.push([box(0.9, 0.12, 0.46, x, FLOOR_Y + 0.44, zc), L.seat]);
-    inside.push([box(0.9, 0.64, 0.09, x, FLOOR_Y + 0.82, zc - f * 0.24), L.seat]);
-    inside.push([box(0.9, 0.06, 0.1, x, FLOOR_Y + 1.15, zc - f * 0.26), '#2a2c30']);      // grab handle on the seat back
-    inside.push([box(0.7, 0.38, 0.06, x, FLOOR_Y + 0.19, zc), '#2a2c30']);
-  }
-  // poles at the doors and down the middle, rails along the ceiling
-  const pole = (x, z) => inside.push([new THREE.CylinderGeometry(0.022, 0.022, 3.25 - FLOOR_Y, 8).translate(x, (FLOOR_Y + 3.25) / 2, z), L.pole]);
-  for (const s of [-1, 1]) for (const zc of DOOR_Z) { pole(s * 0.95, zc - DOOR_W / 2 - 0.15); pole(s * 0.95, zc + DOOR_W / 2 + 0.15); }
-  pole(0, 0); pole(0, -6.9); pole(0, 6.9);
-  for (const x of [-0.5, 0.5]) inside.push([new THREE.CylinderGeometry(0.02, 0.02, CAR_LEN - 1, 8).rotateX(Math.PI / 2).translate(x, 2.9, 0), L.pole]);
-  // front of the lead car: big dark windscreen and headlights
-  const nose = [[box(2.5, 1.3, 0.1, 0, 2.3, 0), '#12161c'], [box(0.5, 0.15, 0.08, 0.8, 1.4, 0), '#fff4d6'], [box(0.5, 0.15, 0.08, -0.8, 1.4, 0), '#fff4d6']];
-  return { shell: mergeColored(shell), glass: mergeColored(glass), inside: mergeColored(inside), lights: mergeColored(lights),
-    minus: mergeColored(leaves.minus), plus: mergeColored(leaves.plus), nose: mergeColored(nose) };
-}
-
+// (what a car looks like, and the people in it: trains.js)
 const trainMats = {};
 function buildTrains() {
   for (const t of trains) scene.remove(t.g);
@@ -92,8 +26,9 @@ function buildTrains() {
   const L = LIVERY[cityKey] || LIVERY.van, geo = carGeometry(L);
   trainMats.shell = surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.45 }), 'hull', { own: 1, dust: 0.25, scr: 0.25 });
   trainMats.glass = new THREE.MeshStandardMaterial({ color: '#1c2a33', roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
-  trainMats.inside = solid('floor', { vertexColors: true, emissive: '#2a2a2a', envMapIntensity: 0 }, { own: 1, gum: 0.4 });
-  trainMats.lights = new THREE.MeshBasicMaterial({ vertexColors: true });
+  trainMats.inside = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#c4c6c9', roughness: 0.55, emissive: '#2b2e34', envMapIntensity: 0.2 });   // (moulded plastic, evenly lit by the strips in the ceiling)
+  trainMats.lights = new THREE.MeshBasicMaterial({ vertexColors: true }); trainMats.lamps = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1, 1, 1).multiplyScalar(composer ? 3 : 1), toneMapped: false });
+  trainMats.screen = shiny(new THREE.MeshStandardMaterial({ color: '#0b1014', roughness: 0.05, metalness: 0.5, envMapIntensity: 1.4 }));
   for (let k = 0; k < 6; k++) {
     const g = new THREE.Group(), cars = [];
     for (let c = 0; c < L.cars; c++) {
@@ -103,11 +38,17 @@ function buildTrains() {
       cg.add(new THREE.Mesh(geo.lights, trainMats.lights));
       const gl = new THREE.Mesh(geo.glass, trainMats.glass); gl.renderOrder = 2; cg.add(gl);
       const minus = new THREE.Mesh(geo.minus, trainMats.shell), plus = new THREE.Mesh(geo.plus, trainMats.shell); cg.add(minus, plus);
+      for (const [q, m] of [[geo.minusG, minus], [geo.plusG, plus]]) { const w = new THREE.Mesh(q, trainMats.glass); w.renderOrder = 2; m.add(w); }
       cg.userData = { minus, plus, open: 0 };
-      if (c === 0 || c === L.cars - 1) { const nose = new THREE.Mesh(geo.nose, trainMats.shell); nose.position.z = (c === 0 ? 1 : -1) * (CAR_LEN / 2 + 0.03); if (c !== 0) nose.rotation.y = Math.PI; cg.add(nose); }
+      // a cab at each end of the train, bellows between the cars (white lamps lead, red ones trail)
+      for (const e of [1, -1]) {
+        const cab = (e > 0 && c === 0) || (e < 0 && c === L.cars - 1), q = new THREE.Group(); q.position.z = e * CAR_LEN / 2; if (e < 0) q.rotation.y = Math.PI; cg.add(q);
+        if (!cab) { q.add(new THREE.Mesh(geo.end, trainMats.shell)); continue; }
+        const n = new THREE.Mesh(geo.nose, trainMats.shell); n.castShadow = true; q.add(n, new THREE.Mesh(geo.screen, trainMats.screen), new THREE.Mesh(e > 0 ? geo.lampF : geo.lampR, trainMats.lamps));
+      }
       g.add(cg); cars.push(cg);
     }
-    g.visible = false; g.userData.liftKids = true; g.userData.tilt = true; scene.add(g);      // (each car onto the hills where it is: terrain.js)
+    g.visible = false; g.userData.liftKids = true; g.userData.tilt = true; for (const c of cars) c.userData.railLen = CAR_LEN; scene.add(g);      // (each car onto the hills where it is: terrain.js)
     trains.push({ g, cars, on: false, line: -1, s: 0, dir: 1, v: 0, dwell: 0, nextSt: null, mine: false, hold: false });
   }
 }
@@ -120,9 +61,9 @@ function placeTrain(t) {
     // aim along the chord from the car's rear to its front so it follows curves
     const f = linePoint(ln, sc + t.dir * CAR_LEN / 2, {}), b = linePoint(ln, sc - t.dir * CAR_LEN / 2, {});
     const cg = t.cars[c];
-    cg.position.set(TP.px, TP.h + 0.05, TP.pz);
-    cg.rotation.set(0, Math.atan2(f.px - b.px, f.pz - b.pz), 0);
-    cg.rotation.x = -Math.atan2(f.h - b.h, CAR_LEN);
+    // (turned first, then tipped along its own length; the slope of the ground itself is added in terrain.js)
+    cg.position.set((f.px + b.px) / 2, Math.max((f.h + b.h) / 2, TP.h - 0.1) + 0.05, (f.pz + b.pz) / 2);
+    cg.rotation.set(-Math.atan2(f.h - b.h, CAR_LEN), Math.atan2(f.px - b.px, f.pz - b.pz), 0, 'YXZ');
   }
   linePoint(ln, t.s, TP); t.x = TP.px; t.z = TP.pz; t.h = TP.h;
 }
@@ -185,8 +126,8 @@ function updateTrains(d) {
     t.atSt = null;
     updateDoors(t, d);
     placeTrain(t);
-    // ground-level trains crossing the street will flatten you
-    if (!S.riding && !S.crashed && Math.abs(t.h) < 0.6 && t.v > 2 && (S.y || 0) < 3.6) {      // (a big enough jump clears it)
+    // a train will flatten you: at a level crossing, or up on its own tracks
+    if (!S.riding && !S.crashed && !FOOT.on && t.h > -0.6 && t.v > 2 && (S.y || 0) > t.h - 1.2 && (S.y || 0) < t.h + 3.4) {      // (a big enough jump clears it)
       for (const cg of t.cars) {
         const dx = S.x - cg.position.x, dz = S.z - cg.position.z, a = cg.rotation.y, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
         if (Math.abs(lx) < 1.6 && Math.abs(lz) < CAR_LEN / 2) { crash('Hit by a train', 'car', null, t.v + S.v); break; }
@@ -436,7 +377,7 @@ function callTrain(st, dir) {
   if (!t) {
     t = trains.find((x) => !x.on) || trains.find((x) => !x.mine && Math.hypot(x.x - S.x, x.z - S.z) > 300) || trains[0];
     Object.assign(t, { on: true, line: ln.id, dir, dwell: 0, nextSt: null, atSt: null, v: L.v * 0.7 });
-    t.s = clamp(stopAt(t, st) - dir * 240, 5, ln.len - 5);
+    t.s = clamp(stopAt(t, st) - dir * 150, 5, ln.len - 5);
     t.g.visible = true;
   }
   Object.assign(t, { mine: true, hold: false, call: st, boardSt: st, departed: false });
@@ -499,6 +440,7 @@ function endTransit() {
 
 // Other passengers: people seated in your car, a couple standing at the poles, and a few waiting on the platform
 function makePerson(seed, pose) {
+  const real = transitPerson(seed, pose); if (real) return real;          // (trains.js; the simple shapes below are only for when the people haven't loaded)
   const r = mulberry(seed), skin = pick(r, PED_SKIN), top = pick(r, PED_TOP), legs = pick(r, PED_LEGS), hair = pick(r, PED_HAIR);
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   body.add(new THREE.Mesh(mergeColored([[PED.torso, top], [PED.hips, legs], [PED.neck, skin], [PED.head, skin], [PED.hair, hair]]), pedMat));
@@ -530,16 +472,16 @@ function passengerInView(group = carPeople, maxD = 3.8) {
 }
 function robPassenger(p, group = carPeople) {
   p.userData.robbed = true;
-  const [aL, aR] = p.userData.arms; aL.rotation.set(-2.8, 0, -0.35); aR.rotation.set(-2.8, 0, 0.35);    // hands up
+  if (p.userData.m) handsUp(p); else { const [aL, aR] = p.userData.arms; aL.rotation.set(-2.8, 0, -0.35); aR.rotation.set(-2.8, 0, 0.35); }    // hands up
   const amt = 15 + Math.floor(Math.random() * 140), what = Math.random() < 0.35 ? 'phone' : 'wallet';
   if (what === 'phone' && typeof takeItem === 'function' && takeItem('Phone', 60 + Math.floor(Math.random() * 160))) popup(pick(Math.random, TRAIN_ROB_LINES), '');
   else { addCash(amt); popup(`Robbed a passenger +$${amt} · ${pick(Math.random, TRAIN_ROB_LINES)}`, 'good'); sfx.cash && sfx.cash(); }
   // the rest of the car: some put their hands up too, and somebody's on the phone to transit police
-  for (const q of group.children) if (q !== p && !q.userData.robbed && Math.random() < 0.3) { const [l, r2] = q.userData.arms; l.rotation.set(-2.6, 0, -0.4); r2.rotation.set(-2.6, 0, 0.4); }
+  for (const q of group.children) if (q !== p && !q.userData.robbed && Math.random() < 0.3) { if (q.userData.m) { handsUp(q); continue; } const [l, r2] = q.userData.arms; l.rotation.set(-2.6, 0, -0.4); r2.rotation.set(-2.6, 0, 0.4); }
   // (somebody in the car makes the call; it takes a few stops' worth of seconds)
   reportCrime(S.x, S.z, 0.9, false, { caller: 'anyone', t: 10, outside: true });
 }
-function disposePeople(grp) { if (!grp) return; if (grp.parent) grp.parent.remove(grp); grp.traverse((o) => o.geometry && o.geometry.dispose()); }
+function disposePeople(grp) { if (!grp) return; if (grp.parent) grp.parent.remove(grp); for (const p of grp.children.slice()) if (transitPersonDrop(p)) grp.remove(p); grp.traverse((o) => o.geometry && o.geometry.dispose()); }
 let carPeople = null, platPeople = null;
 function fillCar(cg, mySeat) {
   disposePeople(carPeople); carPeople = new THREE.Group();
@@ -547,7 +489,7 @@ function fillCar(cg, mySeat) {
   for (const [z, f] of SEATS) for (const s of [-1, 1]) for (const x of [0.6, 1.04]) {
     if (Math.abs(z - mySeat.z) < 0.1 && Math.sign(mySeat.x) === s) continue;      // your seat and the one beside you stay free
     if (r() > 0.32) continue;
-    const p = makePerson(Math.floor(r() * 1e6), 'seat'); p.position.set(s * x, FLOOR_Y, z - f * 0.12); p.rotation.y = f > 0 ? 0 : Math.PI; carPeople.add(p);
+    const p = makePerson(Math.floor(r() * 1e6), 'seat'); p.position.set(s * x, FLOOR_Y, z + f * 0.28); p.rotation.y = f > 0 ? 0 : Math.PI; carPeople.add(p);
   }
   for (const z of [-6.6, 0.4, 6.6]) {
     if (r() > 0.6) continue;
@@ -603,9 +545,10 @@ function openDoorsAt(F, t) {
   if (!t || t.atSt !== F.st || t.dwell <= 0) return [];
   const out = [];
   for (let c = 0; c < t.cars.length; c++) {
-    if ((t.cars[c].userData.open || 0) < 0.9) continue;
-    const uc = t.dir * ((t.cars.length - 1) * CAR_PITCH / 2 - c * CAR_PITCH);
-    for (const dz of DOOR_Z) out.push({ car: c, dz, u: uc + t.dir * dz });
+    // (where the car really is: at the end of a line the train can't pull up with its middle at the station)
+    const cg = t.cars[c], p = cg.position; if ((cg.userData.open || 0) < 0.9) continue;
+    const uc = (p.x - F.P.px) * F.ux + (p.z - F.P.pz) * F.uz, k = Math.sin(cg.rotation.y) * F.ux + Math.cos(cg.rotation.y) * F.uz;
+    for (const dz of DOOR_Z) { const u = uc + k * dz; if (Math.abs(u) < PLAT_LEN / 2 - 1) out.push({ car: c, dz, u }); }
   }
   return out;
 }
@@ -617,8 +560,9 @@ function stationFloorY(F, u, v, doors, gateOpen) {
   if (gateOpen && between(u, F.gateU - F.su * 0.95, F.gateU + F.su * 0.95) && v >= HALL_V0 + 0.3 && v <= HALL_V1 - 0.3) return 0;
   if (between(u, F.eBot, F.eTop) && v >= LANE_V0 + 0.2 && v <= LANE_V1 - 0.2) return F.escY(u);
   if (between(u, F.eTop - F.su * 0.2, F.eTop + F.su * 4.3) && v >= PLAT_V1 - 0.1 && v <= LANE_V1 - 0.2) return F.yP;
-  if (Math.abs(u) <= PLAT_LEN / 2 - 1 && v >= PLAT_V0 + 0.3 && v <= PLAT_V1 - 0.25) return F.yP;
-  if (doors && v < PLAT_V0 + 0.4 && v > PLAT_V0 - 1.4 && doors.some((dd) => Math.abs(u - dd.u) < DOOR_W / 2 - 0.15)) return F.yP;
+  // (the landing opens straight onto the platform; everywhere else the screen along its back edge stops you)
+  if (Math.abs(u) <= PLAT_LEN / 2 - 1 && v >= PLAT_V0 + 0.25 && v <= PLAT_V1 - (between(u, F.eTop - F.su * 0.2, F.eTop + F.su * 4.3) ? 0 : 0.25)) return F.yP;
+  if (doors && v < PLAT_V0 + 0.4 && v > PLAT_V0 - 1.4 && doors.some((dd) => Math.abs(u - dd.u) < DOOR_W / 2)) return F.yP;
   return null;
 }
 function enterFreeWalk(p) {
@@ -642,6 +586,8 @@ function freeStationStep(d) {
   // the train: called once you're up on the platform; it waits with its doors open
   const onPlatform = Math.abs(W2.y - F.yP) < 0.3 && W2.v < PLAT_V1;
   if (onPlatform && !WALK.train) WALK.train = callTrain(WALK.st, WALK.dir);
+  // (or whichever one is standing here with its doors open: you can get on any train)
+  if (onPlatform && !(WALK.train && WALK.train.atSt === WALK.st)) { const here = trains.find((x) => x.on && x.atSt === WALK.st && x.dwell > 1.5 && x.cars[0].userData.open > 0.5); if (here && here !== WALK.train) { if (WALK.train) { WALK.train.mine = WALK.train.hold = false; WALK.train.call = null; } WALK.train = here; here.mine = true; WALK.dir = here.dir; } }
   const t = WALK.train;
   if (t && t.atSt === WALK.st && t.dwell > 0) t.hold = true;
   const doors = openDoorsAt(F, t);
@@ -662,15 +608,20 @@ function freeStationStep(d) {
   W2.spd = (fw || st) ? speed : 0;
   // out of the street end of the hall: back outside, on foot
   if ((W2.u - F.hallStart) * F.su < -1.2) { leaveStationOnFoot(); prompt.hidden = true; return; }
-  // into an open door: you're on the train
-  const inDoor = W2.v < PLAT_V0 - 0.8 && doors.find((dd) => Math.abs(W2.u - dd.u) < DOOR_W / 2);
+  // into an open door (or E when you're by one): you're on the train
+  const byDoor = onPlatform && W2.v < PLAT_V0 + 1.6 ? doors.reduce((a, b) => { const k = Math.abs(W2.u - b.u); return k < 2.2 && (!a || k < Math.abs(W2.u - a.u)) ? b : a; }, null) : null;
+  // walking at the edge near a door steers you through it
+  if (byDoor && dv < 0 && W2.v < PLAT_V0 + 0.9) { const off = byDoor.u - W2.u; W2.u += clamp(off, -d * 1.8, d * 1.8); }
+  const inDoor = W2.v < PLAT_V0 - 0.5 && byDoor || (byDoor && keys.has('KeyE') && W2.eCd <= 0 ? byDoor : null);
+  if (inDoor) keys.delete('KeyE');
   if (inDoor) { boardFree(t, inDoor); prompt.hidden = true; return; }
   // prompts, and E: tap out at the gates, or rob someone waiting
   prompt.hidden = false;
   const victim = passengerInView(platPeople, 2.6);
   const ends = lineEnds(WALK.st), to = (WALK.dir > 0 ? ends.plus : ends.minus) || { name: 'end of the line' };
   let msg = esc(WALK.st.name);
-  if (victim) msg = `<kbd>E</kbd> Rob them`;
+  if (byDoor) msg = `<kbd>E</kbd> or walk in: board the train to <b>${esc(to.name)}</b>`;
+  else if (victim) msg = `<kbd>E</kbd> Rob them`;
   else if (!t && W2.v < PLAT_V1 + 0.5 && Math.abs(W2.y - F.yP) < 0.3) msg = `Waiting for the train to <b>${esc(to.name)}</b>`;
   else if (t) msg = t.atSt === WALK.st && t.dwell > 0 ? `Train to <b>${esc(to.name)}</b> · doors open: walk on` : `Train to <b>${esc(to.name)}</b> · ${Math.abs(stopAt(t, WALK.st) - t.s) > 30 ? `arriving in ${Math.max(1, Math.round(Math.abs(stopAt(t, WALK.st) - t.s) / Math.max(4, t.v || 8)))} s` : 'now arriving'}`;
   const other = WALK.dir > 0 ? ends.minus : ends.plus;
@@ -826,6 +777,7 @@ function walkPos(out) {
 }
 
 function updateTransit(d) {
+  transitPeopleStep(d); if (trainMats.inside) trainMats.inside.emissiveIntensity = 2 - SRF.day.value;
   const prompt = $('#prompt');
   if (WALK.on) {
     updateWalk(d);

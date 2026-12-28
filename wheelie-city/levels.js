@@ -29,21 +29,23 @@ function buildLobby(b) {
   // two elevators on the back wall, with the floor counter over each
   for (const ex of [-3.2, -0.4]) {
     ixBox(1.6, 2.5, 0.1, '#5a5e64', ex, 1.25, z1 - 0.06, false);
-    ixBox(0.7, 2.25, 0.06, '#a8adb4', ex - 0.36, 1.13, z1 - 0.12, false, 0.5); ixBox(0.7, 2.25, 0.06, '#a8adb4', ex + 0.36, 1.13, z1 - 0.12, false, 0.5);
+    ixBox(1.42, 2.25, 0.02, '#e4e0d6', ex, 1.13, z1 - 0.115, false, 0.9);          // (the lit car, seen when the doors part)
+    const leaves = [-1, 1].map((s) => { const g = new THREE.BoxGeometry(0.7, 2.25, 0.05).translate(-s * 0.35, 0, 0), m = roomAdd(g, rmSteel('#a8adb4', 0.3), ex + s * 0.71, 1.13, z1 - 0.155); return m; });
     ixSign([String(1 + Math.floor(r() * b.floors))], 0.5, 0.25, '#0a0a0a', '#ff8a3a', ex, 2.75, z1 - 0.03);
-    addSpot(ex, z1 - 1.2, b.floors <= 5 ? 'Stairs / elevator' : 'Elevator', () => elevatorMenu(b, 0));
+    addSpot(ex, z1 - 1.2, 'Elevator', () => elevatorMenu(b, 0, leaves));
   }
+  stairDoor(1.3, z1, Math.PI, () => stairFlight(b, 1, 0));
   ixSign([b.name], 4.2, 0.6, '#14151a', '#f2efe6', 4.2, 3.6, z1 - 0.03);
 }
 // choose a floor
-function elevatorMenu(b, cur) {
+function elevatorMenu(b, cur, leaves) {
   FOOT.menu = true;
   storeMenu.innerHTML = `<h3>Elevator</h3><p>${b.name} · ${cur ? 'floor ' + cur : 'lobby'} · ${b.offices ? 'offices' : 'apartments'} on every floor</p>`;
   const grid = document.createElement('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(6,1fr);gap:6px;max-height:46vh;overflow:auto;margin-bottom:8px';
   const btn = (label, f) => {
     const e = document.createElement('button'); e.type = 'button'; e.textContent = label; e.disabled = f === cur;
     e.style.cssText = 'justify-content:center;margin:0;padding:8px 0';
-    e.onclick = () => { closeStoreMenu(); rideElevator(b, f); }; grid.appendChild(e);
+    e.onclick = () => { closeStoreMenu(); rideElevator(b, f, cur, leaves); }; grid.appendChild(e);
   };
   btn('L', 0); for (let f = 2; f <= b.floors; f++) btn(String(f), f);
   if (towerHelipad(b)) btn('Roof', 'roof');
@@ -70,21 +72,79 @@ function goRoof(b) {
 }
 function roofToElevator() {
   const R = FOOT.roof; FOOT.roof = null; FOOT.store = R.store;
-  goLevel(() => buildLobby(R.tower), { x: -1.8, z: 6.4, yaw: Math.PI });
-  popup('Lobby');
+  rideElevator(R.tower, 0, 'roof');
 }
-function rideElevator(b, f) {
-  sfx.pop && sfx.pop(); setTimeout(() => sfx.pop && sfx.pop(), 160);
-  if (f === 'roof') { goRoof(b); return; }
-  popup(f ? `Floor ${f}` : 'Lobby');
-  if (!f) goLevel(() => buildLobby(b), { x: -1.8, z: 6.4, yaw: Math.PI });
-  else goLevel(() => buildHall(b, f), null, () => { FOOT.z = ROOM.box.z0 + 1.1; FOOT.yaw = 0; elevatorMenu(b, f); });
+const toHall = (b, f, spawn) => goLevel(() => buildHall(b, f), spawn || null, () => { FOOT.z = ROOM.box.z0 + 1.1; FOOT.yaw = 0; elevatorMenu(b, f); });
+const toLobby = (b, spawn) => goLevel(() => buildLobby(b), spawn || { x: -1.8, z: 6.4, yaw: Math.PI });
+// into the car, and you wait while it goes: its doors close, the floors count past, it slows, a bell, they open
+function rideElevator(b, f, cur = 0, leaves = null) {
+  const go = () => {
+    if (!FOOT.store && cur !== 'roof') return;
+    goLevel(() => buildCab(b, cur, f), { x: 0, z: 0.35, yaw: Math.PI }, () => {
+      if (f === 'roof') { goRoof(b); return; } if (f) toHall(b, f); else toLobby(b); FOOT.walkIn = f ? 0.4 : 0; });
+    ROOM.shut = true;
+  };
+  sfx.lift && sfx.lift('bell');
+  if (!leaves) { go(); return; }
+  // (the lobby's doors part first, and you step in)
+  let t = 0; const visit = ROOM.visit, ex = (leaves[0].position.x + leaves[1].position.x) / 2; ROOM.anim.push((d) => { t += d; const e = clamp(t / 0.7, 0, 1), k = 1 - 0.94 * e * e * (3 - 2 * e); for (const l of leaves) l.scale.x = k;
+    if (t > 0.45) { FOOT.x += (ex - FOOT.x) * Math.min(1, d * 6); FOOT.yaw = 0; FOOT.walkIn = 0.1; } if (t > 1.15 && ROOM.visit === visit) { t = -1e9; setTimeout(() => ROOM.visit === visit && go(), 0); } });
+}
+function buildCab(b, from, to) {
+  ROOM.kind = 'cab'; ROOM.box = { x0: -1.5, x1: 1.5, z0: -1.35, z1: 1.35 }; ROOM.openCam = true;
+  const top = b.floors + 1, n = (f) => f === 'roof' ? top : f || 1, A = n(from), B = n(to), N = Math.abs(A - B), T = Math.min(16, 2.2 + N * 0.55), H = 2.6, { x0, x1, z0, z1 } = ROOM.box, r = mulberry(b.bi * 7 + 5), warm = r() < 0.5;
+  roomShell(b.bi + 3, '#4a4744', warm ? '#8a6a48' : '#b4b8ba', { front: 'wall', door: 'steel', H, floor: 'marble', lights: '#fff4e2', fit: 'down', power: 1.1, trim: '#5a5e64' });
+  const out = new THREE.MeshBasicMaterial({ color: '#0b0a09', side: THREE.BackSide, fog: false }); ROOM.disp.push(out); roomAdd(new THREE.BoxGeometry(9, 7, 9), out, 0, 1.5, 0);          // (the shaft: nothing of the city shows past the car)
+  // panels, a mirror at the back, handrails, the buttons, the floor counter over the doors
+  const st = RP('steel'); for (const s of [-1, 1]) { for (const z of [-0.88, 0, 0.88]) (warm ? RP('walnut') : st).box(0.02, 1.35, 0.82, s * 1.485, 1.72, z); st.box(0.02, 0.78, 2.6, s * 1.488, 0.5, 0); st.cyl(0.02, 0.02, 2.3, s * 1.42, 0.98, 0, Math.PI / 2); for (const z of [-0.9, 0.9]) st.box(0.07, 0.03, 0.03, s * 1.455, 0.98, z); }
+  st.cyl(0.02, 0.02, 2.6, 0, 0.98, z1 - 0.08, 0, Math.PI / 2);
+  st.box(0.02, 1.2, 0.3, x1 - 0.03, 1.35, z0 + 0.4); const k0 = Math.min(b.floors, 24), lit = rmGlow('#ffb054', 1.4); for (let i = 0; i < k0; i++) RP('black').cyl(0.018, 0.018, 0.012, x1 - 0.044, 0.95 + (i % 12) * 0.062, z0 + 0.33 + Math.floor(i / 12) * 0.12, 0, Math.PI / 2, 12);
+  roomAdd(new THREE.TorusGeometry(0.02, 0.004, 6, 16).rotateY(Math.PI / 2), lit, x1 - 0.052, 0.95 + ((B - 1) % 12) * 0.062, z0 + 0.33 + (Math.floor((B - 1) / 12) % 2) * 0.12);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; const c = cv.getContext('2d'), tx = new THREE.CanvasTexture(cv); ROOM.disp.push(tx);
+  const name = (f) => f >= top && (from === 'roof' || to === 'roof') ? 'R' : f <= 1 ? 'L' : String(f), show = (f, on) => { c.fillStyle = '#0a0a0b'; c.fillRect(0, 0, 256, 96); c.fillStyle = '#ff9a42'; c.font = '700 66px "Courier New", monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name(f), 150, 52); if (on) { c.beginPath(); const u = B > A; c.moveTo(52, u ? 24 : 72); c.lineTo(76, u ? 66 : 30); c.lineTo(28, u ? 66 : 30); c.fill(); } tx.needsUpdate = true; };
+  show(A, true); const sm = new THREE.MeshBasicMaterial({ map: tx, toneMapped: false }); ROOM.disp.push(sm); RP('black').box(0.62, 0.26, 0.04, 0, H - 0.15, z0 + 0.03); roomAdd(new THREE.PlaneGeometry(0.56, 0.21), sm, 0, H - 0.15, z0 + 0.055);
+  // what's outside when they open: the corridor (or the lobby) you're going to
+  const hr = mulberry(b.bi * 131 + (to === 'roof' ? 99 : to)), fc = to ? lvPick(hr, ['#5a4a5a', '#3a4a5a', '#6a5a4a', '#4a3a3a']) : '#d8d4cc', wc = to ? lvPick(hr, ['#e8e2d4', '#d8d4c8', '#c8ccc8', '#e0d4c0']) : '#e8e2d2', wm = scanMat('in_wall', { s: 2.6, col: wc, keep: 0.02, n: 0.5, wear: 0.4 });
+  roomAdd(new THREE.PlaneGeometry(6, 2.8).rotateX(-Math.PI / 2), scanMat(to ? 'in_carpet' : 'in_marble', { s: 2, col: fc, keep: 0.12 }), 0, 0, z0 - 1.44); roomAdd(new THREE.PlaneGeometry(6, 2.8).rotateX(Math.PI / 2), wm, 0, 2.7, z0 - 1.44); roomAdd(new THREE.PlaneGeometry(6, 2.7), wm, 0, 1.35, z0 - 2.8);
+  RP('white').box(6, 0.11, 0.02, 0, 0.055, z0 - 2.79); RP('black').box(1.1, 0.8, 0.03, 0.2, 1.6, z0 - 2.78); RP('#7a6a4a').box(1.0, 0.7, 0.032, 0.2, 1.6, z0 - 2.777); rmLamp(0, 2.5, z0 - 1.4, '#fff4e0', 7);
+  if (to !== 'roof') ixSign([name(B)], 0.36, 0.3, '#14151a', '#f2efe6', 1.0, 1.75, z0 - 2.77, 0);
+  // someone going the same way, now and then
+  if (Math.random() < 0.35 && to !== 'roof') { const p = addRoomPerson(7100 + Math.floor(Math.random() * 9e5), Math.random() < 0.5 ? -0.95 : 0.95, 0.85, Math.PI, 'resident'); p.calm = true; }
+  let t = 0, at = A, done = false, hum = null; popup(`${to === 'roof' ? 'Roof' : to ? 'Floor ' + to : 'Lobby'} · ${B > A ? 'going up' : 'going down'}`, '');
+  ROOM.anim.push((d) => {
+    t += d; const q = clamp((t - 1.0) / T, 0, 1), e = q * q * (3 - 2 * q) * 0.35 + q * 0.65, f = Math.round(A + (B - A) * e);
+    if (t > 1 && !hum && !done) hum = sfx.lift && sfx.lift('hum', T);
+    if (f !== at) { at = f; show(at, true); sfx.lift && sfx.lift('tick'); }
+    // (the car sways a little on its rails, and you feel it start and stop)
+    if (q > 0 && q < 1) { const j = Math.exp(-Math.pow((t - 1.15) / 0.18, 2)) + Math.exp(-Math.pow((t - 0.85 - T) / 0.18, 2)); ROOM.sway = Math.sin(t * 31) * 0.0018 + Math.sin(t * 7.3) * 0.0022 + (B > A ? -1 : 1) * 0.02 * j; } else ROOM.sway = 0;
+    if (q >= 1 && !done && t > T + 1.3) { done = true; show(B, false); ROOM.shut = false; ROOM.doorT = 60; sfx.lift && sfx.lift('bell'); popup(to === 'roof' ? 'Roof' : to ? `Floor ${to}` : 'Lobby', ''); }
+  });
+}
+// ---------------------------------------------------------------- the stairs: a door by the lifts, a flight to each floor
+function stairDoor(x, z, ry, act) {
+  const s = Math.cos(ry) > 0 ? 1 : -1, w = '#6a7076'; ixBox(1.0, 2.15, 0.06, w, x, 1.08, z + s * 0.04, false, 0.35); RP('steel').box(0.7, 0.05, 0.05, x, 1.02, z + s * 0.1); ixSign(['STAIRS'], 0.5, 0.16, '#1c5a34', '#ffffff', x, 2.32, z + s * 0.03, ry);
+  addSpot(x, z + s * 0.95, 'Stairs', act);
+}
+// one flight, floor f to f + 1 (floor 1 is the lobby); you come in at its foot (up) or its head (down)
+function stairFlight(b, f, down) {
+  const below = () => { if (f <= 1) toLobby(b, { x: 1.3, z: 6.6, yaw: Math.PI }); else toHall(b, f, { x: -1.3, z: -3.6, yaw: 0 }); }, above = () => { toHall(b, f + 1, { x: -1.3, z: -3.6, yaw: 0 }); };
+  goLevel(() => {
+    ROOM.kind = 'stairs'; ROOM.box = { x0: -1.5, x1: 1.5, z0: -4.2, z1: 4.2 }; const H = 3.2, r = mulberry(b.bi + f);
+    roomShell(b.bi * 3 + f, '#8a8a86', '#c8c8c0', { front: 'wall', door: 'steel', H: 6.2, floor: 'concrete', lights: false, trim: '#5a5e64' });
+    addSteps(0, -1.9, 0, 1, 5.0, 2.9, H, '#9a9a96'); addFlight(0, -1.9, 0, 1, 5.0, 2.98, H, above); ixBox(3, 0.02, 1.2, '#9a9a96', 0, H, 3.65, false);
+    // a door at the head, lights, pipes, the floor painted on the wall
+    ixBox(1.0, 2.1, 0.05, '#6a7076', 0, H + 1.05, 4.17, false, 0.35); RP('steel').box(0.7, 0.05, 0.05, 0, H + 1.0, 4.1); ixSign([String(f + 1)], 0.5, 0.5, '#c8c8c0', '#2a5a8a', 1.0, H + 1.7, 4.17); ixSign([f <= 1 ? 'L' : String(f)], 0.6, 0.6, '#c8c8c0', '#2a5a8a', -1.48, 1.9, -3.0, Math.PI / 2);
+    for (const [y, z, x] of [[2.9, -3, -1.45], [5.4, 2, 1.45]]) { roomAdd(new THREE.BoxGeometry(0.06, 0.12, 1.1), rmGlow('#eaf2ff', composer ? 2.6 : 1), x, y, z); rmLamp(x * 0.8, y - 0.1, z, '#e8f0ff', 6); }
+    for (const x of [-1.42, -1.3]) RP('steel').cyl(0.035, 0.035, 6.2, x, 3.1, 4.1); for (const s of [-1, 1]) { RP('dark')(new THREE.BoxGeometry(0.045, 0.045, Math.hypot(5, H)).rotateX(-Math.atan2(H, 5)).toNonIndexed(), s * 1.42, H / 2 + 0.95, 0.6); } void r;
+  }, null, below);
+  if (down) { const F = ROOM.flights[0]; FOOT.z = F.z + F.len - 0.7; FOOT.ry = (F.len - 0.7) / F.len * F.H; FOOT.yaw = FOOT.camYaw = Math.PI; }
+  sfx.thump && sfx.thump(0.3); popup(down ? `Stairs down to ${f <= 1 ? 'the lobby' : 'floor ' + f}` : `Stairs up to floor ${f + 1}`, '');
 }
 // a floor: a corridor from the elevator, doors down both sides
 function buildHall(b, f) {
   ROOM.kind = 'hall'; ROOM.box = { x0: -2.4, x1: 2.4, z0: -5, z1: 19 };
   const r = mulberry(b.bi * 131 + f), { x0, x1, z0, z1 } = ROOM.box;
-  roomShell(b.bi * 100 + f, lvPick(r, ['#5a4a5a', '#3a4a5a', '#6a5a4a', '#4a3a3a']), lvPick(r, ['#e8e2d4', '#d8d4c8', '#c8ccc8', '#e0d4c0']), { front: 'wall', door: 'steel', H: 2.9, floor: 'carpet', glow: 0.4, lights: '#fff4e0' });
+  roomShell(b.bi * 100 + f, lvPick(r, ['#5a4a5a', '#3a4a5a', '#6a5a4a', '#4a3a3a']), lvPick(r, ['#e8e2d4', '#d8d4c8', '#c8ccc8', '#e0d4c0']), { front: 'wall', door: 'steel', H: 2.9, floor: 'carpet', glow: 0.4, lights: '#fff4e0', fit: 'down' });
   ixSign([`${f}`], 0.6, 0.4, '#14151a', '#f2efe6', 1.9, 2.2, z0 + 0.03, 0);
   // the window at the far end
   const win = new THREE.MeshBasicMaterial({ color: '#9ec4dc', toneMapped: false }); ROOM.disp.push(win);
@@ -101,6 +161,9 @@ function buildHall(b, f) {
   }
   ixPlant(x0 + 0.4, z1 - 0.5);
   addSpot(0, z0 + 1.1, 'Elevator', () => elevatorMenu(b, f));
+  // the stairwell doors at this end: up, and down
+  const sd = (x, label, act) => { ixBox(0.06, 2.1, 0.95, '#6a7076', x, 1.05, z0 + 1.5, false, 0.35); ixSign([label], 0.5, 0.14, '#1c5a34', '#ffffff', x - Math.sign(x) * 0.04, 2.28, z0 + 1.5, x > 0 ? -Math.PI / 2 : Math.PI / 2); addSpot(x - Math.sign(x) * 0.6, z0 + 1.7, label.toLowerCase().replace('s', 'S'), act); };
+  sd(x0 + 0.03, 'STAIRS DOWN', () => stairFlight(b, f <= 2 ? 1 : f - 1, 1)); if (f < b.floors) sd(x1 - 0.03, 'STAIRS UP', () => stairFlight(b, f, 0));
   // a neighbour in the corridor now and then
   if (r() < 0.4) addRoomPerson(7100 + b.bi + f, (r() - 0.5) * 2, 4 + r() * 10, r() * 6, 'resident', r() < 0.5 ? 'Idle_Loop' : 'Idle_Talking_Loop');
 }

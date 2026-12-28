@@ -277,6 +277,11 @@ function groundTilt(x, z, out = _tq) {
 // (vehicles, flagged userData.tilt, also lean with the slope they're on while near the ground)
 const LIFT = { list: [], rot: [], cam: 0, focus: new Set() };
 function liftTilt(o) {
+  // (a train car, at any height: the deck under it follows the ground, so it tips along its length by the ground's fall between its ends)
+  if (o.userData.railLen) {
+    const h = o.userData.railLen / 2, x = o.position.x, z = o.position.z, sx = Math.sin(o.rotation.y) * h, sz = Math.cos(o.rotation.y) * h, a = GH(x + sx, z + sz), b = GH(x - sx, z - sz);
+    LIFT.rot.push(o, o.rotation.x, o.rotation.y, o.rotation.z); o.rotation.x -= Math.atan2(a - b, h * 2); return;
+  }
   if (o.position.y > 3) return;
   LIFT.rot.push(o, o.rotation.x, o.rotation.y, o.rotation.z);
   o.quaternion.premultiply(groundTilt(o.position.x, o.position.z));

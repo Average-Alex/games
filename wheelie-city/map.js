@@ -980,19 +980,21 @@ function* baseSteps(t) {
     // (which sides face a street: the others get no shop windows, fittings.js puts other things there)
     let fronts = null; if (facOn() && !pitched && h > 4) { fronts = new Uint8Array(n); let any = 0; for (let k = 0; k < n; k++) { const k2 = (k + 1) % n, ex = bxs[k2] - bxs[k], ez = bzs[k2] - bzs[k], L = Math.hypot(ex, ez) || 1e-3; if (L < 1.2) { fronts[k] = 2; continue; } const x = (bxs[k] + bxs[k2]) / 2 + ez / L * sgn * 3, z = (bzs[k] + bzs[k2]) / 2 - ex / L * sgn * 3, q = roadQuery(x, z, 26, (e2) => m.eCls[e2] !== 8 && !RC[m.eCls[e2]].path); if (q.e >= 0 && q.d - q.hw < 22) { fronts[k] = 1; any = 1; } } if (!any) fronts.fill(1); }
     let per = 0, longest = 0, li = 0; const runs = facOn() ? facRuns(bxs, bzs, n) : null, seed = runs ? facSeed(b, sgn) : 0;
+    // its form: where it steps in on the way up, and how it ends (massing.js). h0 is where the walls standing on the ground stop
+    const MS = runs && !pitched && !lift && !(fl & 2) ? massing({ b, xs: bxs, zs: bzs, n, sgn, h, style, area: absA, base: Math.max(0, band), cx, cz }) : null, h0 = MS ? MS.tiers[0].top : wallTop, crown = MS ? MS.tiers[MS.tiers.length - 1] : null; if (!MS) MASS.delete(b);
     for (let k = 0; k < n; k++) {
       const k2 = (k + 1) % n, x0 = bxs[k], z0 = bzs[k], x1 = bxs[k2], z1 = bzs[k2], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1e-3;
       const nx = dz / L * sgn, nz = -dx / L * sgn;
-      if (shop && !lift && fronts && !fronts[k]) facWall(W[style], x0, z0, x1, z1, -0.3, band, nx, nz, colMid, runs.at[k], runs.at[k] + L, [runs.len[k], wallTop, seed, band], colDark);
+      if (shop && !lift && fronts && !fronts[k]) facWall(W[style], x0, z0, x1, z1, -0.3, band, nx, nz, colMid, runs.at[k], runs.at[k] + L, [runs.len[k], h0, seed, band], colDark);
       else if (shop && !lift) W.shop.wall(x0, z0, x1, z1, -0.3, band, nx, nz, shopCol, per / 24, (per + L) / 24, 0, 1, shopDark);
-      if (wallTop > band) {
+      if (h0 > band) {
         // darker toward the street (grime and shade), full colour higher up
-        const split = Math.min(wallTop, band + 6), uA = per / texW, uB = (per + L) / texW;
-        if (runs) { const lane = [runs.len[k], wallTop, seed, Math.max(0, band)], a = runs.at[k]; facWall(W[style], x0, z0, x1, z1, band, split, nx, nz, col, a, a + L, lane, shop ? colMid : colDark); if (wallTop > split) facWall(W[style], x0, z0, x1, z1, split, wallTop, nx, nz, col, a, a + L, lane); }
+        const split = Math.min(h0, band + 6), uA = per / texW, uB = (per + L) / texW;
+        if (runs) { const lane = [runs.len[k], h0, seed, Math.max(0, band)], a = runs.at[k]; facWall(W[style], x0, z0, x1, z1, band, split, nx, nz, col, a, a + L, lane, shop ? colMid : colDark); if (h0 > split) facWall(W[style], x0, z0, x1, z1, split, h0, nx, nz, col, a, a + L, lane); }
         else W[style].wall(x0, z0, x1, z1, band, split, nx, nz, col, uA, uB, band / texH, split / texH, shop ? colMid : colDark);
         if (!runs && wallTop > split) W[style].wall(x0, z0, x1, z1, split, wallTop, nx, nz, col, uA, uB, split / texH, wallTop / texH);
       }
-      if (parapet && facOn()) roofEdge(roof, bxs, bzs, k, n, sgn, h, colPar, nx, nz);
+      if (parapet && facOn()) { if (!(MS && (MS.mansard || (MS.tiers.length === 1 && (MS.slant || MS.peak))))) roofEdge(roof, bxs, bzs, k, n, sgn, h0, colPar, nx, nz); }
       else if (parapet) roof.wall(x0, z0, x1, z1, h - 0.05, h + 0.75, nx, nz, colPar, per / 4, (per + L) / 4, 0, 0.2);
       per += L; if (L > longest) { longest = L; li = k; }
     }
@@ -1004,19 +1006,20 @@ function* baseSteps(t) {
       const uc = colDark.clone().multiplyScalar(0.6);
       for (const tri of under) for (const k of [tri[0], tri[2], tri[1]]) roof.v(v2[k].x, lift, v2[k].y, 0, -1, 0, uc, v2[k].x / 6, v2[k].y / 6);
     }
-    if (facOn()) { const I = { b, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, runs, base: Math.max(0, band), fronts, pitched, lift, dome: fl & 2, area: absA, cx, cz, obs: lineObs }; fitBuilding(t.fits || (t.fits = []), tags, I); roofPlant(W, roof, I, seed); }
-    if (kit) buildParts(kit, { b, fronts, ads: adB, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, pitched, lift, runs, base: Math.max(0, band), dome: fl & 2, area: absA, cx, cz });          // the pieces that make a front of it (modular.js)
+    if (facOn()) { const I = { b, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, runs, base: Math.max(0, band), fronts, pitched, lift, dome: fl & 2, area: absA, cx, cz, obs: lineObs, h0, crown, flatTop: !(MS && (MS.slant || MS.peak)) }; fitBuilding(t.fits || (t.fits = []), tags, I); if (I.flatTop) roofPlant(W, roof, crown ? { ...I, xs: crown.xs, zs: crown.zs } : I, seed); if (MS) { buildRelief(W, roof, I, MS, seed); buildMass(W, roof, tiles, I, MS, seed, _msC.set('#8d8f90').multiplyScalar(0.8 + hash2(b, 4) * 0.35)); } }
+    if (kit) buildParts(kit, { b, fronts, ads: adB, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, pitched, lift, runs, base: Math.max(0, band), dome: fl & 2, area: absA, cx, cz, h0, crown, flatTop: !(MS && (MS.slant || MS.peak)) });          // the pieces that make a front of it (modular.js)
     // Vegas: neon bands round the crown of the resort towers and the casino roofs, light strips up tower corners
     if (neon && !pitched && style !== 'house' && (h >= 30 || (absA > 2500 && h >= 9))) {
       const nc = NEON_COL[Math.floor(hash2(b, 61) * NEON_COL.length)], tall = h >= 60;
       for (let k = 0; k < n; k++) {
         const k2 = (k + 1) % n, L = Math.hypot(bxs[k2] - bxs[k], bzs[k2] - bzs[k]); if (L < 2) continue;
-        const nx = (bzs[k2] - bzs[k]) / L * sgn, nz = -(bxs[k2] - bxs[k]) / L * sgn, o = 0.12;
+        const nx = (bzs[k2] - bzs[k]) / L * sgn, nz = -(bxs[k2] - bxs[k]) / L * sgn, o = 0.12, cX = crown ? crown.xs : bxs, cZ = crown ? crown.zs : bzs;
         const x0 = bxs[k] + nx * o, z0 = bzs[k] + nz * o, x1 = bxs[k2] + nx * o, z1 = bzs[k2] + nz * o;
-        neon.wall(x0, z0, x1, z1, h - 1.5, h - 0.6, nx, nz, nc);
-        if (tall) neon.wall(x0, z0, x1, z1, h - 4.2, h - 3.7, nx, nz, nc);
+        const a0 = cX[k] + nx * o, b0 = cZ[k] + nz * o, a1 = cX[k2] + nx * o, b1 = cZ[k2] + nz * o;
+        neon.wall(a0, b0, a1, b1, h - 1.5, h - 0.6, nx, nz, nc);
+        if (tall) neon.wall(a0, b0, a1, b1, h - 4.2, h - 3.7, nx, nz, nc);
         if (!tall && h < 30) neon.wall(x0, z0, x1, z1, 5.2, 5.6, nx, nz, nc);
-        if (tall && L > 6 && n <= 12) { const w = 0.7 / L; neon.wall(x0, z0, x0 + (x1 - x0) * w, z0 + (z1 - z0) * w, 6, h - 4.2, nx, nz, nc); }
+        if (tall && L > 6 && n <= 12) { const w = 0.7 / L; neon.wall(x0, z0, x0 + (x1 - x0) * w, z0 + (z1 - z0) * w, 6, Math.min(h0, h - 4.2), nx, nz, nc); }
       }
     }
     const rc = new THREE.Color(facOn() && style !== 'house' && style !== 'industrial' ? ['#8d8f90', '#b9b6ae', '#77736c', '#a39c90'][Math.floor(hash2(b, 9) * 4)] : style === 'house' ? (C.trees === 'palms' ? (hash2(b, 9) < 0.6 ? '#d0785a' : '#9a7a66') : (hash2(b, 9) < 0.5 ? '#70727a' : '#8a6a5c')) : style === 'industrial' ? '#c8ccd0' : '#a8aaac').multiplyScalar(0.8 + hash2(b, 4) * 0.35);
@@ -1057,9 +1060,10 @@ function* baseSteps(t) {
       for (let k = 0; k < n; k++) v2.push(new THREE.Vector2(bxs[k], bzs[k]));
       let faces;
       try { faces = THREE.ShapeUtils.triangulateShape(v2, []); } catch { faces = []; }
-      for (const f of faces) for (const k of f) roof.v(v2[k].x, h, v2[k].y, 0, 1, 0, rc, v2[k].x / 6, v2[k].y / 6);
+      if (!(MS && MS.tiers.length === 1 && (MS.slant || MS.peak))) for (const f of faces) for (const k of f) roof.v(v2[k].x, MS ? h0 : h, v2[k].y, 0, 1, 0, rc, v2[k].x / 6, v2[k].y / 6);
+      if (MS && MS.tiers.length > 1 && !MS.slant && !MS.peak) { v2.length = 0; for (let k = 0; k < n; k++) v2.push(new THREE.Vector2(crown.xs[k], crown.zs[k])); try { for (const f of THREE.ShapeUtils.triangulateShape(v2, [])) for (const k of f) roof.v(v2[k].x, h, v2[k].y, 0, 1, 0, rc, v2[k].x / 6, v2[k].y / 6); } catch { /* an odd outline goes without a lid */ } }
       // rooftop plant on bigger flat roofs: lift housing, AC units
-      if (absA > 250 && style !== 'house' && !(fl & 2) && insideBuilding(b, cx, cz, 0) && !(facOn() && h > 45)) {
+      if (absA > 250 && style !== 'house' && !(fl & 2) && insideBuilding(b, cx, cz, 0) && !(facOn() && h > 45) && !(MS && (MS.peak || MS.slant || (MS.tiers.length > 1 && !inOutline(crown.xs, crown.zs, cx, cz))))) {
         const ang = Math.atan2(bzs[1] - bzs[0], bxs[1] - bxs[0]), rcol = facOn() ? col.clone().multiplyScalar(0.8) : new THREE.Color('#9a9c9e'), hd = 3 + hash2(b, 52) * 3, hw = 4 + hash2(b, 51) * 3;
         box(cx, cz, hw, hd, h, h + (facOn() ? 2.7 : 2.2) + hash2(b, 53) * 1.5, ang, rcol);
         if (facOn()) { const F = t.fits, o = hd / 2 + 0.05, ux = Math.cos(ang), uz = Math.sin(ang), at = (s, q) => [cx + ux * s - uz * q, cz + uz * s + ux * q], [dx, dz] = at(-hw * 0.2, o), [ax, az] = at(hw * 0.28, o + 0.16), y = Math.atan2(-uz, ux); F.push(['door', dx, h, dz, y, 0.78, null], ['ac', ax, h, az, y, 1.1, null], ['fan', ...((p) => [p[0], h + 2, p[1]])(at(hw * 0.28, o)), y, 1.2, null]); }          // (the way out onto the roof)
@@ -1145,20 +1149,11 @@ function* baseSteps(t) {
     const strip = (o, w, c) => { track.v(x0 + nx * (o - w), ty0, z0 + nz * (o - w), 0, 1, 0, c); track.v(x1 + nx * (o - w), ty1, z1 + nz * (o - w), 0, 1, 0, c); track.v(x1 + nx * (o + w), ty1, z1 + nz * (o + w), 0, 1, 0, c); track.v(x0 + nx * (o - w), ty0, z0 + nz * (o - w), 0, 1, 0, c); track.v(x1 + nx * (o + w), ty1, z1 + nz * (o + w), 0, 1, 0, c); track.v(x0 + nx * (o + w), ty0, z0 + nz * (o + w), 0, 1, 0, c); };
     strip(0, 1.5, ballast); strip(0.72, 0.05, steel); strip(-0.72, 0.05, steel);
     if (h0 > 0.4 || h1 > 0.4) {
-      // single-track guideway: sides and underside (the deck is the track bed above)
-      // single-track box girder: sides with a parapet lip, underside
-      const w = 1.9, a0 = Math.max(0, h0), a1 = Math.max(0, h1), D = 1.7;
-      for (const s of [-1, 1]) quad(rail, x0 + nx * w * s, z0 + nz * w * s, x1 + nx * w * s, z1 + nz * w * s, a0 - D, a1 - D, a0 + 0.55, a1 + 0.55, nx * s, 0, nz * s);
-      rail.v(x0 - nx * w, a0 - D, z0 - nz * w, 0, -1, 0); rail.v(x1 + nx * w, a1 - D, z1 + nz * w, 0, -1, 0); rail.v(x1 - nx * w, a1 - D, z1 - nz * w, 0, -1, 0);
-      rail.v(x0 - nx * w, a0 - D, z0 - nz * w, 0, -1, 0); rail.v(x0 + nx * w, a0 - D, z0 + nz * w, 0, -1, 0); rail.v(x1 + nx * w, a1 - D, z1 + nz * w, 0, -1, 0);
-      // round piers every 25 m with a cap under the girder (and short stubs where the ramp is low)
+      // (the girder, the rails on it and its piers: trains.js)
+      const D = 1.7; guideway(rail, track, x0, z0, x1, z1, nx, nz, Math.max(0, h0), Math.max(0, h1));
       for (let s = Math.ceil(ln.cs[i] / 25) * 25; s < ln.cs[i + 1]; s += 25) {
-        const f = (s - ln.cs[i]) / L, hh = h0 + (h1 - h0) * f; if (hh < D + 0.3) continue;
-        const px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f, r = 0.9, SEG = 12, top = hh - D - 0.7;
-        for (let k = 0; k < SEG; k++) { const b0 = k / SEG * TAU, b1 = (k + 1) / SEG * TAU, c0 = Math.cos(b0), s0 = Math.sin(b0), c1 = Math.cos(b1), s1 = Math.sin(b1); rail.wall(px + c0 * r, pz + s0 * r, px + c1 * r, pz + s1 * r, 0, Math.max(0.1, top), (c0 + c1) / 2, (s0 + s1) / 2); }
-        // pier cap: a block across the track direction
-        const ux = (x1 - x0) / L, uz = (z1 - z0) / L, cw = 2.6, cd = 0.8, C4 = [[-cw, -cd], [cw, -cd], [cw, cd], [-cw, cd]].map(([a, bb]) => [px + nx * a + ux * bb, pz + nz * a + uz * bb]);
-        for (let k = 0; k < 4; k++) { const [qx0, qz0] = C4[k], [qx1, qz1] = C4[(k + 1) % 4], ql = Math.hypot(qx1 - qx0, qz1 - qz0) || 1; rail.wall(qx0, qz0, qx1, qz1, Math.max(0, top), hh - D, (qz1 - qz0) / ql, -(qx1 - qx0) / ql); }
+        const f = (s - ln.cs[i]) / L, hh = h0 + (h1 - h0) * f; if (hh < D + 0.5) continue;
+        const px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f; guidePier(rail, px, pz, (x1 - x0) / L, (z1 - z0) / L, nx, nz, hh);
         obs.push([px, pz, 1.0, 'Hit a pillar']);
       }
     }

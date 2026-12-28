@@ -6,9 +6,9 @@ const VOICE = { idx: null, buf: {}, want: {}, live: [], chatT: 6, subs: store.ge
 const subsEl = document.createElement('div'); subsEl.id = 'subs'; subsEl.hidden = true; (document.querySelector('#stage') || document.body).append(subsEl);
 { const s = document.querySelector('#subsSel'); if (s) { s.value = VOICE.subs ? 'on' : 'off'; s.addEventListener('change', () => { VOICE.subs = s.value === 'on'; store.set('wc-subs', s.value); }); } }
 function voiceLoad(k) {
-  if (!VOICE.want.idx) VOICE.want.idx = fetch('wheelie-city/assets/voice/voices.json?v=1').then((r) => (r.ok ? r.json() : null)).then((j) => { VOICE.idx = j; }).catch(() => {});
+  if (!VOICE.want.idx) VOICE.want.idx = fetch('wheelie-city/assets/voice/voices.json?v=2').then((r) => (r.ok ? r.json() : null)).then((j) => { VOICE.idx = j; }).catch(() => {});
   if (!k || VOICE.want[k]) return VOICE.want[k] || VOICE.want.idx;
-  return (VOICE.want[k] = fetch(`wheelie-city/assets/voice/${k}.mp3?v=1`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then((a) => sfx.decode(a)).then((b) => { if (b) VOICE.buf[k] = b; else delete VOICE.want[k]; }).catch(() => {}));
+  return (VOICE.want[k] = fetch(`wheelie-city/assets/voice/${k}.mp3?v=2`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then((a) => sfx.decode(a)).then((b) => { if (b) VOICE.buf[k] = b; else delete VOICE.want[k]; }).catch(() => {}));
 }
 const _vcP = new THREE.Vector3();
 // whose voice: police have their own; everyone else keeps the one they were given, a little higher or lower each

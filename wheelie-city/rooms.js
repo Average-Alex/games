@@ -137,7 +137,7 @@ function roomShell(seed, floorCol, wallCol, opts = {}) {
   const fk = opts.floor || (ROOM.kind === 'store' ? 'tiles' : 'planks'), F = FLOOR_SCAN[fk === 'planks' && rnd() < 0.5 ? 'oak' : fk === 'tiles' && shop && rnd() < 0.35 ? 'terrazzo' : fk];
   const fl = roomAdd(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), scanMat(F[0], { s: F[1], col: floorCol, keep: F[2], gl: F[3], wear: 1, n: 0.8, vary: rnd() * 9 }), cx, 0, cz); fl.receiveShadow = true;
   const ceil = opts.ceil || (shop && ['store', 'eatery', 'clothes'].includes(ROOM.kind) && !opts.dark ? 'grid' : 'plain');
-  roomAdd(new THREE.PlaneGeometry(W, D).rotateX(Math.PI / 2), scanMat('in_wall', { s: 2.4, col: opts.ceiling || (ceil === 'open' ? '#3a3c3e' : '#e6e4de'), keep: 0, gl: 0.8, n: 0.3, grid: ceil === 'grid' }), cx, H, cz);
+  ROOM.ceil = roomAdd(new THREE.PlaneGeometry(W, D).rotateX(Math.PI / 2), scanMat('in_wall', { s: 2.4, col: opts.ceiling || (ceil === 'open' ? '#3a3c3e' : '#e6e4de'), keep: 0, gl: 0.8, n: 0.3, grid: ceil === 'grid' }), cx, H, cz);
   const wm = scanMat('in_wall', { s: 2.6, col: wallCol, keep: 0.02, gl: opts.dark ? 1.3 : 1, n: 0.5, wear: 0.4, vary: rnd() * 7 });
   const wall = (w, h, m, x, y, z, ry) => { const me = roomAdd(new THREE.PlaneGeometry(w, h), m, x, y, z); me.rotation.y = ry; me.receiveShadow = true; return me; };
   wall(W, H, wm, cx, H / 2, z1, Math.PI); wall(D, H, wm, x0, H / 2, cz, Math.PI / 2); wall(D, H, wm, x1, H / 2, cz, -Math.PI / 2);
@@ -172,7 +172,7 @@ function roomShell(seed, floorCol, wallCol, opts = {}) {
   ROOM.doorOpen = 1; ROOM.doorT = 1.2;            // (you've just come through it: it starts open and swings shut)
   ROOM.anim.push((d) => {
     ROOM.doorT -= d;
-    const near = Math.hypot(FOOT.x, FOOT.z - ROOM.box.z0) < 2.6 || ROOM.doorT > 0;
+    const near = !ROOM.shut && (Math.hypot(FOOT.x, FOOT.z - ROOM.box.z0) < 2.6 || ROOM.doorT > 0);
     const was = ROOM.doorOpen; ROOM.doorOpen = clamp(ROOM.doorOpen + (near ? d * 3 : -d * 2), 0, 1);
     if (was === 0 && ROOM.doorOpen > 0 && style === 'steel') sfx.pop && sfx.pop();
     const e = ROOM.doorOpen * ROOM.doorOpen * (3 - 2 * ROOM.doorOpen);

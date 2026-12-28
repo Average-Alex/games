@@ -105,7 +105,7 @@ function pedPlace(p) {
 }
 function updatePeds(d) {
   if (!MAP) return;
-  updateCalls(d); crowdSteer(d);
+  updateCalls(d); crowdSteer(d); comingAt();
   const want = peds.length, bx = S.x, bz = S.z, fx = Math.sin(S.psi), fz = Math.cos(S.psi);
   let active = 0;
   for (const p of peds) {
@@ -159,21 +159,15 @@ function updatePeds(d) {
       continue;
     }
     // look out for the bike: step aside if it's coming at you
-    const rx = p.x - bx, rz = p.z - bz, closing = -(rx * fx + rz * fz) < 0;
-    if (!S.crashed && S.v > 3 && dist < 8 && closing) {
-      const lat = -rx * fz + rz * fx, away = lat >= 0 ? 1 : -1;
-      const nx = -Math.cos(p.yaw), nz = Math.sin(p.yaw);   // ped's right in world
-      void nx; void nz;
-      p.dodge += clamp(away * 1.8 * p.side - p.dodge, -d * 6, d * 6);
-      if (!p.yelled && dist < 5) { p.yelled = true; if (Math.random() < 0.4) say(p, pick(Math.random, PED_DODGE), false); }
-    } else { if (p.parent || p.idle > 0) p.dodge *= Math.exp(-d * 0.8); else crowdStep(p, d); if (dist > 12) p.yelled = false; }
+    if (dodgeStep(p, d, dist)) { /* jumping out of the way */ }
+    else { if (p.parent || p.idle > 0) p.dodge *= Math.exp(-d * 0.8); else crowdStep(p, d); if (dist > 12) p.yelled = false; }
     // walk the sidewalk, turning at junctions (a child keeps to their parent's side)
     // (round a corner: what's left of the way over to the new pavement, walked off at their own pace)
     if (p.jx || p.jz) { const j = Math.hypot(p.jx, p.jz), k = Math.max(0, j - p.v * 1.15 * d) / j; p.wx = -p.jx / j * p.v * 1.2; p.wz = -p.jz / j * p.v * 1.2; p.jx *= k; p.jz *= k; if (j < 0.1) p.jx = p.jz = p.wx = p.wz = 0; }
     if (p.parent) kidFollow(p);
     else if (p.mate && mateFollow(p)) { /* beside their friend */ }
     else if (p.idle > 0) p.idle -= d;
-    else {
+    else if (!(p.leapT > 0)) {
       p.s += p.v * (p.slow || 1) * p.dir * d * (p.jx || p.jz ? 0.35 : 1);
       const L = MAP.eLen[p.e];
       if (p.s > L || p.s < 0) {
@@ -196,14 +190,14 @@ function updatePeds(d) {
     if (buildingAt(p.x, p.z, 0.15) >= 0) { p.dir = -p.dir; p.s += p.dir * 0.5; pedPlace(p); }
     // walk cycle: stride and arm swing grow with pace, hips sway and the shoulders counter-twist; standing still,
     // people are on their phone, texting, arms folded, or watching (and filming) whatever just happened
-    const walking = p.idle <= 0;
+    const leap = p.leapT > 0, walking = p.idle <= 0 || leap;
     p.phase += (walking ? p.v * 5.2 : 0) * d;
     p.breath = (p.breath || 0) + d;
     const sw = walking ? Math.sin(p.phase) : 0, amp = 0.38 + p.v * 0.14;
     if (p.model) {
       // real animation clips: walking (brisk walkers jog), standing about, chatting on the phone, and the odd dancer
       const m = p.model;
-      if (walking) personPlay(m, p.v > 1.55 ? 'Jog_Fwd_Loop' : p.busy === 'phone' ? 'Walk_Formal_Loop' : 'Walk_Loop', 0.3, (p.v > 1.55 ? p.v / 3.2 : p.v / 1.3) / (m.stride || m.size || 1));
+      if (walking) personPlay(m, leap ? 'Jog_Fwd_Loop' : p.v > 1.55 ? 'Jog_Fwd_Loop' : p.busy === 'phone' ? 'Walk_Formal_Loop' : 'Walk_Loop', 0.3, (leap ? 1.35 : p.v > 1.55 ? p.v / 3.2 : p.v / 1.3) / (m.stride || m.size || 1));
       else personPlay(m, p.pose === 'phone' ? (m.folk ? 'Phone_Loop' : 'Idle_Talking_Loop') : p.pose === 'text' ? (m.folk ? 'Text_Loop' : 'Idle_Talking_Loop') : p.watch && m.folk && S.theta > 0.3 ? 'Cheer_Loop' : p.dance ? 'Dance_Loop' : 'Idle_Loop', 0.4, 1);
       // animate the ones near you every frame, the far ones less often
       p.animT = (p.animT || 0) + d;
@@ -234,27 +228,54 @@ function updatePeds(d) {
   }
   if (active < want && Math.random() < d * 4) { const p = peds.find((x) => !x.on && !x.kid) || peds.find((x) => !x.on); if (p) spawnPed(p); }
 }
+// something coming at them fast (your bike, your car, or you at a run): out of its way, along or across the pavement,
+// whichever gets them clear, the side they're already nearer to. (true: they're busy doing that)
+const COMING = { x: 0, z: 0, vx: 0, vz: 0, v: 0, w: 0 };
+function comingAt() {
+  const T = COMING, F = FOOT; T.v = 0;
+  if (F.on) { if (F.store || F.air) return T; if (F.car) { const D = DRIVE; T.x = F.car.x; T.z = F.car.z; T.vx = Math.sin(D.yaw) * D.v; T.vz = Math.cos(D.yaw) * D.v; T.w = (F.car.T.W || 1.9) / 2 + 0.9; } else { if (F.v < 2.6) return T; T.x = F.x; T.z = F.z; T.vx = Math.sin(F.yaw) * F.v; T.vz = Math.cos(F.yaw) * F.v; T.w = 0.75; } }
+  else { if (S.crashed || S.riding || (S.y || 0) > 2.2) return T; T.x = S.x; T.z = S.z; T.vx = Math.sin(S.psi) * S.v; T.vz = Math.cos(S.psi) * S.v; T.w = 1.25; }
+  T.v = Math.hypot(T.vx, T.vz); return T;
+}
+function dodgeStep(p, d, dist) {
+  p.leapT = Math.max(0, (p.leapT || 0) - d);
+  const T = COMING; if (dist > 45 || T.v < 2.4) return p.leapT > 0;
+  const ux = T.vx / T.v, uz = T.vz / T.v, rx = p.x - T.x, rz = p.z - T.z, ahead = rx * ux + rz * uz; if (ahead < -1.2 || ahead > T.v * 1.9 + 2.5) return p.leapT > 0;
+  const lx = rx - ux * ahead, lz = rz - uz * ahead, miss = Math.hypot(lx, lz), room = T.w + 0.55; if (miss > room) return p.leapT > 0;
+  // (they hear it a second or two off; the slow and the distracted a bit later)
+  if (p.leapT <= 0 && ahead > T.v * (p.busy === 'phone' || p.pose === 'text' ? 1.15 : 1.75) + 1.5) return false;
+  edgePoint(p.e, p.s, EP); const nx = -EP.tz, nz = EP.tx, cross = Math.abs(ux * EP.tz - uz * EP.tx);          // (cross: 0 along the street, 1 straight across it)
+  if (p.leapT <= 0) { p.leapN = lx * nx + lz * nz >= 0 ? 1 : -1; p.leapS = lx * EP.tx + lz * EP.tz >= 0 ? 1 : -1; if (miss < 0.35 && p.off > 1.5) p.leapN = p.side; if (buildingAt(p.x + nx * p.leapN * 1.1, p.z + nz * p.leapN * 1.1, 0.25) >= 0) p.leapN = -p.leapN; }
+  p.leapT = 0.35; const sp = Math.min(4.6, 2.6 + T.v * 0.12) * d, wx = p.x + nx * p.leapN * sp * 4, wz = p.z + nz * p.leapN * sp * 4;
+  if (cross < 0.8 && Math.abs(p.dodge) < 3.4 && buildingAt(wx, wz, 0.2) < 0) { p.dodge += p.leapN * sp; p.lat = p.leapN * 3; }
+  if (cross > 0.45) { p.s = clamp(p.s + p.leapS * sp, 0.3, MAP.eLen[p.e] - 0.3); if (cross >= 0.8) p.dir = p.leapS; }
+  if (!p.yelled && ahead < 9) { p.yelled = true; if (Math.random() < 0.45) say(p, pick(Math.random, PED_DODGE), false); }
+  return true;
+}
 function snapPed(p) {
   const q = roadQuery(p.x, p.z, 30, pedEdge);
   if (q.e < 0) { p.on = false; p.g.visible = false; return; }
   p.e = q.e; p.s = q.s; p.dodge = 0; p.idle = 2; p.mate = null; p.jx = p.jz = p.wx = p.wz = p.lat = 0;
   const R = RC[MAP.eCls[q.e]]; p.off = R.path ? 0 : MAP.eHW[q.e] + 1.4; p.side = q.side;
 }
-function hitPed(p) {
-  const fx = Math.sin(S.psi), fz = Math.cos(S.psi), v = S.v;
+// knocked flying by a vehicle going (fx, fz) at v
+function runDown(p, fx, fz, v) {
   p.knock = { vx: fx * v * 0.75 + (Math.random() - 0.5) * 2, vz: fz * v * 0.75 + (Math.random() - 0.5) * 2, vy: 2 + v * 0.18, y: 0.1, rot: 0, spin: -(4 + v * 0.5), down: 0 };
   p.hitCd = 4;
   sfx.bodyHit(Math.min(1.2, v / 10)); flash(0.35); S.shake = Math.max(S.shake, reduceMotion ? 0 : 0.2);
   // they're hurt, more the faster you were going, and bleed (a hard hit can kill: they don't get up)
-  p.hp = (p.hp ?? 100) - (12 + v * 6);
-  bloodHit(p, p.g.position.y || 0, S.x - fx, S.z - fz, 'car'); p.bleedT = Math.max(p.bleedT || 0, 20);
+  p.hp = (p.hp ?? 100) - (10 + v * 9); p.idle = 0; p.leapT = 0;
+  bloodHit(p, p.g.position.y || 0, p.x - fx, p.z - fz, 'car'); p.bleedT = Math.max(p.bleedT || 0, 20);
   say(p, pick(Math.random, PED_HURT), false);
   popup(p.hp <= 0 ? 'Hit a pedestrian · they’re not moving' : 'Hit a pedestrian', 'bad');
-  reportCrime(p.x, p.z, 1.2, true, { outside: true });     // (a crash is loud: anyone round about hears it)
-  // and you go down too: anything faster than a walk throws you off
-  if (v > 3.5) crash('Hit a pedestrian', 'pole');
-  else S.v *= 0.3;
 }
+function hitPed(p) {
+  const v = S.v; runDown(p, Math.sin(S.psi), Math.cos(S.psi), v);
+  reportCrime(p.x, p.z, 1.2, true, { outside: true });     // (a crash is loud: anyone round about hears it)
+  bikeBump(v);
+}
+// what hitting somebody does to you: it knocks the speed off and the bike about; you hold on to it
+function bikeBump(v) { S.v *= v < 3.5 ? 0.4 : 0.72; S.wob += (Math.random() - 0.5) * Math.min(4, v * 0.25); S.steer += (Math.random() - 0.5) * 0.08; }
 // standing poses: [left arm forward, left arm out, right arm forward, right arm out] (radians)
 const IDLE_POSES = ['phone', 'text', 'text', 'fold', 'stand', 'stand'];
 const IDLE_ARMS = { stand: [0.04, 0.08, 0.04, -0.08], phone: [0.04, 0.08, -1.25, 0.32], text: [-1.15, -0.3, -1.15, 0.3], fold: [-0.75, -0.75, -0.75, 0.75], film: [-1.55, -0.15, -1.55, 0.15] };

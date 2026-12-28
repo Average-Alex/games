@@ -233,12 +233,14 @@ function footStep(d) {
   if (F.car || F.air || F.store) F.vb = null;
   if (F.car) { driveStep(d); syncPlayerState(); return; }
   if (F.air) { airStep(d); if (F.air) syncPlayerState(); return; }
+  // on your way through a door (doors.js), or the first steps inside
+  if (F.entering) { doorWalk(d); syncPlayerState(); return; }
   // movement, relative to where the camera looks
   const fw = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), st = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const aimed = F.aiming && isGun(F.weapon);
   let want = 0, dir = F.yaw;
-  F.back = false;
+  F.back = false; if (F.walkIn > 0) F.walkIn = F.store && !fw && !st ? F.walkIn - d : 0;
   if (aimed) {
     // aiming: strafe relative to the camera, facing where you aim
     if (fw || st) {
@@ -253,6 +255,7 @@ function footStep(d) {
     if (fw > 0) want = sprint ? 6.2 : 3.3;
     else if (fw < 0) { want = 1.6; dir = F.yaw + Math.PI; F.back = true; }
     if (fw >= 0) dir = F.yaw;
+    if (F.walkIn > 0) want = 1.5;
   }
   const up = !!(F.vb && F.vb.air); if (up) want = F.fallV ? 0 : Math.min(want, 2) * 0.6 + (F.jumpV || 0) * 0.8;      // (in the air you keep the speed you jumped with)
   F.v += (want - F.v) * Math.min(1, d * (want > F.v ? 6 : 10));
@@ -263,8 +266,9 @@ function footStep(d) {
   else if (!footBlocked(nx, F.z)) F.x = nx;
   else if (!footBlocked(F.x, nz)) F.z = nz;
   else F.v *= 0.5;
-  if (!F.store) {
-    const q = roadQuery(F.x, F.z, 14), gy = q.in ? roadY(RC[MAP.eCls[q.e]].rank) : (q.e >= 0 && q.d < q.hw + 2.6 && RC[MAP.eCls[q.e]].walk) ? CURB : 0;
+  if (F.store) F.ry = stairStep(d);
+  else {
+    F.ry = 0; const q = roadQuery(F.x, F.z, 14), gy = q.in ? roadY(RC[MAP.eCls[q.e]].rank) : (q.e >= 0 && q.d < q.hw + 2.6 && RC[MAP.eCls[q.e]].walk) ? CURB : 0;
     footFall(d, gy);                        // gravity: jumps, roof edges, falls, the parachute (physics.js)
   }
   // attacks
@@ -301,7 +305,7 @@ function syncPlayerState() {
   S.v = 0; S.thr = 0; S.skid = 0; S.burnSpin = 0;
   if (FOOT.y > 1.8 && !FOOT.car && !FOOT.air && !FOOT.store) S.y = FOOT.y;
   const fig = FOOT.fig;
-  if (FOOT.store) { fig.g.position.set(FOOT.x, STORE_Y, FOOT.z); }
+  if (FOOT.store) { fig.g.position.set(FOOT.x, STORE_Y + (FOOT.ry || 0), FOOT.z); }
   else fig.g.position.set(FOOT.x, FOOT.y, FOOT.z);
   fig.g.rotation.y = FOOT.yaw;
   // the weapon points where you face: level and up/down with the view when aiming, a bit low otherwise
@@ -312,7 +316,7 @@ function footHurt(dmg, why, vx = 0, vz = 0) {
   const soak = Math.min(FOOT.armor, dmg * 0.7); FOOT.armor -= soak; dmg -= soak; if (soak) saveGuns();
   FOOT.hp -= dmg; FOOT.hurtCd = 0.8;
   screenBlood(0.3 + dmg / 50);
-  if (dmg > 3) spawnBlood(FOOT.x, (FOOT.store ? STORE_Y : FOOT.y) + 1.2, FOOT.z, vx ? Math.sign(vx) * 0.5 : Math.random() - 0.5, vz ? Math.sign(vz) * 0.5 : Math.random() - 0.5, Math.min(30, 6 + dmg));
+  if (dmg > 3) spawnBlood(FOOT.x, (FOOT.store ? STORE_Y + (FOOT.ry || 0) : FOOT.y) + 1.2, FOOT.z, vx ? Math.sign(vx) * 0.5 : Math.random() - 0.5, vz ? Math.sign(vz) * 0.5 : Math.random() - 0.5, Math.min(30, 6 + dmg));
   sfx.bodyHit(Math.min(1, dmg / 40)); flash(0.4); S.shake = Math.max(S.shake, 0.25);
   FOOT.x += vx * 0.08; FOOT.z += vz * 0.08;
   if (FOOT.hp <= 0) {
@@ -462,42 +466,6 @@ function shopDirectory(b) {
   storeMenu.hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
 }
-// Outside, a door opens in the wall in front of you, then you go in (and it swings shut behind you when you come out)
-const facadeDoors = [];
-function facadeDoor(x, y, z, yaw, opening, life) {
-  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; scene.add(g);
-  const fm = new THREE.MeshLambertMaterial({ color: '#2a2a2e' }), lm = surfaceFor(new THREE.MeshStandardMaterial({ color: '#5a3e28', roughness: 0.6 }));
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.35, 0.12), fm); frame.position.y = 1.17; g.add(frame);
-  const dark = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.2), new THREE.MeshBasicMaterial({ color: '#0c0c0e' })); dark.position.set(0, 1.1, 0.07); g.add(dark);
-  // (the hinge on the left as you face it; the door swings in, away from you)
-  const hinge = new THREE.Group(); hinge.position.set(-0.55, 0, -0.07); g.add(hinge);
-  const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.05), lm); leaf.position.set(0.55, 1.1, 0); hinge.add(leaf);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), surfaceFor(new THREE.MeshStandardMaterial({ color: '#c8b060', metalness: 1, roughness: 0.3 }))); knob.position.set(0.95, 1.0, -0.05); hinge.add(knob);
-  const D = { g, hinge, t: 0, opening, life, mats: [fm, lm, dark.material, knob.material] };
-  facadeDoors.push(D); sfx.thump && sfx.thump(0.15);
-  return D;
-}
-function updateFacadeDoors(d) {
-  for (let i = facadeDoors.length - 1; i >= 0; i--) {
-    const D = facadeDoors[i]; D.t += d;
-    const k = clamp(D.t / 0.4, 0, 1), e = k * k * (3 - 2 * k), open = D.opening ? e : 1 - clamp((D.t - 0.5) / 0.5, 0, 1);
-    D.hinge.rotation.y = open * 1.5;                    // (swings inward: away from the street)
-    if (D.t > D.life) { scene.remove(D.g); D.g.traverse((o) => o.geometry && o.geometry.dispose()); D.mats.forEach((m) => m.dispose()); facadeDoors.splice(i, 1); }
-  }
-}
-// the point on the wall in front of you, for the door
-function wallPoint() {
-  const fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);
-  let t = 0.2; while (t < 1.6 && buildingAt(FOOT.x + fx * t, FOOT.z + fz * t, 0) < 0) t += 0.05;
-  return { x: FOOT.x + fx * (t - 0.06), z: FOOT.z + fz * (t - 0.06), yaw: FOOT.yaw + Math.PI };
-}
-function openFacadeDoor(b) {
-  if (FOOT.entering) return;
-  const w = wallPoint();
-  facadeDoor(w.x, FOOT.y, w.z, w.yaw, true, 1.2);
-  FOOT.entering = true; FOOT.v = 0;
-  setTimeout(() => { FOOT.entering = false; if (FOOT.on && !FOOT.store && !FOOT.car) enterRoom(b); }, 450);
-}
 // a hold-up: hands up, hands over the cash, then runs
 function robPerson(p) {
   // on the street, not everyone hands it over (fight.js)
@@ -533,10 +501,11 @@ const STORE = ROOM;                                  // (the store test hooks us
 const robbedTills = new Set(), lootedHomes = new Set();
 function roomAdd(geo, mat, x, y, z, solid) { const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); if (mat.isMeshStandardMaterial && geo.type !== 'PlaneGeometry') me.castShadow = me.receiveShadow = !mat.transparent; ROOM.g.add(me); ROOM.disp.push(geo); if (solid) ROOM.solids.push(solid); return me; }
 function clearRoom() {
+  bloodRoomClear(); ROOM.visit = (ROOM.visit || 0) + 1;
   propClear(); ROOM.rp = ROOM.st = ROOM.shade = null;
   if (ROOM.g) { scene.remove(ROOM.g); for (const d of ROOM.disp) d.dispose && d.dispose(); }
   for (const p of ROOM.people) scene.remove(p.g);
-  Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false, stairs: null });
+  Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false, stairs: null, flights: [], sway: 0, shut: false, openCam: false, ceil: null }); FOOT.ry = 0;
   if (typeof FCOPS !== 'undefined') for (const p of FCOPS.slice()) if (p.inRoom) removeFootCop(p);
   ROOM.door.z = ROOM.box.z0 + 0.4;
 }
@@ -629,6 +598,7 @@ function mirrorRoom() {
   ROOM.counter = { x: -ROOM.counter.x, z: ROOM.counter.z };
   if (ROOM.vault) ROOM.vault.x = -ROOM.vault.x;
   if (ROOM.stairs) { ROOM.stairs.x = -ROOM.stairs.x; ROOM.stairs.dx = -ROOM.stairs.dx; }
+  for (const s of ROOM.flights) { s.x = -s.x; s.dx = -s.dx; if (s.hole) s.hole = { x0: -s.hole.x1, x1: -s.hole.x0, z0: s.hole.z0, z1: s.hole.z1 }; }
 }
 function roomHurt(p, dmg, how) {
   if (p.kid) return;
@@ -636,7 +606,7 @@ function roomHurt(p, dmg, how) {
   bloodHit(p, STORE_Y, FOOT.x, FOOT.z, how);
   if (p.hp <= 0) {
     p.dead = true; p.model.cur = null; personPlay(p.model, 'Death01', 0.06); roomCrime();
-    setTimeout(() => bloodPool(p.x - Math.sin(p.yaw) * 0.7, STORE_Y, p.z - Math.cos(p.yaw) * 0.7), 900);
+    const visit = ROOM.visit; setTimeout(() => visit === ROOM.visit && bloodPool(p.x - Math.sin(p.yaw) * 0.7, STORE_Y, p.z - Math.cos(p.yaw) * 0.7), 900);
     return;
   }
   p.model.cur = null; personPlay(p.model, how === 'shot' ? 'Hit_Chest' : 'Hit_Head', 0.06);
@@ -654,14 +624,15 @@ function buildBuildingRoom(b) {
   if (b.type === 'myhome') buildMyHome(b.prop); else if (b.type === 'mall') buildMall(b); else if (b.type === 'tower') buildLobby(b); else if (b.type === 'store') buildStoreRoom(b); else if (typeof buildHouse === 'function') buildHouse(b, b.tier ?? 1); else buildHomeRoom(b);
   if (b.type !== 'mall' && mulberry(b.bi * 97 + 13)() < 0.5) mirrorRoom();          // half the buildings have the layout the other way round
 }
-function enterRoom(b) {
+function enterRoom(b, at) {
   streetSnap();
   clearRoom();
   buildBuildingRoom(b);
   ROOM.door.z = ROOM.box.z0 + 0.4;
   const fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);
-  FOOT.store = { b, name: b.name, kind: b.kind || 'home', type: b.type, bi: b.bi, door: { x: FOOT.x - fx * 0.6, z: FOOT.z - fz * 0.6, yaw: FOOT.yaw + Math.PI }, wall: MAP && !FOOT.store ? wallPoint() : null, y: FOOT.y };
-  FOOT.x = 0; FOOT.z = ROOM.door.z + 0.8; FOOT.yaw = 0; FOOT.camYaw = 0;
+  FOOT.store = { b, name: b.name, kind: b.kind || 'home', type: b.type, bi: b.bi, door: { x: FOOT.x - fx * 0.6, z: FOOT.z - fz * 0.6, yaw: FOOT.yaw + Math.PI }, wall: at || (MAP && !FOOT.store ? wallPoint() : null), y: FOOT.y };
+  if (at) Object.assign(FOOT.store.door, { x: at.x + Math.sin(at.yaw) * 0.9, z: at.z + Math.cos(at.yaw) * 0.9, yaw: at.yaw });
+  FOOT.walkIn = at ? 0.55 : 0; FOOT.x = 0; FOOT.z = ROOM.door.z + (at ? 0.25 : 0.8); FOOT.yaw = 0; FOOT.camYaw = 0;
   camSnap = true;
   if (b.type === 'store') greet();
   if (b.type === 'store') popup(ROOM.kind === 'store' ? `${b.name} · E at the counter, E at a shelf to pocket something` : `${b.name} · walk up to things: the key to press shows over them`, '');
@@ -683,7 +654,7 @@ function homeArrive(name) {
   if (ROOM.wealth != null) popup(`A ${WEALTH_NAME[ROOM.wealth]} family`, '');
 }
 function leaveStore() {
-  const D = FOOT.store.door, W = FOOT.store.wall; if (W) facadeDoor(W.x, FOOT.store.y || 0, W.z, W.yaw, false, 1.1);
+  const D = FOOT.store.door, W = FOOT.store.wall; if (W) streetDoor(W, FOOT.store.b, false, 3);
   FOOT.store = null;
   FOOT.x = D.x; FOOT.z = D.z; FOOT.yaw = D.yaw; FOOT.camYaw = D.yaw;
   clearRoom();
@@ -693,7 +664,8 @@ function leaveStore() {
 function storeBlocked(x, z) {
   const b = ROOM.box;
   if (x < b.x0 + FOOT_R || x > b.x1 - FOOT_R || z > b.z1 - FOOT_R) return true;
-  if (z < b.z0 + FOOT_R) return Math.abs(x) > 1.2;          // the doorway
+  if (z < b.z0 + FOOT_R) return ROOM.shut || Math.abs(x) > 1.2;          // the doorway (a lift's stays shut till it's there)
+  if (stairBlocked(x, z)) return true;
   if (ROOM.solids.some((s) => x > s.x0 - FOOT_R && x < s.x1 + FOOT_R && z > s.z0 - FOOT_R && z < s.z1 + FOOT_R)) return true;
   return ROOM.people.some((p) => !p.dead && Math.hypot(p.x - x, p.z - z) < 0.5);
 }
@@ -786,10 +758,12 @@ function robStore() {
 // the people inside: idle, cowering (crouched, hands up), or down
 function updateRoom(d) {
   if (!FOOT.store) return;
+  roomNotice(d);
   for (const p of ROOM.people) {
     const m = p.model, busy = m.cur && /Hit|Death|Interact/.test(m.cur) && m.actions[m.cur].isRunning();
     // fighting you with their fists (fight.js); someone walking about the shop (shops.js)
     if (p.brawl && !p.dead && typeof roomBrawl === 'function') { roomBrawl(p, d); m.mixer.update(d); continue; }
+    if (roomReact(p, d)) { m.mixer.update(d); continue; }
     if (p.wander && !p.dead && !p.cower && typeof shopperStep === 'function') { shopperStep(p, d); m.mixer.update(d); continue; }
     // a guard once the alarm's gone off, or anyone indoors who's pulled a gun on you
     const guarding = ((p.role === 'guard' && ROOM.alarm) || p.shootBack) && !p.dead;
@@ -846,14 +820,14 @@ function footCamera(dt) {
   const F = FOOT, aimed = F.aiming && isGun(F.weapon);
   // not aiming, the camera swings round behind you as you turn
   if (!aimed) F.camYaw += wrapPi(F.yaw - F.camYaw) * Math.min(1, dt * 7);
-  const baseY = F.store ? STORE_Y : F.y;
+  const baseY = F.store ? STORE_Y + (F.ry || 0) + (ROOM.sway || 0) : F.y;
   const back = aimed ? 1.6 : F.store ? 2.4 : 3.4, side = aimed ? 0.55 : 0.25, up = aimed ? 1.55 : 1.75;
   const cy = Math.cos(F.camPitch), sy = Math.sin(F.camPitch), fx = Math.sin(F.camYaw), fz = Math.cos(F.camYaw), rx = -fz, rz = fx;
   const head = tmp.set(F.x + rx * side, baseY + up, F.z + rz * side);
   let dist = back;
   for (let k = 0.4; k <= back; k += 0.3) {
     const px = head.x - fx * k * cy, pz = head.z - fz * k * cy;
-    if (F.store ? (px < ROOM.box.x0 + 0.2 || px > ROOM.box.x1 - 0.2 || pz > ROOM.box.z1 - 0.2 || pz < ROOM.box.z0 + 0.25) : F.roof ? false : solidBuildingAt(px, pz, 0.2) >= 0) { dist = Math.max(0.5, k - 0.3); break; }
+    if (F.store ? (ROOM.openCam ? pz < ROOM.box.z0 + 0.25 : px < ROOM.box.x0 + 0.2 || px > ROOM.box.x1 - 0.2 || pz > ROOM.box.z1 - 0.2 || pz < ROOM.box.z0 + 0.25 || F.ry > 0.3 && stairCamera(px, head.y + k * sy, pz)) : F.roof ? false : solidBuildingAt(px, pz, 0.2) >= 0) { dist = Math.max(0.5, k - 0.3); break; }
   }
   const want = tmp2.set(head.x - fx * dist * cy, head.y + dist * sy, head.z - fz * dist * cy);
   if (camSnap) camPos.copy(want); else camPos.lerp(want, 1 - Math.exp(-dt * 14));
@@ -896,7 +870,7 @@ function footFrame(dt = 1 / 60) {
   if (typeof missionsFrame === 'function') missionsFrame(dt);
   bleedStep(peds, dt, (p) => p.g.position.y || 0);
   if (FOOT.store) bleedStep(ROOM.people, dt, () => STORE_Y);
-  updateFootCops(dt);
+  updateFootCops(dt); streetReact(dt);
   if (typeof updateParkedAir === 'function') updateParkedAir();
   if (!FOOT.on) { updateFootHud(); setKeyBubble(); return; }
   if (typeof stationWalkIn === 'function') stationWalkIn(dt);        // (walking into a station: transit.js)
@@ -905,7 +879,7 @@ function footFrame(dt = 1 / 60) {
   if (FOOT.store) {
     updateRoom(Math.min(0.05, dt));
     // out the door: back to where you came from (a mall concourse, a corridor) or out on the street
-    if (FOOT.z < ROOM.box.z0 + 0.25) { if (ROOM.back) ROOM.back(); else leaveStore(); }
+    if (FOOT.z < ROOM.box.z0 + 0.25 && !ROOM.shut) { if (ROOM.back) ROOM.back(); else leaveStore(); }
     else if (!FOOT.menu) {
       const p = FOOT.weapon !== 'fists' && nearestPersonInFront(1.8, false), l = !p && nearLoot(), s = nearSpot();
       if (ROOM.hold) kb = ['E', `${ROOM.hold.label} ${Math.round(ROOM.hold.t / ROOM.hold.T * 100)}%`, V(ROOM.hold.x, STORE_Y + 1.8, ROOM.hold.z)];

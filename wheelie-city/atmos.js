@@ -64,8 +64,8 @@ function volFrame(inRoom) {
   U.vS0.value = a; U.vS1.value = b; U.vHas.value.set(a ? 1 : 0, b ? 1 : 0); if (a) U.vM0.value.copy(dirL.shadow.matrix); if (b) U.vM1.value.copy(sunFar.shadow.matrix);
   // how much there is in the air to light up: a little dust on a clear day, more at dawn and dusk and in smoggy cities, a lot in fog and rain
   const el = DAY.dyn ? DAY.el : C.night ? -30 : C.dusk ? 3 : 45, low = 1 - smooth(8, 40, el), dirty = clamp((VIS[cityKey] || 0.0002) / 0.0002, 0.8, 1.8), wet = Math.max(WX.fog, WX.rain * 0.55);
-  U.vDens.value = 0.00075 * dirty * (1 + 1.1 * low) * (1 - wet) + 0.0055 * wet; U.vH.value = lerp(38, 60, wet); U.vY.value = GH(S.x, S.z); U.vFar.value = lerp(260, 200, wet);
-  const sunny = smooth(-1, 6, el) * (1 - 0.9 * WX.cloud) * (1 - 0.8 * WX.rain) * (1 - 0.55 * WX.fog); U.vSun.value.copy(DAY.dyn ? DAY.disc : dirL.color).multiplyScalar(lerp(2.0, 3.4, low) * sunny);
+  U.vDens.value = lerp(0.00075, 0.00105, smooth(-4, 4, el)) * dirty * (1 + 1.1 * low) * (1 - wet) + 0.0055 * wet; U.vH.value = lerp(38, 60, wet); U.vY.value = GH(S.x, S.z); U.vFar.value = lerp(260, 200, wet);
+  const sunny = smooth(-1, 6, el) * (1 - 0.9 * WX.cloud) * (1 - 0.8 * WX.rain) * (1 - 0.55 * WX.fog); U.vSun.value.copy(DAY.dyn ? DAY.disc : dirL.color).multiplyScalar(lerp(2.6, 4.2, low) * sunny);
   // your headlight
   const h = headlight.intensity * smooth(0.3, 2, headlight.intensity); headlight.getWorldPosition(_vv); headlight.target.getWorldPosition(_vq); U.vHP.value.copy(_vv); U.vHD.value.copy(_vq).sub(_vv).normalize();
   U.vHC.value.copy(headlight.color).multiplyScalar(typeof FOOT !== 'undefined' && FOOT.on && !FOOT.car ? 0 : h * 1.5);
@@ -116,10 +116,10 @@ class GlowPass {
 // ---------------------------------------------------------------- 3. colour grading
 // lift colours the shadows, gamma the middle, gain the highlights. The night keeps the look it had.
 const LOOKS = {
-  noon: { lift: [0.0, 0.004, 0.014], gamma: [1.02, 1.0, 0.985], gain: [1.01, 1.0, 0.985] },
-  gold: { lift: [0.004, 0.004, 0.026], gamma: [1.02, 1.0, 0.975], gain: [1.045, 1.0, 0.93] },
-  dawn: { lift: [0.012, 0.006, 0.026], gamma: [1.03, 0.99, 1.0], gain: [1.05, 0.985, 0.95] },
-  dull: { lift: [0.006, 0.01, 0.016], gamma: [0.98, 1.0, 1.02], gain: [0.975, 1.0, 1.02] },
+  noon: { lift: [0.003, 0.01, 0.024], gamma: [1.012, 1.0, 0.995], gain: [1.022, 1.0, 0.985] },
+  gold: { lift: [0.004, 0.005, 0.04], gamma: [1.03, 1.0, 0.97], gain: [1.06, 1.0, 0.915] },
+  dawn: { lift: [0.018, 0.006, 0.04], gamma: [1.05, 0.985, 1.0], gain: [1.08, 0.975, 0.92] },
+  dull: { lift: [0.004, 0.013, 0.024], gamma: [0.97, 1.0, 1.03], gain: [0.96, 1.0, 1.03] },
 };
 // (each city leans its own way on top)
 const CITY_LOOK = { van: [0.98, 1.0, 1.025], la: [1.012, 1.0, 0.985], vegas: [1.02, 0.998, 0.97], miami: [1.0, 1.01, 1.02], nyc: [0.995, 1.0, 1.01] };

@@ -6,35 +6,74 @@
 // (Apartment and office blocks go up by their lobby's stairs and elevators: levels.js)
 
 // a staircase rising from (x, z) along (dx, dz) to the ceiling at height H; E at its foot goes up
-function addStairs(x, z, dx, dz, len, w, H, col) {
+function addSteps(x, z, dx, dz, len, w, H, col) {
   const n = Math.max(10, Math.round(H / 0.19)), sl = len / n;
   for (let i = 0; i < n; i++) {
     const cx = x + dx * (i + 0.5) * sl, cz = z + dz * (i + 0.5) * sl, h = (i + 1) * H / n;
     ixBox(dx ? sl + 0.01 : w, h, dz ? sl + 0.01 : w, col, cx, h / 2, cz, false, 0.42);
     ixBox(dx ? sl : w, 0.03, dz ? sl : w, '#2a2a2e', cx + dx * sl * 0.45, h + 0.015, cz + dz * sl * 0.45, false, 0.3);     // (the nosing)
   }
+}
+function addStairs(x, z, dx, dz, len, w, H, col) {
+  addSteps(x, z, dx, dz, len, w, H, col);
   // a handrail up the open side
   const ox = dz * (w / 2 + 0.05), oz = -dx * (w / 2 + 0.05), ang = Math.atan2(H, len), L = Math.hypot(len, H);
   const rail = roomAdd(new THREE.BoxGeometry(0.06, 0.06, L), roomMat('#3a2a20', 0.3), x + dx * len / 2 + ox, H / 2 + 0.9, z + dz * len / 2 + oz);
   rail.rotation.order = 'YXZ'; rail.rotation.set(-ang, Math.atan2(dx, dz), 0);
-  const ex = x + dx * len, ez = z + dz * len, hw = w / 2;
-  ROOM.solids.push({ x0: Math.min(x, ex) - (dz ? hw : 0), x1: Math.max(x, ex) + (dz ? hw : 0), z0: Math.min(z, ez) - (dx ? hw : 0), z1: Math.max(z, ez) + (dx ? hw : 0) });
-  registerStairs(x - dx * 0.8, z - dz * 0.8, dx, dz);
+  stairWell(addFlight(x, z, dx, dz, len, w, H, goUpstairs), H);
 }
-// the foot of a staircase (also for one built another way, like the mansion's)
-function registerStairs(x, z, dx, dz) {
-  ROOM.stairs = { x, z, dx, dz };
-  addSpot(x, z, 'Upstairs', goUpstairs);
+// A flight you climb on foot: from its bottom step at (x, z), len metres along (dx, dz), rising H. top: at the top step
+function addFlight(x, z, dx, dz, len, w, H, top) {
+  const f = { x, z, dx, dz, len, w, H, top, hole: null }; ROOM.flights.push(f);
+  if (!ROOM.stairs) ROOM.stairs = { x: x - dx * 0.8, z: z - dz * 0.8, dx, dz };
+  return f;
 }
+// open the ceiling over a flight, and build the shaft up to the next floor's ceiling
+function stairWell(f, H) {
+  const c = ROOM.ceil; if (!c || Math.abs(ROOM.H - H) > 0.5) return; const b = ROOM.box, s0 = Math.max(0.3, (H - 2.15) / H * f.len), hw = f.w / 2 + 0.06, y0 = ROOM.H, up = 2.7;
+  const ax = f.x + f.dx * s0, az = f.z + f.dz * s0, ex = f.x + f.dx * (f.len + 0.35), ez = f.z + f.dz * (f.len + 0.35), nx = f.dz ? hw : 0, nz = f.dx ? hw : 0;
+  const h = f.hole = { x0: Math.max(b.x0, Math.min(ax, ex) - nx), x1: Math.min(b.x1, Math.max(ax, ex) + nx), z0: Math.max(b.z0, Math.min(az, ez) - nz), z1: Math.min(b.z1, Math.max(az, ez) + nz) };
+  for (const [x0, x1, z0, z1] of [[b.x0, h.x0, b.z0, b.z1], [h.x1, b.x1, b.z0, b.z1], [h.x0, h.x1, b.z0, h.z0], [h.x0, h.x1, h.z1, b.z1]]) if (x1 - x0 > 0.01 && z1 - z0 > 0.01) roomAdd(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(Math.PI / 2), c.material, (x0 + x1) / 2, y0, (z0 + z1) / 2);
+  c.visible = false;
+  const wm = scanMat('in_wall', { s: 2.6, col: '#e6e0d4', keep: 0.02, n: 0.5, wear: 0.4 }), W = h.x1 - h.x0, D = h.z1 - h.z0, mx = (h.x0 + h.x1) / 2, mz = (h.z0 + h.z1) / 2, wall = (w, x, z, ry) => { roomAdd(new THREE.PlaneGeometry(w, up), wm, x, y0 + up / 2, z).rotation.y = ry; };
+  wall(D, h.x0, mz, Math.PI / 2); wall(D, h.x1, mz, -Math.PI / 2); wall(W, mx, h.z0, 0); wall(W, mx, h.z1, Math.PI); roomAdd(new THREE.PlaneGeometry(W, D).rotateX(Math.PI / 2), wm, mx, y0 + up, mz);
+  // the way through at the top: a doorway into the landing, lit
+  const tx = f.dx > 0 ? h.x1 : h.x0, tz = f.dz > 0 ? h.z1 : h.z0, ry = f.dz ? (f.dz > 0 ? Math.PI : 0) : (f.dx > 0 ? -Math.PI / 2 : Math.PI / 2), px = f.dx ? tx - f.dx * 0.02 : mx, pz = f.dz ? tz - f.dz * 0.02 : mz;
+  doorRooms(); const pane = new THREE.ShaderMaterial({ vertexShader: DOOR_VS, fragmentShader: DOOR_FS, uniforms: { sz: { value: new THREE.Vector2(0.92, 2.1) }, grid: { value: new THREE.Vector2(4, 1) }, cell: { value: new THREE.Vector2(0, 0) }, open: { value: 0.98 }, day: { value: 0.35 }, style: { value: 1 }, pair: { value: 0 }, off: { value: 0.9 }, leafC: { value: new THREE.Color('#5a3a22').convertSRGBToLinear() }, room: DOORIN.tex } }); ROOM.disp.push(pane);
+  roomAdd(new THREE.PlaneGeometry(0.92, 2.1), pane, px, y0 + 1.07, pz).rotation.y = ry; for (const s of [-0.5, 0.5]) RP('white').box(f.dx ? 0.05 : 0.08, 2.2, f.dz ? 0.05 : 0.08, px + (f.dz ? s : 0), y0 + 1.1, pz + (f.dx ? s : 0)); RP('white').box(f.dx ? 0.05 : 1.08, 0.08, f.dz ? 0.05 : 1.08, px, y0 + 2.2, pz);
+  rmLamp(mx, y0 + up - 0.3, mz, '#fff0d8', 5);
+}
+// how high the floor is where you stand, indoors
+function flightAt(x, z) {
+  for (const f of ROOM.flights) { const s = (x - f.x) * f.dx + (z - f.z) * f.dz, c = Math.abs((x - f.x) * f.dz - (z - f.z) * f.dx); if (s > -0.05 && c < f.w / 2 + 0.04 && s < f.len + 0.4) return { f, s, h: clamp(s / f.len, 0, 1) * f.H }; }
+  return null;
+}
+// (you can't step up or down more than a step and a half at a time: the rail and the wall side of the flight)
+function stairBlocked(x, z) {
+  if (!ROOM.flights.length) return false; const a = flightAt(x, z), y = a ? a.h : 0;
+  if (Math.abs(y - (FOOT.ry || 0)) > 0.42) return true;
+  if (!a) return ROOM.flights.some((f) => { const s = (x - f.x) * f.dx + (z - f.z) * f.dz, c = Math.abs((x - f.x) * f.dz - (z - f.z) * f.dx); return s > 0.3 && s < f.len && c < f.w / 2 + 0.25; });
+  if (a.s > 0.5 && Math.abs((x - a.f.x) * a.f.dz - (z - a.f.z) * a.f.dx) > a.f.w / 2 - 0.18) return true;
+  return a.s > a.f.len + 0.32;
+}
+function stairStep(d) {
+  if (!ROOM.flights.length) return 0; const a = flightAt(FOOT.x, FOOT.z), want = a ? a.h : 0, y = FOOT.ry || 0;
+  if (a && FOOT.v > 0.3) {         // climbing is slower than walking, and you hear each step
+    FOOT.v = Math.min(FOOT.v, 2.6); const n = Math.floor(a.h / 0.19); if (n !== ROOM.stepN) { ROOM.stepN = n; sfx.thump && sfx.thump(0.07); }
+    if (a.s > a.f.len - 0.12 && Math.sin(FOOT.yaw) * a.f.dx + Math.cos(FOOT.yaw) * a.f.dz > 0.2) { const f = a.f; setTimeout(() => { if (FOOT.store && ROOM.flights.includes(f)) f.top(); }, 0); }
+  }
+  return y + (want - y) * Math.min(1, d * 14);
+}
+// (the camera can't come up through the ceiling beside the stairwell)
+function stairCamera(x, y, z) { if (y < STORE_Y + ROOM.H - 0.15) return false; const f = ROOM.flights.find((q) => q.hole); if (!f) return false; const h = f.hole; return x < h.x0 + 0.12 || x > h.x1 - 0.12 || z < h.z0 + 0.12 || z > h.z1 - 0.12; }
 const floorState = () => ({ called: ROOM.called, reported: ROOM.reported, alarm: ROOM.alarm, wealth: ROOM.wealth, raided: ROOM.raided, raidT: ROOM.raidT });
 function setFloorState(k) { Object.assign(ROOM, { called: k.called, reported: k.reported, alarm: k.alarm, raided: k.raided, raidT: k.raidT }); if (k.wealth != null) ROOM.wealth = k.wealth; }
 function goUpstairs() {
-  const st = FOOT.store; if (!st || !st.b) return;
+  const st = FOOT.store; if (!st || !st.b || st.b.type === 'tower') return;
   const k = floorState();
-  sfx.thump && sfx.thump(0.25); setTimeout(() => sfx.thump && sfx.thump(0.2), 220);
   goLevel(() => buildUpstairs(st, k), { x: 0, z: -3.7, yaw: 0 }, () => goDownstairs(st));
   setFloorState(k);
-  popup('Upstairs · the stairs back down are the doorway behind you', '');
+  FOOT.walkIn = 0.4; popup('Upstairs · the stairs back down are the doorway behind you', '');
   if (st.type !== 'myhome') upstairsArrive();
 }
 function goDownstairs(st) {
@@ -43,10 +82,11 @@ function goDownstairs(st) {
   goLevel(() => buildBuildingRoom(st.b), null, null);
   setFloorState(k);
   const s = ROOM.stairs;
-  if (s) { FOOT.x = s.x - s.dx * 0.4; FOOT.z = s.z - s.dz * 0.4; FOOT.yaw = Math.atan2(-s.dx, -s.dz); FOOT.camYaw = FOOT.yaw; }
+  const f = ROOM.flights[0];
+  if (f) { const s1 = f.len - 0.75; FOOT.x = f.x + f.dx * s1; FOOT.z = f.z + f.dz * s1; FOOT.ry = s1 / f.len * f.H; FOOT.yaw = FOOT.camYaw = Math.atan2(-f.dx, -f.dz); }
+  else if (s) { FOOT.x = s.x - s.dx * 0.4; FOOT.z = s.z - s.dz * 0.4; FOOT.yaw = Math.atan2(-s.dx, -s.dz); FOOT.camYaw = FOOT.yaw; }
   // the family down here is as scared as when you left them
   if (st.disturbed) for (const p of ROOM.people) if (p.role !== 'guard') p.cower = true;
-  popup('Downstairs', '');
 }
 // someone up here hears you coming
 function upstairsArrive() {

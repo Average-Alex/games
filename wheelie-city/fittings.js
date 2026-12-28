@@ -15,7 +15,7 @@ function fitTagMat() { if (!FITS.tag) { FITS.tag = new THREE.MeshLambertMaterial
 // I: the building (see buildParts in modular.js); out: the tile's list; tags: a GeoBuf for graffiti
 const _fitW = new THREE.Color();
 function fitBuilding(out, tags, I) {
-  if (I.lift || I.dome) return; const { b, xs, zs, n, sgn, h, style, shop, col, runs, base, fronts, area } = I, F = FAC[style], H = (...k) => hash2(b, ...k), put = (k, x, y, z, yaw, s = 1, c = null) => out.push([k, x, y, z, yaw, s, c]);
+  if (I.lift || I.dome) return; let { xs, zs, h } = I; const roofH = h; h = I.h0 ?? h; const { b, n, sgn, style, shop, col, runs, base, fronts, area } = I, F = FAC[style], H = (...k) => hash2(b, ...k), put = (k, x, y, z, yaw, s = 1, c = null) => out.push([k, x, y, z, yaw, s, c]);
   let poor = -1; const worn = () => (poor < 0 ? (poor = [0.62, 0.22, 0.07, 0.02][clamp(Math.round(homeWealth(b)), 0, 3)]) : poor), masonry = style === 'brick' || style === 'stone' || style === 'brickt', homes = masonry || style === 'mid' || (style === 'tower' && h < 60);
   for (let k = 0; k < n; k++) {
     const k2 = (k + 1) % n, x0 = xs[k], z0 = zs[k], dx = xs[k2] - x0, dz = zs[k2] - z0, L = Math.hypot(dx, dz) || 1e-3; if (L < 3.2) continue;
@@ -40,9 +40,9 @@ function fitBuilding(out, tags, I) {
     }
   }
   // the roof: rows of units, a duct running between them, fans
-  if (I.pitched || area < 90 || h > 230) return;
+  h = roofH; if (I.crown) { xs = I.crown.xs; zs = I.crown.zs; } if (I.pitched || area < 90 || h > 230 || I.flatTop === false) return;
   let li = 0, ll = 0; for (let k = 0; k < n; k++) { const L = Math.hypot(xs[(k + 1) % n] - xs[k], zs[(k + 1) % n] - zs[k]); if (L > ll) { ll = L; li = k; } }
-  const ux = (xs[(li + 1) % n] - xs[li]) / ll, uz = (zs[(li + 1) % n] - zs[li]) / ll, vx = -uz * sgn, vz = ux * sgn, mx = (xs[li] + xs[(li + 1) % n]) / 2, mz = (zs[li] + zs[(li + 1) % n]) / 2, yaw = Math.atan2(ux, uz), big = clamp(Math.sqrt(area) / 26, 0.6, 1.5), inn = (x, z) => solidBuildingAt(x, z, -1.1) === b;
+  const ux = (xs[(li + 1) % n] - xs[li]) / ll, uz = (zs[(li + 1) % n] - zs[li]) / ll, vx = -uz * sgn, vz = ux * sgn, mx = (xs[li] + xs[(li + 1) % n]) / 2, mz = (zs[li] + zs[(li + 1) % n]) / 2, yaw = Math.atan2(ux, uz), big = clamp(Math.sqrt(area) / 26, 0.6, 1.5), inn = (x, z) => solidBuildingAt(x, z, -1.1) === b && (!I.crown || inOutline(xs, zs, x, z));
   const rows = area > 1200 ? 3 : area > 350 ? 2 : 1;
   for (let r = 0; r < rows; r++) {
     const o = 2.6 + H(r, 351) * 2 + r * Math.min(9, Math.sqrt(area) * 0.3), c = 2 + Math.floor(H(r, 352) * (area > 500 ? 6 : 3)), s0 = (H(r, 353) - 0.5) * Math.max(0, ll - c * 1.7 - 4), sc = 1.15 + H(353) * 0.5 * big;
