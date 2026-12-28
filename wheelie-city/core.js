@@ -44,7 +44,7 @@ const CITIES = {
     hemi: ['#dfe8ee', '#3d4a44', 0.95], dir: ['#fff0dc', 0.95], sunDir: [0.35, 0.45, 0.6],
     wx: { clear: 0.3, cloudy: 0.3, rain: 0.32, fog: 0.08 }, brick: 0.2,
     land: { none: '#6e716c', yard: '#5f6e4f', grass: '#55703f', forest: '#344a30', sand: '#b8ab8a', paved: '#7a7c7c', water: '#33505e' },
-    road: '#34373b', concrete: '#5a5d60', walk: '#8f9496', path: '#9a9488',
+    road: '#46494b', concrete: '#5a5d60', walk: '#8f9496', path: '#9a9488',
     walls: { house: ['#d8d2c4', '#a9b5b8', '#6f7f86', '#c2b39b', '#e4e0d6', '#8d6e5a', '#53626b'], mid: ['#b9c3c6', '#8a959a', '#c8bfae', '#a59a8c', '#d5d3cc'], glass: ['#7fa3a8', '#5f8a96', '#9cb8bd', '#6c8f99', '#8fb0b8', '#4f6f7a'] },
     trees: 'pnw', backdrop: 'mountains', traffic: 26, cars: ['#e8e4dc', '#1f2226', '#9aa1a8', '#3c6e5a', '#2d4f7a', '#c7c9cb', '#6b1f24', '#2b2d30'],
     cop: { body: '#f4f4f2', panel: '#14305e', stripe: '#f2c230', text: 'POLICE' },
@@ -57,7 +57,7 @@ const CITIES = {
     wx: { clear: 0.72, cloudy: 0.18, fog: 0.1 }, brick: 0.08,
     hemi: ['#ffd9b8', '#6a5444', 0.85], dir: ['#ffc58f', 1.05],
     land: { none: '#6e7158', yard: '#5f7340', grass: '#56762f', forest: '#435a2c', sand: '#b8aa86', paved: '#858278', water: '#3f7f9e' },
-    road: '#403f3c', concrete: '#9a9a96', walk: '#c4c8c8', path: '#bdb29a',
+    road: '#4a4a4a', concrete: '#9a9a96', walk: '#c4c8c8', path: '#bdb29a',
     walls: { house: ['#ead8bb', '#dcbb9b', '#f2e4cb', '#c9ab8c', '#e7cfc0', '#f4efe6', '#b98c6e'], mid: ['#ead8bb', '#d9c3a5', '#cfc6bb', '#e3d5c2'], glass: ['#6e8ba3', '#8aa3b5', '#5a7690', '#a0b4c2'] },
     trees: 'palms', streetTrees: true, backdrop: 'hills', traffic: 30, cars: ['#e8e4dc', '#1f2226', '#9aa1a8', '#b3262e', '#2d4f7a', '#d9c7a1', '#f2f2f2', '#3b3f45'],
     cop: { body: '#111317', panel: '#f4f4f2', stripe: '#111317', text: 'POLICE' },
@@ -70,7 +70,7 @@ const CITIES = {
     wx: { clear: 0.9, cloudy: 0.06, rain: 0.04 }, brick: 0.03,
     hemi: ['#8a72c8', '#5a3a40', 1.05], dir: ['#c9c0ff', 0.32],
     land: { none: '#4a3f40', yard: '#4b4a3c', grass: '#3c5a3e', forest: '#2f4532', sand: '#6a5a4a', paved: '#4f4848', water: '#1f3250' },
-    road: '#26252b', concrete: '#47454c', walk: '#5b5258', path: '#5f5650',
+    road: '#383734', concrete: '#47454c', walk: '#5b5258', path: '#5f5650',
     walls: { house: ['#d9c3a5', '#c8b28f', '#e0d2bd', '#b9a38a'], mid: ['#e0c27a', '#c8c3d6', '#d9b7c9', '#9fa7b6'], glass: ['#7d6aa8', '#c9a14a', '#8a93a8', '#b07a9e', '#5e7fb0'] },
     trees: 'palms', streetTrees: true, backdrop: 'desert', traffic: 30, cars: ['#f2f2f2', '#121214', '#b3262e', '#d6b25e', '#5b2d8a', '#2a6cb3', '#9aa1a8'],
     cop: { body: '#f4f4f2', panel: '#141518', stripe: '#1c5e3a', text: 'POLICE' }, neon: true,
@@ -83,7 +83,7 @@ const CITIES = {
     wx: { clear: 0.55, cloudy: 0.2, rain: 0.25 },
     hemi: ['#ffffff', '#a99c84', 0.78], dir: ['#fff3dc', 0.85],
     land: { none: '#857c6a', yard: '#5f6c42', grass: '#4c6234', forest: '#466034', sand: '#b8aa86', paved: '#858072', water: '#2f8fb4' },
-    road: '#45433f', concrete: '#9a9a96', walk: '#cdd0d0', path: '#c4b89e',
+    road: '#4e4c47', concrete: '#9a9a96', walk: '#cdd0d0', path: '#c4b89e',
     walls: { house: ['#ffc7d6', '#b8f0dc', '#d9c8ff', '#fff0b8', '#a8e4f5', '#ffffff'], mid: ['#ffffff', '#ffd9e4', '#c9f2e6', '#fff3c9'], glass: ['#5fb3d0', '#7fc9e0', '#a8d8e8', '#4f9ac0'] },
     trees: 'palms', streetTrees: true, backdrop: 'none', traffic: 26, cars: ['#ffffff', '#ff8fb1', '#38c6d9', '#1f2226', '#f5d36b', '#9aa1a8'],
     cop: { body: '#f4f4f2', panel: '#f4f4f2', stripe: '#1f7a4a', text: 'POLICE' },
@@ -96,7 +96,7 @@ const CITIES = {
     wx: { clear: 0.45, cloudy: 0.3, rain: 0.2, fog: 0.05 }, brick: 0.55,
     hemi: ['#b9b6c9', '#3a3433', 0.8], dir: ['#ffb985', 0.65],
     land: { none: '#5a5856', yard: '#5b6649', grass: '#566e42', forest: '#3d5234', sand: '#a89c84', paved: '#64615e', water: '#2f4652' },
-    road: '#303034', concrete: '#6a6866', walk: '#8a8a88', path: '#8c8478',
+    road: '#424344', concrete: '#6a6866', walk: '#8a8a88', path: '#8c8478',
     walls: { house: ['#8c5a46', '#a0806a', '#7a4a3a', '#b8a48e', '#6f6a66'], mid: ['#8c7f73', '#6f6a66', '#a39484', '#9a6a52', '#b0a495'], glass: ['#5c6f80', '#6f8090', '#4a5866', '#8a96a0', '#3e4a55'] },
     trees: 'deciduous', backdrop: 'none', traffic: 34, cars: ['#f2c230', '#f2c230', '#f2c230', '#1f2226', '#9aa1a8', '#e8e4dc', '#2d4f7a'], taxi: true,
     cop: { body: '#f4f4f2', panel: '#f4f4f2', stripe: '#1d3d8f', text: 'NYPD' },
@@ -267,7 +267,7 @@ const FILM_GLSL = [
 // a touch of colour fringing toward the corners like a real lens, fine film grain, and a vignette.
 const GradeShader = {
   uniforms: {
-    tDiffuse: { value: null }, vignette: { value: 0.16 }, saturation: { value: 1.12 }, contrast: { value: 1.08 }, warmth: { value: 0.02 },
+    tDiffuse: { value: null }, vignette: { value: 0.16 }, vibrance: { value: 0.06 }, saturation: { value: 1.12 }, contrast: { value: 1.08 }, warmth: { value: 0.02 },
     shadowTint: { value: new THREE.Color('#1e3a52') }, lightTint: { value: new THREE.Color('#ffd7a0') }, split: { value: 0.12 },
     // (no film grain or sharpening to speak of: on a lowered render resolution both read as a grainy picture)
     texel: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, sharpen: { value: 0.08 }, fringe: { value: 0.0 }, grain: { value: 0.0 }, time: { value: 0 },
@@ -275,7 +275,7 @@ const GradeShader = {
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: [
-    'uniform sampler2D tDiffuse; uniform float vignette, saturation, contrast, warmth, split, sharpen, fringe, grain, time, lift;',
+    'uniform sampler2D tDiffuse; uniform float vignette, vibrance, saturation, contrast, warmth, split, sharpen, fringe, grain, time, lift;',
     'uniform vec3 shadowTint, lightTint, gLift, gGamma, gGain; uniform vec2 texel; uniform float exposure; varying vec2 vUv;', FILM_GLSL,
     'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
     'vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }',
@@ -290,7 +290,7 @@ const GradeShader = {
     '  c.rgb = max(c.rgb, 0.0) * gGain; c.rgb = pow(c.rgb + gLift * (1.0 - min(c.rgb, vec3(1.0))), 1.0 / gGamma);',          // lift, gamma, gain (atmos.js)
     '  float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));',
     '  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = mx - mn;',
-    '  c.rgb = mix(vec3(l), c.rgb, saturation + (1.0 - sat) * 0.06);',
+    '  c.rgb = mix(vec3(l), c.rgb, saturation + (1.0 - sat) * smoothstep(0.03, 0.16, sat) * vibrance);',
     '  vec3 s = clamp(c.rgb, 0.0, 1.0); s = s * s * (3.0 - 2.0 * s);',
     '  c.rgb = mix(c.rgb, s, clamp(contrast - 1.0, 0.0, 1.0) * 2.4);',
     '  c.rgb = mix(c.rgb, c.rgb * shadowTint * 2.2, split * (1.0 - smoothstep(0.0, 0.45, l)));',
@@ -361,8 +361,9 @@ function renderScene() {
     const u = gradePass.uniforms; u.time.value = (u.time.value + 0.37) % 100;
     // grey weather flattens the light: less split toning and contrast under cloud, rain and fog
     const g = GRADE[cityKey] || GRADE.van, dull = Math.max(WX.cloud * 0.6, WX.rain, WX.fog);
-    u.split.value = g.split * (1 - 0.5 * dull); u.contrast.value = 1 + (g.contrast - 1) * (1 - 0.4 * dull) + 0.1 * LIGHT.day;
-    u.saturation.value = g.saturation + 0.15 * LIGHT.day; u.split.value += 0.05 * LIGHT.day; gradeFrame(u);
+    u.split.value = g.split * (1 - 0.5 * dull); u.contrast.value = 1 + (g.contrast - 1) * (1 - 0.4 * dull) + 0.03 * LIGHT.day;
+    // by day: bright and vivid (dull colours lifted the most), clean whites, hardly any tint or dark corners. The night keeps its own look
+    const d = LIGHT.day; u.saturation.value = g.saturation + 0.13 * d; u.vibrance.value = 0.06 + 0.4 * d; u.split.value *= 1 - 0.75 * d; u.warmth.value = g.warmth * (1 - 0.6 * d); u.vignette.value = 0.16 - 0.1 * d; gradeFrame(u);
   }
   // the moving things and the camera up onto the hills for the frame (terrain.js)
   if (typeof terrainLift === 'function') terrainLift();
@@ -586,6 +587,7 @@ const clouds = { grp: new THREE.Group(), mats: [] };
 const sun = new THREE.Object3D();
 const hemi = new THREE.HemisphereLight('#fff', '#444', 1); scene.add(hemi);
 const dirL = new THREE.DirectionalLight('#fff', 1); scene.add(dirL); scene.add(dirL.target);
+// (only for a car you drive: the bike has no headlight)
 const headlight = new THREE.SpotLight('#fff2d6', 0, 70, 0.5, 0.5, 1.4); scene.add(headlight); scene.add(headlight.target);
 // Far filler under everything: real satellite imagery of the city (world.js); a plain colour until it loads
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000, 20, 20).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#777' }));
@@ -595,7 +597,7 @@ let rain = null;
 // How far you can see (FogExp2 density) in clear air, per city: Vancouver's air is clean, LA's hazy
 const SKY_GAIN = { van: 1, la: 0.92, vegas: 0.13, miami: 1, nyc: 0.5 };
 const SKY_EXP = { van: 0.95, la: 1.25, miami: 1.15, nyc: 0.8 };       // exposure of the computed sky
-const VIS = { van: 0.00016, la: 0.00036, vegas: 0.0002, miami: 0.00017, nyc: 0.00024 };
+const VIS = { van: 0.00016, la: 0.00022, vegas: 0.0002, miami: 0.00015, nyc: 0.00018 };
 
 // load the city's skies (and the shared weather skies) as images; average each one's horizon for the haze colour
 function loadSkies(key) {
@@ -700,7 +702,10 @@ function applyWeather(dt, force) {
   wxC.mid.set(C.skyMid).lerp(grey('#9aa2a8'), WX.cloud * 0.8).lerp(grey('#78838a'), WX.rain * 0.7);
   u.top.value.copy(wxC.top); u.mid.value.copy(wxC.mid); u.fogc.value.copy(wxC.fog);
   u.haze.value = clamp(WX.rain * 0.5 + WX.fog * 0.9, 0, 1) * (1 - up);
-  if (D) { if (u.sunDir.value === SUN) u.sunDir.value = DAY.sun; u.sunCol.value.copy(DAY.disc); if (cityKey === 'vegas') u.tint.value.setRGB(1, 1, 1); else u.tint.value.setRGB(lerp(1, 0.42, DAY.n), lerp(1, 0.56, DAY.n), lerp(1, 1.0, DAY.n)); wxC.fog.multiply(u.tint.value); if (u.vg.value) wxC.fog.lerp(wxC.tmp.setRGB(0.118, 0.062, 0.076).multiplyScalar(1 + WX.fog), u.vg.value * (1 - wCloud * 0.5)); u.fogc.value.copy(wxC.fog); } else { u.tint.value.setRGB(1, 1, 1); u.sunDir.value = SUN; u.sunCol.value.set(C.sun || '#ffffff'); }
+  if (D) { if (u.sunDir.value === SUN) u.sunDir.value = DAY.sun; u.sunCol.value.copy(DAY.disc); if (cityKey === 'vegas') u.tint.value.setRGB(1, 1, 1); else u.tint.value.setRGB(lerp(1, 0.42, DAY.n), lerp(1, 0.56, DAY.n), lerp(1, 1.0, DAY.n));
+    // (the photographed day skies are a little pale: bluer while the sun is up and it's clear)
+    if (!GFX.on) { const b = (1 - DAY.n) * (1 - DAY.low) * (1 - wCloud) * (1 - wStorm) * (1 - wMist); u.tint.value.multiply(wxC.tmp.setRGB(1 - 0.2 * b, 1 - 0.04 * b, 1 + 0.16 * b)); }
+    wxC.fog.multiply(u.tint.value); if (u.vg.value) wxC.fog.lerp(wxC.tmp.setRGB(0.118, 0.062, 0.076).multiplyScalar(1 + WX.fog), u.vg.value * (1 - wCloud * 0.5)); u.fogc.value.copy(wxC.fog); } else { u.tint.value.setRGB(1, 1, 1); u.sunDir.value = SUN; u.sunCol.value.set(C.sun || '#ffffff'); }
   u.sunK.value = (D ? smooth(-1.2, 0.8, DAY.el) : C.sun && !C.night) ? clamp(1 - (WX.cloud * 1.2 + WX.fog * 1.4) * (1 - up), 0, 1) * (D ? smooth(-1.2, 0.8, DAY.el) : 1) : 0;
   if (refreshEnv) updateEnv();
   scene.fog.color.copy(wxC.fog);
@@ -709,10 +714,10 @@ function applyWeather(dt, force) {
   if (GFX.on) scene.fog.density = 1e-7;         // (the haze is worked out from depth instead: gfx.js)
   if (renderer) renderer.setClearColor(wxC.fog);
   const sunK = 1 - 0.65 * WX.cloud - 0.25 * WX.fog;
-  hemi.intensity = (D ? DAY.hemiI : C.hemi[2]) * lerp(quality === 'low' ? 0.8 : LIGHT.sky, 0.72, DAY.dyn ? DAY.lit : C.night || C.dusk ? 1 : 0) * (1 + 0.35 * WX.cloud);
+  hemi.intensity = (D ? DAY.hemiI : C.hemi[2]) * lerp(quality === 'low' ? 1.05 : LIGHT.sky, 0.72, DAY.dyn ? DAY.lit : C.night || C.dusk ? 1 : 0) * (1 + 0.35 * WX.cloud);
   dirL.intensity = (D ? DAY.dirI : C.dir[1]) * (C.night ? 1.3 : D ? lerp(LIGHT.sun, 2.5, DAY.lit) : LIGHT.sun) * sunK;
   if (D) { hemi.color.copy(DAY.hemi); hemi.groundColor.copy(DAY.gnd); dirL.color.copy(DAY.dir); }
-  headlight.intensity = D ? Math.max(4.5 * DAY.lit, 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4)) : C.night || C.dusk ? 2.2 : 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4);
+  headlight.intensity = !(typeof FOOT !== 'undefined' && FOOT.on && FOOT.car) ? 0 : D ? Math.max(4.5 * DAY.lit, 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4)) : C.night || C.dusk ? 2.2 : 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4);
   if (rain) { rain.visible = WX.rain > 0.03; rain.material.opacity = 0.42 * WX.rain; }
   if (typeof MM !== 'undefined' && MM.road) applyWetness();
   if (typeof updateTerrainLook === 'function') updateTerrainLook();

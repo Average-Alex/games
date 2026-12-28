@@ -60,7 +60,7 @@ function buildBike() {
   const black = M('#141518', 0.6, 0.2), rubber = M('#121212', 0.92, 0, gearTex('rubber', 6, 1)), alloy = M('#b3bac0', 0.3, 0.85), gold = M('#d6a64f', 0.25, 0.85);
   const chrome = M('#d8dde2', 0.18, 1.0), engineM = M('#3c3f44', 0.45, 0.7), fin = M('#7d8186', 0.4, 0.8), pipeM = M(st === 'mx2' ? '#3b3632' : '#c9ccd0', 0.35, 0.9);
   const lamp = new THREE.MeshBasicMaterial({ color: '#fff6dc', toneMapped: false }), tailLamp = new THREE.MeshBasicMaterial({ color: '#ff2a2a', toneMapped: false });
-  lamp.color.multiplyScalar(2.2); tailLamp.color.multiplyScalar(quality === 'ultra' ? 2.6 : 1.6);
+  lamp.color.set('#8d9296'); tailLamp.color.multiplyScalar(quality === 'ultra' ? 2.6 : 1.6);
 
   // The real model if it's here (bikemodels.js), else the simple bike below
   const D = typeof modelBike === 'function' ? modelBike(body, B, bodyCol) : null, sc = st === 'scooter', ys = D && D.seat ? D.seat - 0.015 : ys0;   // (a kick scooter: stem, deck, small wheels, ridden standing)

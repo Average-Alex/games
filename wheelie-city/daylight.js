@@ -10,8 +10,10 @@ const DAY = {
   mode: store.get('wc-day', 'cycle'), dyn: false, key: '', h: 12, el: 40, n: 0, lit: 0, low: 0, sun: new THREE.Vector3(0, 1, 0), moon: new THREE.Vector3(0, 1, 0),
   dir: new THREE.Color(), hemi: new THREE.Color(), gnd: new THREE.Color(), disc: new THREE.Color(), dirI: 1, hemiI: 1, sky: null, envT: 0, glow: [], was: new Map(),
 };
-const DAY_START = { van: 11, la: 18.3, vegas: 23, miami: 9.2, nyc: 18.95 }, DAY_FIX = { dawn: 6.55, day: 12.5, sunset: 18.45, night: 23.5 };
+const DAY_START = { van: 11, la: 16.8, vegas: 23, miami: 10, nyc: 16.4 }, DAY_FIX = { dawn: 6.55, day: 12.5, sunset: 18.45, night: 23.5 };
 const DAY_SKY = { van: 'clear_van', la: 'day_la', vegas: 'day_vegas', miami: 'clear_miami', nyc: 'day_nyc' };
+// (how bright the photographed day skies are drawn: bright enough to glow, not so bright that the blue goes white)
+const DAY_GAIN = { van: 0.85, la: 0.95, vegas: 0.95, miami: 0.85, nyc: 0.9 };
 const nightCity = () => DAY.dyn || C.night || C.dusk;               // (should lit windows and lamps be built at all?)
 const lerpC = (a, b, k) => a.lerp(b, clamp(k, 0, 1));
 function dayInit() {
@@ -22,7 +24,7 @@ function dayInit() {
   if (DAY.key !== cityKey || DAY_FIX[DAY.mode] !== undefined) DAY.h = DAY_FIX[DAY.mode] ?? DAY_START[cityKey] ?? 12;
   DAY.key = cityKey; dayStep(0);
 }
-const _dc = Object.fromEntries(Object.entries({ day: '#fff4e2', gold: '#ffc081', red: '#ff8648', moon: '#c2cdec', hDay: '#e4edf5', gDay: '#6e675a', hLow: '#ccb4b0', gLow: '#584c46', hNight: '#8794b4', gNight: '#38363a' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const _dc = Object.fromEntries(Object.entries({ day: '#fff7ec', gold: '#ffc081', red: '#ff8648', moon: '#c2cdec', hDay: '#e6f0fb', gDay: '#8c8474', hLow: '#dccbc2', gLow: '#74665e', hNight: '#8794b4', gNight: '#38363a' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const _dt = new THREE.Color(), _dt2 = new THREE.Color();
 function sunAt(h, out) {
   h = ((h % 24) + 24) % 24; const day = h >= 6 && h <= 19, f = day ? (h - 6) / 13 : ((h - 19 + 24) % 24) / 11, el = (day ? 58 : -46) * Math.sin(Math.PI * f), az = Math.PI * (day ? f : 1 + f), e = el * Math.PI / 180;
@@ -40,15 +42,15 @@ function dayStep(dt) {
   // sunlight: white when it's high, gold, then red through more and more air. Moonlight: faint and blue
   DAY.disc.copy(_dc.red); lerpC(DAY.disc, _dc.gold, smooth(1, 9, el)); lerpC(DAY.disc, _dc.day, smooth(14, 50, el));
   if (moonlit) { DAY.dir.copy(_dc.moon); DAY.dirI = 0.46 * smooth(6, 12, -el); } else { DAY.dir.copy(DAY.disc); DAY.dirI = lerp(0, 1.0, smooth(-1.5, 7, el)) * (1 + 0.12 * DAY.low); }
-  if (!moonlit && !DAY.was.get(cityKey).night && el > 9) lerpC(DAY.dir, _dt.set(city.dir[0]), 0.35);
+  if (!moonlit && !DAY.was.get(cityKey).night && el > 9) lerpC(DAY.dir, _dt.set(city.dir[0]), 0.35 * (1 - smooth(12, 32, el)));
   // light from the whole sky, and what the ground gives back
   DAY.hemi.copy(_dc.hNight); lerpC(DAY.hemi, _dc.hLow, smooth(-9, -1, el)); lerpC(DAY.hemi, _dc.hDay, smooth(3, 20, el));
   DAY.gnd.copy(_dc.gNight); lerpC(DAY.gnd, _dc.gLow, smooth(-9, -1, el)); lerpC(DAY.gnd, _dc.gDay, smooth(3, 20, el));
   if (DAY.was.get(cityKey).night) { const k = DAY.n; lerpC(DAY.hemi, _dt.set(city.hemi[0]), k); lerpC(DAY.gnd, _dt.set(city.hemi[1]), k); }
   DAY.hemiI = lerp(lerp(DAY.was.get(cityKey).night ? 1.35 : 1.45, 1.3, smooth(-9, -1, el)), GFX.on ? 1.2 : 1.05, smooth(2, 22, el));
   // the photographed skies: which two are showing, and how far from one to the other (Ultra works the daytime sky out itself)
-  const day = DAY_SKY[cityKey], P = GFX.on ? [[90, day, 1], [-3, day, 1], [-11, 'night_vegas', cityKey === 'vegas' ? 0.13 : 0.1], [-90, 'night_vegas', cityKey === 'vegas' ? 0.13 : 0.1]]
-    : [[90, day, 1], [17, day, 1], [6, 'sunset_la', 0.92], [2, 'sunset_la', 0.92], [-4, 'dusk_nyc', 0.42], [-6, 'dusk_nyc', 0.34], [-11, 'night_vegas', 0.12], [-90, 'night_vegas', 0.12]];
+  const day = DAY_SKY[cityKey], dg = DAY_GAIN[cityKey] || 0.8, P = GFX.on ? [[90, day, 1], [-3, day, 1], [-11, 'night_vegas', cityKey === 'vegas' ? 0.13 : 0.1], [-90, 'night_vegas', cityKey === 'vegas' ? 0.13 : 0.1]]
+    : [[90, day, dg], [17, day, dg], [6, 'sunset_la', 0.92], [2, 'sunset_la', 0.92], [-4, 'dusk_nyc', 0.42], [-6, 'dusk_nyc', 0.34], [-11, 'night_vegas', 0.12], [-90, 'night_vegas', 0.12]];
   let i = 0; while (i < P.length - 2 && el < P[i + 1][0]) i++;
   const A = P[i], B = P[i + 1], k = clamp((A[0] - el) / Math.max(0.01, A[0] - B[0]), 0, 1); DAY.sky = { a: A[1], b: B[1], k: A[1] === B[1] ? 0 : k, ga: A[1] === B[1] ? lerp(A[2], B[2], k) : A[2], gb: B[2] };
 }
@@ -80,6 +82,8 @@ function nearer(m, k) {
   m.onBeforeCompile = (sh, r) => { if (was) was(sh, r); sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>\n#ifdef USE_LOGDEPTHBUF_EXT\nvFragDepth *= ${k.toFixed(5)};\n#endif`); };
   m.customProgramCacheKey = () => `${key.length < 60 ? key : 'x'}|near${k}`; return m;
 }
+// (a car behind you must not light up the road round your bike, as if the bike had a headlight: its beam fades out near you)
+const BEAM_YOU = { value: new THREE.Vector3() };          // x, z, and 1 while you ride (play.js)
 let poolMats = null;
 function poolMaterials() {
   if (poolMats) return poolMats;
@@ -96,7 +100,7 @@ function poolMaterials() {
   };
   // (a car crossing right in front of you must not sweep a bright bar over the whole picture: beams thin out near the eye)
   const b = poolMats.beam, was = b.onBeforeCompile, key = b.customProgramCacheKey();
-  b.onBeforeCompile = (sh, r) => { was(sh, r); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vNr;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvNr = -mvPosition.z;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNr;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= smoothstep(3.0, 14.0, vNr);'); };
+  b.onBeforeCompile = (sh, r) => { was(sh, r); sh.uniforms.beamYou = BEAM_YOU; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vNr, vYou; uniform vec3 beamYou;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvNr = -mvPosition.z; vYou = mix(1.0, smoothstep(9.0, 20.0, distance((modelMatrix * vec4(transformed, 1.0)).xz, beamYou.xy)), beamYou.z);'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNr, vYou;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= smoothstep(3.0, 14.0, vNr) * vYou;'); };
   b.customProgramCacheKey = () => key + '|beam';
   return poolMats;
 }

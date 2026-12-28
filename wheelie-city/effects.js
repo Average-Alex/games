@@ -175,10 +175,10 @@ vec2 hotAir(vec2 uv, float z, vec3 ray, out float far) {
 // (these draw straight to the screen with their own smooth edges; this takes a copy of that, puts it through the same
 // colour grade as Ultra by day, and lays light back over it. Night comes through untouched)
 const HIGLOW = { tex: null, w: 0, h: 0, glow: null, u: null, ray: null };
-const GLSL_LOOK = `uniform vec3 gLift, gGamma, gGain, gShade, gSun; uniform vec4 gMix;
+const GLSL_LOOK = `uniform vec3 gLift, gGamma, gGain, gShade, gSun; uniform vec4 gMix; uniform float gVib;
 vec3 look(vec3 c, vec2 uv) {
   c = max(c, 0.0) * gGain; c = pow(c + gLift * (1.0 - min(c, vec3(1.0))), 1.0 / gGamma); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l), c, gMix.x); vec3 s = clamp(c, 0.0, 1.0); c = mix(c, s * s * (3.0 - 2.0 * s), gMix.y);
+  float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)); c = mix(vec3(l), c, gMix.x + gVib * (1.0 - sat) * smoothstep(0.03, 0.16, sat)); vec3 s = clamp(c, 0.0, 1.0); c = mix(c, s * s * (3.0 - 2.0 * s), gMix.y);
   c = mix(c, c * gShade * 2.2, gMix.z * (1.0 - smoothstep(0.0, 0.45, l))); c = mix(c, c * gSun * 1.12, 0.45 * gMix.z * smoothstep(0.45, 1.0, l));
   return clamp(c * (1.0 - gMix.w * smoothstep(0.25, 0.85, length((uv - 0.5) * vec2(1.25, 1.0)))), 0.0, 1.0);
 }
@@ -195,7 +195,7 @@ function highPost() {
   if (!any || composer || !renderer.capabilities.isWebGL2 || camera.position.y < -400) return;
   const H = HIGLOW, sz = renderer.getDrawingBufferSize(_efs), w = Math.floor(sz.x), h = Math.floor(sz.y); if (w < 8 || h < 8) return;
   if (!H.u) {
-    H.u = { t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 0 }, c: { value: new THREE.Vector2(0.5, 0.5) }, asp: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, gLift: { value: new THREE.Vector3() }, gGamma: { value: new THREE.Vector3(1, 1, 1) }, gGain: { value: new THREE.Vector3(1, 1, 1) }, gShade: { value: new THREE.Color() }, gSun: { value: new THREE.Color() }, gMix: { value: new THREE.Vector4(1, 0, 0, 0) } };
+    H.u = { t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 0 }, c: { value: new THREE.Vector2(0.5, 0.5) }, asp: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, gLift: { value: new THREE.Vector3() }, gGamma: { value: new THREE.Vector3(1, 1, 1) }, gGain: { value: new THREE.Vector3(1, 1, 1) }, gShade: { value: new THREE.Color() }, gSun: { value: new THREE.Color() }, gMix: { value: new THREE.Vector4(1, 0, 0, 0) }, gVib: { value: 0 } };
     const head = 'uniform sampler2D t; uniform vec2 px, c; uniform vec3 tint; uniform float k, asp; varying vec2 vUv;\n' + GLSL_LOOK;
     H.grade = fsMat(H.u, head + 'void main() { gl_FragColor = vec4(look(texture2D(t, vUv).rgb, vUv), 1.0); }');
     // shafts: from each point look along the picture toward the sun; the more bright sky on the way, the more light hangs in the air there
@@ -221,8 +221,8 @@ function highPost() {
   const beam = shaftSun(); if (beam > 0.02) { u.t.value = H.tex; u.c.value.set(_hs.x * 0.5 + 0.5, _hs.y * 0.5 + 0.5); drawFull(H.shaft, H.ray); }
   renderer.autoClear = false;
   // the colour grade (the same settings as Ultra's: core.js, atmos.js), as far as there's daylight
-  const day = LIGHT.day; if (day > 0.02) { const c = GRADE[cityKey] || GRADE.van; gradeFrame(u); u.gShade.value.set(c.shadowTint).convertLinearToSRGB(); u.gSun.value.set(c.lightTint).convertLinearToSRGB(); u.gMix.value.set(lerp(1, c.saturation + 0.13, day), ((c.contrast - 1) * 2.4 + 0.12) * day, (c.split + 0.03) * day, 0.16 * day); u.t.value = H.tex; drawFull(H.grade, null); }
-  else { u.gLift.value.set(0, 0, 0); u.gGamma.value.set(1, 1, 1); u.gGain.value.set(1, 1, 1); u.gMix.value.set(1, 0, 0, 0); }
+  const day = LIGHT.day; if (day > 0.02) { const c = GRADE[cityKey] || GRADE.van; gradeFrame(u); u.gShade.value.set(c.shadowTint).convertLinearToSRGB(); u.gSun.value.set(c.lightTint).convertLinearToSRGB(); u.gMix.value.set(lerp(1, c.saturation + 0.13, day), ((c.contrast - 1) * 2.4 + 0.02) * day, c.split * 0.25 * day, 0.06 * day); u.gVib.value = 0.44 * day; u.t.value = H.tex; drawFull(H.grade, null); }
+  else { u.gLift.value.set(0, 0, 0); u.gGamma.value.set(1, 1, 1); u.gGain.value.set(1, 1, 1); u.gMix.value.set(1, 0, 0, 0); u.gVib.value = 0; }
   const rush = rich && GFX.blur && !reduceMotion && state === 'play' && !mapOpen ? speedBlur() : 0;
   if (rush > 0.02) { const yaw = FOOT.on && FOOT.car ? DRIVE.yaw : S.psi; _hv.set(camera.position.x + Math.sin(yaw) * 400, camera.position.y, camera.position.z + Math.cos(yaw) * 400).project(camera); if (_hv.z < 1 && Math.abs(_hv.x) < 1.2) { u.c.value.set(_hv.x * 0.5 + 0.5, _hv.y * 0.5 + 0.5); u.t.value = H.tex; u.k.value = rush; drawFull(H.rush, null); } }
   if (beam > 0.02) { u.t.value = H.ray.texture; u.k.value = beam * 1.5; u.tint.value.copy(DAY.dyn ? DAY.disc : dirL.color); const m = Math.max(u.tint.value.r, u.tint.value.g, u.tint.value.b, 1e-3); u.tint.value.multiplyScalar(1 / m).lerp(_efc, 0.15); drawFull(H.beam, null); }

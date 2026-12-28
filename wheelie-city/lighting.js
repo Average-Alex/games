@@ -117,10 +117,15 @@ function aimSun() {
 // ---------------------------------------------------------------- balance over the day
 // (a real clear noon has about five times more light in the sun than in the shade: that's what makes it look sunny)
 // day: 1 in full daylight, 0 once the lamps are on (rooms: 0). The day's extra punch hangs on it; the night is left alone
-const LIGHT = { sun: 3.0, sky: 0.53, exp: 1, day: 0 };
+const LIGHT = { sun: 3.0, sky: 0.85, exp: 1, day: 0 };
+// how bright each city is by day (pale Miami needs least), and how much more when the sun is low and the streets lie in shade
+const DAY_EXP = { van: 1.34, la: 1.32, vegas: 1.34, miami: 1.18, nyc: 1.4 };
 function balance() {
   const low = quality === 'low', L = DAY.dyn ? DAY.lit : C.night ? 1 : C.dusk ? 0.7 : 0, dull = Math.max(WX.cloud * 0.55, WX.rain * 0.7, WX.fog * 0.5);
   LIGHT.day = camera.position.y < -400 ? 0 : (1 - L) * (1 - 0.75 * dull);
-  LIGHT.exp = lerp(1.18, GFX.on ? 1.3 : 1.12, L) * (1 + 0.22 * dull * (1 - L)); if (camera.position.y < -400) LIGHT.exp = 0.82;      // (rooms are built far below the city, and lit for themselves)
+  const el = DAY.dyn ? DAY.el : 45;
+  LIGHT.exp = lerp((DAY_EXP[cityKey] || 1.3) * (1 + 0.28 * (1 - smooth(8, 32, el))), GFX.on ? 1.6 : 1.2, L) * (1 + 0.22 * dull * (1 - L)); if (camera.position.y < -400) LIGHT.exp = 0.82;      // (rooms are built far below the city, and lit for themselves)
   if (renderer) renderer.toneMappingExposure = LIGHT.exp * (low ? 0.95 : 1);
+  // Low has no colour grade: the browser lifts the colours a little instead
+  const f = low && LIGHT.day > 0.05 ? `saturate(${(1 + 0.2 * LIGHT.day).toFixed(1)})` : ''; if (renderer && LIGHT.css !== f) { LIGHT.css = f; renderer.domElement.style.filter = f; }
 }

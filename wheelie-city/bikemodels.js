@@ -114,10 +114,10 @@ function modelBike(body, B, bodyCol) {
   };
   return { H, wheels, steer, low, swing, axis, pose, U, mat, grip: { x: H.grip[0] * s, y: g[0], z: g[1] }, seat: st ? st[0] : null, peg: { x: H.peg[0] * s, y: pg[0], z: pg[1] }, pivot: pv };
 }
-// lamps: bright after dark and in bad weather, the rear one brighter while you brake
+// lamps: the bike has no headlight on; the tail lamp is brighter after dark and in bad weather, and while you brake
 function bikeLamps(r, braking) {
   const U = r.detailed && r.detailed.U; if (!U) return; const n = Math.max(DAY.lit || 0, WX.rain * 0.8, WX.fog * 0.8), on = r.rider.visible;
-  U.bHead.value = on ? 0.9 + 3.6 * n : 0; U.bStop.value = braking ? 3.2 : on ? 0.35 + 1.1 * n : 0.02;
+  U.bHead.value = 0; U.bStop.value = braking ? 3.2 : on ? 0.35 + 1.1 * n : 0.02;
 }
 // the motocross helmet, in your colours
 function modelHelmet(shellCol, trimCol) {

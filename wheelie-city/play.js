@@ -63,7 +63,6 @@ $('#sens').value = sens;
 $('#sens').addEventListener('input', (e) => { sens = parseFloat(e.target.value); store.set('wc-sens', sens); });
 const qualSel = $('#quality'); qualSel.value = quality;
 qualSel.addEventListener('change', () => { quality = qualSel.value; store.set('wc-quality3', quality); applyQuality(); srfRebuild(); setupSky(); if (MAP) { clearTiles(); setupMapMaterials(); setupWorld(); applyWeather(0, true); updateTiles(S.x, S.z, true); } });
-let bikeBeam = null;
 const daySel = $('#daySel'); daySel.value = DAY.mode;
 daySel.addEventListener('change', () => {
   const was = DAY.mode; DAY.mode = daySel.value; store.set('wc-day', DAY.mode);
@@ -1277,11 +1276,8 @@ function updateCamera(dt) {
   backdrop.position.set(camera.position.x, 0, camera.position.z);
   clouds.grp.position.set(camera.position.x, 0, camera.position.z);
   updateWorld();
+  BEAM_YOU.value.set(S.x, S.z, FOOT.on ? 0 : 1);
   headlight.position.set(S.x + fx * 0.9, 1.0 + (S.y || 0), S.z + fz * 0.9); headlight.target.position.set(S.x + fx * 25, 0, S.z + fz * 25);
-  if (quality !== 'low' && nightCity()) {
-    if (!bikeBeam) { bikeBeam = headBeam({ L: 1.5 }); const h = new THREE.Group(); h.add(bikeBeam); h.userData.tilt = true; scene.add(h); bikeBeam = h; }
-    bikeBeam.visible = !FOOT.on && !S.crashed && !bikeAirborne() && S.theta < 0.5; bikeBeam.position.set(S.x, S.y, S.z); bikeBeam.rotation.y = S.psi;
-  } else if (bikeBeam) bikeBeam.visible = false;
   if (rain) {
     rain.position.set(camera.position.x, 0, camera.position.z);
     const pa = rain.geometry.attributes.position, arr = pa.array, fall = dt * 22;

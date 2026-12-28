@@ -116,7 +116,7 @@ Everything here is code: nothing to download. The new file is `wheelie-city/effe
 - **Road spray**: on wet roads every wheel throws mist and drops, yours and the traffic's.
 - **Exhaust**: petrol bikes and cars. Thin in the warm, white in the cold, blue-grey off a two-stroke, with a small pop of flame when you shut the throttle at high revs. Electric bikes have none.
 - **Sparks** bounce off the road and slide.
-- **After dark** smoke and spray are lit by your headlight and the street lamps.
+- **After dark** smoke and spray are lit by the street lamps (and by your headlights when you drive a car; the bike has none).
 - **Heat shimmer** (Ultra): over hot roads by day, with a mirage far ahead, and over engines, exhausts and jet nozzles. Strongest in Las Vegas, weakest in Vancouver, none in rain, fog or at night.
 - **Bloom**: High now has it too (Ultra already did).
 - **Motion blur only at speed**: it comes in at about 60 km/h and is full by 125. High gets a simpler version at the edges of the picture. The Motion blur setting turns both off.
@@ -324,6 +324,7 @@ All made in code or from the CC0/MIT models already in the game: nothing new to 
 - **Police motorcycles (`copmoto.js`):** built on the detailed CBR model.
 - **Building shapes (`massing.js`, Medium and up):** towers that step in, slanted and pointed tops, mansard roofs, bay windows, piers, sun ledges; walls with repairs and stains. `roofTop(b, x, z)` is the roof height at a spot: use it, not `MAP.bH[b]`, for anything that lands on a building.
 - **Light:** Medium and High now get the daytime colour grade and shafts of sunlight (`effects.js`); stronger on Ultra (`atmos.js`). Night is unchanged.
+- **Brighter days:** each city has its own daytime brightness (`DAY_EXP` in `lighting.js`, `DAY_GAIN` for the skies in `daylight.js`), with more light in the shade, bluer skies, lighter roads and stronger colours. Los Angeles and New York start in the afternoon instead of at sunset. The bike has no headlight; cars keep theirs.
 
 ## Wheelie City: made-up shop names, Vegas night sky, police helicopter (2026-12-27)
 
