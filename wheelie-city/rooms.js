@@ -250,7 +250,8 @@ function roomFrame() {
   for (let i = 0; i < N; i++) { const l = L[i]; RM.p.value[i].set(l.x * sg, STORE_Y + l.y, l.z, l.p * k * RM.power); RM.c.value[i].set(l.c.r, l.c.g, l.c.b); }
   Object.assign(_rk, { on: true, di: dirL.intensity, hi: hemi.intensity, dc: dirL.color.getHex(), hc: hemi.color.getHex(), hg: hemi.groundColor.getHex(), env: scene.environment, sf: sunFar.intensity, hl: headlight.intensity });
   dirL.intensity = 0.8 * RM.power * (N ? 1 : 0.3); if (L[0]) dirL.color.copy(L[0].c); hemi.intensity = 0.34 * (0.35 + 0.65 * RM.power); hemi.color.copy(RM.amb); hemi.groundColor.copy(RM.gnd); sunFar.intensity = 0; headlight.intensity = 0;
-  if (ROOM.stale > 0) { if (ROOM.stale === 2) roomSettle(); if (--ROOM.stale === 0) { roomProbe(); if (RM.capt++ < 0) ROOM.stale = 1; } }
+  // (once everything in it has its shader: at most a second)
+  if (ROOM.stale > 0 && !(PERF.waiting && (ROOM.wait = (ROOM.wait || 0) + 1) < 60)) { ROOM.wait = 0; if (ROOM.stale === 2) roomSettle(); if (--ROOM.stale === 0) { roomProbe(); if (RM.capt++ < 0) ROOM.stale = 1; } }
   if (quality !== 'low' && RM.env) scene.environment = RM.env.texture;
 }
 function roomAfter() { if (!_rk.on) return; dirL.intensity = _rk.di; hemi.intensity = _rk.hi; dirL.color.setHex(_rk.dc); hemi.color.setHex(_rk.hc); hemi.groundColor.setHex(_rk.hg); scene.environment = _rk.env; sunFar.intensity = _rk.sf; headlight.intensity = _rk.hl; _rk.on = false; }

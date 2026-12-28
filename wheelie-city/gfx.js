@@ -19,7 +19,7 @@ const CLOUD_CLEAR = { van: 0.47, la: 0.4, vegas: 0.36, miami: 0.37, nyc: 0.46 };
 
 // ---------------------------------------------------------------- full-screen drawing
 const fsq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); fsq.frustumCulled = false;
-const fsqScene = new THREE.Scene(); fsqScene.add(fsq);
+const fsqScene = new THREE.Scene(); fsqScene.add(fsq); fsqScene.isScene = false;          // (whole-screen passes always wait for their shader: perf.js)
 const fsqCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 function drawFull(mat, target) { fsq.material = mat; renderer.setRenderTarget(target); renderer.render(fsqScene, fsqCam); }
 const FSQ_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';

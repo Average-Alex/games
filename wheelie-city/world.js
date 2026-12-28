@@ -306,8 +306,11 @@ function buildSkyline() {
       for (const f of faces) for (const i of f) gb.roof.push(xs[i], h, zs[i], cx, cz);
     } catch { /* skip odd outlines */ }
   }
-  for (const ch of chunks.values()) for (const [style, gb] of Object.entries(ch)) {
-    if (!gb.p.length) continue;
+  for (const ch of chunks.values()) {
+   // (all the block's roofs together: they're all the same gravel)
+   const L = Object.entries(ch), last = L[L.length - 1][1]; let all = []; for (const [, gb] of L) all = all.concat(gb.roof), gb.roof = []; last.roof = all;
+   for (const [style, gb] of L) {
+    if (!gb.p.length && !gb.roof.length) continue;
     if (!mats[style]) mats[style] = lodMaterial(MM.walls[style]);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(gb.p, 3));
@@ -329,6 +332,7 @@ function buildSkyline() {
       bakeVerts(rg);
       const rm = new THREE.Mesh(rg, mats._roof); WORLD.group.add(rm); WORLD.lod.push(rm); rm.userData.ctr = rg.boundingSphere.center; rm.userData.rad = rg.boundingSphere.radius;
     }
+   }
   }
 }
 // the square of tiles that are fully built: far blocks inside it are hidden (map.js calls this after streaming)

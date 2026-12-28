@@ -192,13 +192,14 @@ function subdivideGeo(geo, maxL, ox = 0, oz = 0) {
   return g;
 }
 // everything in a freshly built tile group onto the ground (disp: what the tile owns; shared geometry is lifted whole)
-function bakeGroup(root, disp) {
+function* bakeSteps(root, disp) {
   if (!HGT.h) return;
   root.updateMatrixWorld(true);
   const own = new Set(disp), v = new THREE.Vector3(), m3 = new THREE.Matrix3(), dv = new THREE.Vector3(), m4 = new THREE.Matrix4(), done = new Set();
   const list = []; root.traverse((o) => { if (o !== root) list.push(o); });
   for (const o of list) {
     if (done.has(o)) continue;
+    yield;
     if (o.isInstancedMesh) {
       // (parked cars, flagged tilt, sit along the slope; trees and poles stay upright)
       const tq = new THREE.Quaternion(), tp = new THREE.Vector3(), ts = new THREE.Vector3(), tilt = o.userData.tilt;

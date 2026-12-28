@@ -492,6 +492,7 @@ function setupMapMaterials() {
   MM.sigBox = solid('post', { color: '#1d1f22', roughness: 0.6 });
   MM.sigOff = solid('hull', { color: '#262626', roughness: 0.3 });
   MM.sigR = new THREE.MeshBasicMaterial({ color: '#ff2a1a' }); MM.sigY = new THREE.MeshBasicMaterial({ color: '#ffb000' }); MM.sigG = new THREE.MeshBasicMaterial({ color: '#2dff8a' }); MM.edge = MM.sigY.clone();
+  MM.sigLens = new THREE.MeshBasicMaterial({ vertexColors: true });
   if (quality === 'ultra') for (const m of [MM.sigR, MM.sigY, MM.sigG]) m.color.multiplyScalar(3);      // (lamps are brighter than paint: bloom picks them up, atmos.js)
   MM.signs = C.signs.map(([t, c]) => { const tex = signTexture(t, c); return new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); });
   // neon tubes (vertex colour per building), bright enough to bloom
@@ -639,6 +640,7 @@ const liveSignals = new Set();
 // Laptop graphics are held back by the number of things drawn, so this matters more than resolution.
 function tileRadius() { return Math.max(1, (quality === 'ultra' ? 3 : 2) - GOV.dropRadius); }
 function disposeTile(t) {
+  if (TJOB && TJOB.t === t) tileWork(1e9);          // (finish a half-built one first: then everything it made is known)
   for (const part of ['base', 'detail']) if (t[part]) disposePart(t, part);
   tiles.delete(t.key); if (t.fits) { t.fits = null; FITS.dirty = true; }
 }
@@ -680,16 +682,22 @@ function updateTiles(cx, cz, force) {
     if (!ok) break; rb = rr;
   }
   if (typeof setStreamBox === 'function') { if (rb > 0) setStreamBox((ti - rb) * TILE, (tj - rb) * TILE, (ti + rb + 1) * TILE, (tj + rb + 1) * TILE); else setStreamBox(1e9, 1e9, -1e9, -1e9); }
-  let budget = force ? 1e9 : 4;
-  for (const [a, b, key, part] of todo) {
+  const start = ([a, b, key, part]) => {
     let t = tiles.get(key);
     if (!t) { t = { key, i: a, j: b, base: null, detail: null, obs: [], baseObs: [] }; tiles.set(key, t); }
-    if (part === 'detail' && !t.base) continue;
-    const t0 = performance.now();
-    if (part === 'base') buildBase(t); else buildDetail(t);
-    budget -= 1 + (performance.now() - t0) / 4;
-    if (budget <= 0) break;
-  }
+    if (part === 'detail' && !t.base) return;
+    TJOB = { t, it: part === 'base' ? baseSteps(t) : detailSteps(t) };
+  };
+  if (force) { tileWork(1e9); for (const w of todo) { const t = tiles.get(w[2]); if (t && t[w[3]]) continue; start(w); tileWork(1e9); } return; }
+  // while you ride, tiles are built in small bites between frames (more when many are missing, or the one you're on is)
+  const end = performance.now() + (todo.length && todo[0][4] < 0.75 ? 14 : Math.min(9, 2.5 + todo.length * 0.35));
+  for (;;) { if (!tileWork(end)) break; const w = todo.find((q) => { const t = tiles.get(q[2]); return !(t && t[q[3]]) && (q[3] === 'base' || (t && t.base)); }); if (!w) break; start(w); }
+}
+// the tile being built: carry on until the clock says so. True when nothing is left half done
+let TJOB = null;
+function tileWork(end) {
+  while (TJOB) { const J = TJOB; let r; try { r = J.it.next(); } catch (e) { TJOB = null; throw e; } if (r.done) TJOB = null; else if (performance.now() > end) return false; }
+  return performance.now() <= end;
 }
 
 // Building look: style from the mapped material or the building type and height; colour from OSM where mapped.
@@ -729,7 +737,7 @@ function buildingColor(b, style) {
 
 // ---- base: ground, water, roads, sidewalks, buildings, bridges, barriers, elevated rail
 const _tc = new THREE.Color();
-function buildBase(t) {
+function* baseSteps(t) {
   const m = MAP, g = new THREE.Group(), disp = [], X0 = t.i * TILE, Z0 = t.j * TILE;
   const addMesh = (geo, mat, opts = {}) => { const me = new THREE.Mesh(geo, mat); me.receiveShadow = true; if (opts.cast) me.castShadow = true; g.add(me); disp.push(geo); return me; };
 
@@ -789,7 +797,7 @@ function buildBase(t) {
   const colRoad = new THREE.Color(C.road), colConc = new THREE.Color(C.concrete), colWalk = new THREE.Color(C.walk), colPath = new THREE.Color(C.path), colPlaza = new THREE.Color(C.walk).lerp(new THREE.Color('#ffffff'), 0.1);
   const concreteHwy = cityKey === 'la' || cityKey === 'vegas';
   const segs = m.tSeg.get(t.key) || [];
-  for (const i of segs) {
+  for (const i of segs) { yield;
     const e = m.pE[i], R = RC[m.eCls[e]], hw = m.eHW[e], y = roadY(R.rank), fl = m.eFlag[e];
     const ax = m.px[i], az = m.pz[i], bx = m.px[i + 1], bz = m.pz[i + 1], amx = m.mx[i], amz = m.mz[i], bmx = m.mx[i + 1], bmz = m.mz[i + 1];
     const col = R.path ? (m.eCls[e] === 14 ? colPlaza : colPath) : (R.hwy && concreteHwy) ? colConc : colRoad;
@@ -872,7 +880,7 @@ function buildBase(t) {
     }
   }
   // junction discs fill the gaps where roads meet
-  for (const n of m.tNode.get(t.key) || []) {
+  for (const n of m.tNode.get(t.key) || []) { yield;
     const k0 = m.adjS[n], k1 = m.adjS[n + 1], dg = k1 - k0;
     if (dg === 0) continue;
     let bend = 0;
@@ -902,13 +910,13 @@ function buildBase(t) {
       }
     }
   }
-  if (!rb.empty) addMesh(rb.build(), MM.road);
-  if (!sw.empty) addMesh(sw.face().build(), MM.walk);
-  if (!curb.empty) addMesh(curb.face().build(), MM.curb);
+  yield; if (!rb.empty) addMesh(rb.build(), MM.road);
+  yield; if (!sw.empty) addMesh(sw.face().build(), MM.walk);
+  yield; if (!curb.empty) addMesh(curb.face().build(), MM.curb);
   t.ramps = ramps;
-  if (!rails.empty) addMesh(rails.build(), MM.metal);
-  if (!fascia.empty) addMesh(fascia.build(), MM.concrete);
-  if (!barr.empty) addMesh(barr.build(), MM.concrete);
+  yield; if (!rails.empty) addMesh(rails.build(), MM.metal);
+  yield; if (!fascia.empty) addMesh(fascia.build(), MM.concrete);
+  yield; if (!barr.empty) addMesh(barr.build(), MM.concrete);
 
   // Buildings. Style comes from the mapped material or the building type; colour from OSM where it's mapped.
   const STY = Object.keys(FACADE_SIZE);
@@ -917,7 +925,7 @@ function buildBase(t) {
   const neon = C.neon && MM.neon ? new GeoBuf(true) : null, kit = PARTS_MAX[quality] ? new PartKit() : null;
   // real businesses (shop / cafe / restaurant nodes) matched to the building they're in
   const shopsIn = new Map();
-  for (const si of m.tShop.get(t.key) || []) {
+  for (const si of m.tShop.get(t.key) || []) { yield;
     const sh = m.shops[si], bi = buildingAt(sh[2], sh[3], 3);
     if (bi < 0) continue;
     let arr = shopsIn.get(bi); if (!arr) shopsIn.set(bi, arr = []);
@@ -933,7 +941,7 @@ function buildBase(t) {
   // drop-off): they're lifted clear of the road on pillars, so you drive underneath (collision lets you through on the
   // road itself: hitAt)
   const overRoad = new Set();
-  for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+  for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { yield;
     for (const i of m.tSeg.get((t.i + di + 2048) * 4096 + (t.j + dj + 2048)) || []) {
       const e = m.pE[i]; if (!RC[m.eCls[e]].drive || (m.eFlag[e] & F_TUNNEL)) continue;
       const ax = m.px[i], az = m.pz[i], bx = m.px[i + 1], bz = m.pz[i + 1], L = Math.hypot(bx - ax, bz - az);
@@ -941,7 +949,7 @@ function buildBase(t) {
     }
   }
   const drawn = [], tags = facOn() ? new GeoBuf(true, true) : null, adB = facOn() ? new GeoBuf(false, true) : null; t.fits = null; if (adB) streetMats();
-  for (const b of m.tBld.get(t.key) || []) {
+  for (const b of m.tBld.get(t.key) || []) { yield;
     if (m.bHide && m.bHide[b]) continue;      // replaced by a hand-built landmark (landmarks.js)
     if (overRoad.has(b) && m.bH[b] < 2.9) continue;                // (a booth or a low shelter in the road: not drawn)
     if (m.bDrawn[b]) continue;                                      // (a big one another loaded tile has drawn)
@@ -1100,25 +1108,25 @@ function buildBase(t) {
     }
   }
   for (const st of STY) if (!W[st].empty) addMesh(W[st].build(), MM.walls[st], { cast: true });
-  if (!roof.empty) addMesh(roof.build(), MM.roof, { cast: true });
+  yield; if (!roof.empty) addMesh(roof.build(), MM.roof, { cast: true });
   if (tags && !tags.empty) addMesh(tags.build(), fitTagMat()); if (adB && !adB.empty) addMesh(adB.build(), STREET.ad); if (t.fits) t.fits = streetKept(t.fits); FITS.dirty = true;
-  if (!tiles.empty) addMesh(tiles.build(), MM.tiles, { cast: true });
+  yield; if (!tiles.empty) addMesh(tiles.build(), MM.tiles, { cast: true });
   if (neon && !neon.empty) addMesh(neon.build(), MM.neon);
   // shop and neon signs are one draw each: only shown on the tiles near you (updateTiles), unreadable further out
   const near = new THREE.Group(); g.add(near);
   if (kit && !kit.b.empty) { const geo = kit.b.build(), me = new THREE.Mesh(geo, MM.parts); me.castShadow = me.receiveShadow = true; near.add(me); disp.push(geo); }
   if (kit && !kit.neon.empty) { const geo = kit.neon.build(); near.add(new THREE.Mesh(geo, MM.neon)); disp.push(geo); }
-  for (const s of signs) {
+  for (const s of signs) { yield;
     const geo = new THREE.PlaneGeometry(s.w, s.w * 0.31), me = new THREE.Mesh(geo, MM.signs[s.mat]);
     me.position.set(s.x, s.y, s.z); me.rotation.y = s.rot; near.add(me); disp.push(geo);
   }
   const signKeys = [];
-  for (const s of shopSigns) {
+  for (const s of shopSigns) { yield;
     const [mat, key] = shopSignMat(s.name, s.kind); signKeys.push(key);
     const geo = new THREE.PlaneGeometry(s.w, Math.min(0.95, s.w * 0.25)), me = new THREE.Mesh(geo, mat);
     me.position.set(s.x, s.y, s.z); me.rotation.y = s.rot; near.add(me); disp.push(geo);
   }
-  for (const d of domes) {
+  for (const d of domes) { yield;
     const geo = new THREE.SphereGeometry(1, 32, 12, 0, TAU, 0, Math.PI / 2), me = new THREE.Mesh(geo, MM.dome);
     me.scale.set(d.rx, d.ry, d.rz); me.position.set(d.x, d.y - 0.2, d.z); me.castShadow = true; me.receiveShadow = true; g.add(me); disp.push(geo);
   }
@@ -1127,7 +1135,7 @@ function buildBase(t) {
   const rail = new GeoBuf(), track = new GeoBuf(true), tun = new GeoBuf(), tlamp = new GeoBuf(), obs = [];
   const ballast = new THREE.Color('#4a4642'), steel = new THREE.Color('#b8bcc0');
   const quad = (gb, ax, az, bx, bz, ya0, yb0, ya1, yb1, nnx, nny, nnz) => { gb.v(ax, ya0, az, nnx, nny, nnz); gb.v(bx, yb0, bz, nnx, nny, nnz); gb.v(bx, yb1, bz, nnx, nny, nnz); gb.v(ax, ya0, az, nnx, nny, nnz); gb.v(bx, yb1, bz, nnx, nny, nnz); gb.v(ax, ya1, az, nnx, nny, nnz); };
-  for (const code of m.tRail.get(t.key) || []) {
+  for (const code of m.tRail.get(t.key) || []) { yield;
     const ln = m.lines[code >> 16], i = code & 0xffff;
     const x0 = ln.xs[i], z0 = ln.zs[i], x1 = ln.xs[i + 1], z1 = ln.zs[i + 1], L = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / L, nz = (x1 - x0) / L;
     const h0 = ln.hs[i], h1 = ln.hs[i + 1];
@@ -1169,12 +1177,12 @@ function buildBase(t) {
       }
     }
   }
-  if (!track.empty) addMesh(track.build(), MM.track);
-  if (!rail.empty) addMesh(rail.build(), MM.concrete, { cast: true });
-  if (!tun.empty) addMesh(tun.build(), MM.tunnel);
-  if (!tlamp.empty) addMesh(tlamp.build(), MM.tunnelLamp);
+  yield; if (!track.empty) addMesh(track.build(), MM.track);
+  yield; if (!rail.empty) addMesh(rail.build(), MM.concrete, { cast: true });
+  yield; if (!tun.empty) addMesh(tun.build(), MM.tunnel);
+  yield; if (!tlamp.empty) addMesh(tlamp.build(), MM.tunnelLamp);
   // stations: platform beside the track, canopy above ground, name tag over the street entrance
-  for (const st of m.tSta.get(t.key) || []) {
+  for (const st of m.tSta.get(t.key) || []) { yield;
     const ln = m.lines[st.line], P = linePoint(ln, st.s, {}), rx = -P.dz, rz = P.dx;
     const y = P.h, cx = P.px + rx * 3.7, cz = P.pz + rz * 3.7, ang = Math.atan2(P.dx, P.dz);
     const plat = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.0, PLAT_LEN), MM.platform); plat.position.set(cx, y + 0.5, cz); plat.rotation.y = ang; plat.receiveShadow = true; g.add(plat); disp.push(plat.geometry);
@@ -1186,20 +1194,21 @@ function buildBase(t) {
     if (!labels.some((l) => l.text === st.name)) labels.push({ text: st.name, sub: `${TRANSIT[cityKey] || 'Transit'} · E to go in`, x: door.x, z: door.z, y: 9, col: '#2b6bff' });
   }
   // landmarks that aren't buildings (monuments, viewpoints, attractions)
-  for (const pi of m.tPoi.get(t.key) || []) {
+  for (const pi of m.tPoi.get(t.key) || []) { yield;
     const [nm, kind, x, z] = m.pois[pi];
     if (labels.some((l) => l.text === nm)) continue;
     const bi = buildingAt(x, z, 0);
     labels.push({ text: nm, sub: kind.replace(/_/g, ' '), x, z, y: (bi >= 0 ? m.bH[bi] : 0) + 10 });
   }
-  for (const l of labels) {
+  for (const l of labels) { yield;
     const tex = labelTexture(l.text, l.sub, l.col), mat = new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true });
     const sp = new THREE.Sprite(mat); sp.scale.set(22, 5.5, 1); sp.position.set(l.x, l.y, l.z); sp.renderOrder = 4; g.add(sp); disp.push(tex, mat);
   }
 
   near.userData.mergeRoot = true;
-  mergeStatic(g, disp);
-  bakeGroup(g, disp);           // onto the hills (terrain.js)
+  yield* mergeStatic(g, disp);
+  yield* bakeSteps(g, disp);           // onto the hills (terrain.js)
+  yield* shadowShape(g, disp); settle(g);           // (perf.js)
   scene.add(g);
   t.base = { g, disp, signs: signKeys, near, drawn };
   const allObs = obs.concat(lineObs);
@@ -1210,14 +1219,14 @@ function buildBase(t) {
 // Skipped: instanced meshes, sprites, anything under an object with userData.keep (signal heads, whose lamps change),
 // and meshes with their own material (shop and street-name signs). A child group with userData.mergeRoot (the near
 // signs, shown and hidden as a group) is merged on its own.
-function mergeStatic(root, disp) {
+function* mergeStatic(root, disp) {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), m4 = new THREE.Matrix4();
   const buckets = new Map();
-  const visit = (o) => {
+  const nested = [], visit = (o) => {
     for (const c of [...o.children]) {
       if (c.userData.keep) continue;
-      if (c.userData.mergeRoot) { mergeStatic(c, disp); continue; }
+      if (c.userData.mergeRoot) { nested.push(c); continue; }
       if (c.isMesh && !c.isInstancedMesh && !Array.isArray(c.material) && c.geometry && c.geometry.attributes.position) {
         const a = c.geometry.attributes, sig = Object.keys(a).sort().join(',');
         const key = c.material.uuid + '|' + sig + '|' + c.castShadow + '|' + (c.customDepthMaterial ? c.customDepthMaterial.uuid : '');
@@ -1227,9 +1236,10 @@ function mergeStatic(root, disp) {
       if (c.children.length) visit(c);
     }
   };
-  visit(root);
+  visit(root); for (const c of nested) yield* mergeStatic(c, disp);
   for (const list of buckets.values()) {
     if (list.length < 2) continue;
+    yield;
     const names = Object.keys(list[0].geometry.attributes);
     const arrays = Object.fromEntries(names.map((n) => [n, []]));
     for (const me of list) {
@@ -1268,7 +1278,7 @@ function dirFromNode(n, adjEntry) {
 }
 
 // ---- detail: markings, crosswalks, street lights, trees, traffic signals, street-name signs
-function buildDetail(t) {
+function* detailSteps(t) {
   const m = MAP, g = new THREE.Group(), disp = [], X0 = t.i * TILE, Z0 = t.j * TILE, obs = [], signNames = [], signals = [];
   const white = new THREE.Color('#e9e6df'), yellow = new THREE.Color('#e6b928');
   const mk = new GeoBuf(true);
@@ -1280,7 +1290,7 @@ function buildDetail(t) {
     const a = P(sa, o - w / 2), b = P(sb, o - w / 2), c = P(sb, o + w / 2), d = P(sa, o + w / 2);
     mk.flat(a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1], y, col);
   };
-  for (const i of segs) {
+  for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e], R = RC[cls], fl = m.eFlag[e];
     if (R.path || cls === 8 || cls === 7) continue;
     const L = m.eLen[e], y = roadY(R.rank) + 0.012, s0 = m.pc[i], s1 = m.pc[i + 1];
@@ -1306,7 +1316,7 @@ function buildDetail(t) {
     if (!R.hwy && cls >= 2 && cls <= 4 && !one && R.park >= 2 && quality !== 'low') for (let s = Math.ceil((lo + 5) / 6.5) * 6.5; s < hi - 5; s += 6.5) for (const sd of [-1, 1]) strip(i, s, Math.min(hi, s + 0.1), sd * (m.eHW[e] - 1.45), 1.7, white, y);
   }
   // crosswalks at signalised junctions
-  for (const n of m.tNode.get(t.key) || []) {
+  for (const n of m.tNode.get(t.key) || []) { yield;
     if (!m.nflag[n] || m.nodeDeg[n] < 3) continue;
     for (let k = m.adjS[n]; k < m.adjS[n + 1]; k++) {
       const e = m.adj[k] >> 1; if (!RC[m.eCls[e]].drive || RC[m.eCls[e]].hwy) continue;
@@ -1327,7 +1337,7 @@ function buildDetail(t) {
 
   // Street lights
   const lamps = [];
-  for (const i of segs) {
+  for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e], R = RC[cls];
     if (!R.drive || (m.eFlag[e] & F_TUNNEL)) continue;
     const spacing = R.hwy ? 55 : 34, hw = m.eHW[e], one = m.eFlag[e] & F_ONEWAY;
@@ -1374,7 +1384,7 @@ function buildDetail(t) {
     for (const n of [m.eA[q.e], m.eB[q.e]]) if (Math.hypot(m.nx[n] - x, m.nz[n] - z) < m.nodeHW[n] + margin + 1) return false;
     return true;
   };
-  for (const ti of m.tTree.get(t.key) || []) {
+  for (const ti of m.tTree.get(t.key) || []) { yield;
     let x = m.tx[ti], z = m.tz[ti];
     // OSM street trees sit at the real curb; our roads can be a little wider, so nudge them back onto the boulevard
     const q = roadQuery(x, z, 16);
@@ -1387,7 +1397,7 @@ function buildDetail(t) {
     plant(x, z, 'street', 1);
   }
   const prob = { 3: 0.55, 2: 0.06, 6: C.trees === 'pnw' ? 0.09 : 0.05, 4: C.trees === 'palms' ? 0.02 : 0 };
-  for (let a = 0; a < TILE; a += 10) for (let b = 0; b < TILE; b += 10) {
+  for (let a = 0; a < TILE; a += 10) for (let b = 0; b < TILE; b += 10) { yield;
     const x = X0 + a + hash2(t.i * 37 + a, t.j * 41 + b, 1) * 9, z = Z0 + b + hash2(t.i * 37 + a, t.j * 41 + b, 2) * 9;
     const lc = landAt(x, z), p = prob[lc] || 0;
     if (!p || hash2(Math.round(x), Math.round(z), 9) > p) continue;
@@ -1396,7 +1406,7 @@ function buildDetail(t) {
     if (!offRoad(x, z, 1.5) || buildingAt(x, z, 1.5) >= 0) continue;
     plant(x, z, lc === 3 ? 'forest' : lc === 4 ? 'sand' : 'park', 4);
   }
-  if (C.streetTrees) for (const i of segs) {
+  if (C.streetTrees) for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e];
     if (cls < 2 || cls > 6 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL)) || hash2(e, 17) > 0.5) continue;
     const hw = m.eHW[e];
@@ -1412,7 +1422,7 @@ function buildDetail(t) {
   }
   // Leafy streets of houses, every city: trees in most front yards and some along the curb (palms mixed in where it's
   // a palm city), only where there's a house or apartment building behind
-  if (quality !== 'low') for (const i of segs) {
+  if (quality !== 'low') for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e];
     if (cls < 5 || cls > 7 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL))) continue;
     const hw = m.eHW[e], segL = m.pc[i + 1] - m.pc[i] || 1;
@@ -1433,7 +1443,7 @@ function buildDetail(t) {
   // Front yards along streets of houses and apartments: each lot (12-20 m, a driveway gap at its start) gets a hedge,
   // a stucco garden wall with pillars, or an open lawn with a few bushes, just behind the sidewalk
   const yard = { hedge: [], leaf: [], wall: [], pillar: [], bush: [] };
-  if (quality !== 'low') for (const i of segs) {
+  if (quality !== 'low') for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e];
     if (cls < 4 || cls > 7 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL))) continue;
     const hw = m.eHW[e], dx = m.px[i + 1] - m.px[i], dz = m.pz[i + 1] - m.pz[i], segL = Math.hypot(dx, dz) || 1, rot = Math.atan2(dx, dz);
@@ -1500,7 +1510,8 @@ function buildDetail(t) {
   inst(palmFrondGeo, MM.frond, trees.palm, true, ['#d8e0c0', '#c8d4b0', '#e0e4c8']);
 
   // Traffic signals: a pole and three-lamp head facing each approach
-  for (const n of m.tNode.get(t.key) || []) {
+  const lens = { m: [], mesh: null }, walks = { m: [], mesh: null };
+  for (const n of m.tNode.get(t.key) || []) { yield;
     if (!m.nflag[n]) continue;
     for (let k = m.adjS[n]; k < m.adjS[n + 1]; k++) {
       const ent = m.adj[k], e = ent >> 1, R = RC[m.eCls[e]];
@@ -1518,22 +1529,25 @@ function buildDetail(t) {
       const armLen = Math.min(hw * 0.9, 7), arm = new THREE.Mesh(facOn() ? new THREE.CylinderGeometry(0.05, 0.095, armLen, 8).rotateZ(-Math.PI / 2) : new THREE.BoxGeometry(armLen, 0.12, 0.12), MM.pole); disp.push(arm.geometry);
       arm.position.set(px - rx * armLen / 2, 6.0, pz - rz * armLen / 2); arm.rotation.y = Math.atan2(rz, -rx); g.add(arm);
       const head = new THREE.Group(); head.position.set(px - rx * armLen * 0.85, 5.3, pz - rz * armLen * 0.85); head.rotation.y = Math.atan2(dx, dz); g.add(head);
-      head.userData.keep = true;           // (its lamps change colour: never merged away)
       head.add(new THREE.Mesh(facOn() ? SGEO.sigHead : sigHeadG, MM.sigBox)); if (facOn()) head.add(new THREE.Mesh(SGEO.sigEdge, MM.sigEdge || (MM.sigEdge = new THREE.MeshLambertMaterial({ color: '#e0b21c' }))));
-      const lampsM = [0.4, 0, -0.4].map((y) => { const l = new THREE.Mesh(sigLampG, MM.sigOff); l.position.set(0, y, 0.17); head.add(l); return l; });
-      const sig = { n, grp, lamps: lampsM, x: px, z: pz };
+      // (all the tile's lamps are one mesh whose colours change: updateSignals)
+      head.updateMatrix(); for (const y of [0.4, 0, -0.4]) lens.m.push(new THREE.Matrix4().makeTranslation(0, y, 0.17).premultiply(head.matrix));
+      const sig = { n, grp, x: px, z: pz, lens, at: lens.m.length - 3, st: -1, walk: null };
       if (facOn()) {
         // the hand or the walking figure, for whoever wants to cross in front of this traffic
-        const wb = new THREE.Mesh(SGEO.walkBox, MM.sigBox), wf = new THREE.Group(); wb.position.set(px + dx * -0.0 - rx * 0.24, 2.7, pz - rz * 0.24); wb.rotation.y = Math.atan2(-rx, -rz); g.add(wb);
-        wf.position.copy(wb.position); wf.rotation.y = wb.rotation.y; wf.userData.keep = true; sig.walk = new THREE.Mesh(SGEO.walkFace, walkMats()[0]); sig.walk.position.z = 0.108; wf.add(sig.walk); g.add(wf);
+        const wb = new THREE.Mesh(SGEO.walkBox, MM.sigBox); wb.position.set(px + dx * -0.0 - rx * 0.24, 2.7, pz - rz * 0.24); wb.rotation.y = Math.atan2(-rx, -rz); g.add(wb);
+        wb.updateMatrix(); sig.walk = walks; sig.walkAt = walks.m.length; walks.m.push(new THREE.Matrix4().makeTranslation(0, 0, 0.108).premultiply(wb.matrix));
       }
       liveSignals.add(sig); signals.push(sig);
       obs.push([px, pz, 0.22, 'Hit a traffic light']);
     }
   }
 
+  if (lens.m.length) { lens.mesh = facesMesh(sigLampG, lens.m, MM.sigLens, true); lens.mesh.userData.keep = true; g.add(lens.mesh); disp.push(lens.mesh.geometry); }
+  if (walks.m.length) { walks.mesh = facesMesh(SGEO.walkFace, walks.m, walkMat(), false); walks.mesh.userData.keep = true; g.add(walks.mesh); disp.push(walks.mesh.geometry); }
+
   // Street-name signs at the corner of junctions where two named streets meet
-  for (const n of m.tNode.get(t.key) || []) {
+  for (const n of m.tNode.get(t.key) || []) { yield;
     if (m.nodeDeg[n] < 3) continue;
     const seen = [];
     for (let k = m.adjS[n]; k < m.adjS[n + 1] && seen.length < 2; k++) {
@@ -1556,7 +1570,7 @@ function buildDetail(t) {
   }
 
   // Bus stops: shelter (glass, roof, bench) and a sign post, pushed back onto the sidewalk
-  for (const si of m.tStop.get(t.key) || []) {
+  for (const si of m.tStop.get(t.key) || []) { yield;
     let [x, z, shelter] = m.stops[si];
     const q = roadQuery(x, z, 20);
     if (q.e < 0 || !RC[m.eCls[q.e]].walk) continue;
@@ -1586,7 +1600,7 @@ function buildDetail(t) {
 
   // Parked cars along the curb of city streets (they have hitboxes)
   const parked = { sedan: [], hatch: [], suv: [] }, PT = ['sedan', 'hatch', 'suv']; let lastPk = '';
-  for (const i of segs) {
+  for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e], R = RC[cls];
     if (cls < 2 || cls > 6 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL | F_ONEWAY)) || !R.park) continue;
     const hw = m.eHW[e], L = m.eLen[e];
@@ -1615,7 +1629,7 @@ function buildDetail(t) {
       }
     }
   }
-  for (const type of PT) {
+  for (const type of PT) { yield;
     const list = parked[type]; if (!list.length) continue;
     const G_ = carGeo(type), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), col = new THREE.Color();
     // (the painted shell carries its glass and trim as vertex colours: two draws per car type)
@@ -1632,8 +1646,9 @@ function buildDetail(t) {
   }
 
   buildStreet(t, g, disp, segs, obs);          // (hydrants, bins, power poles, fences, adverts: street.js)
-  mergeStatic(g, disp);
-  bakeGroup(g, disp);
+  yield* mergeStatic(g, disp);
+  yield* bakeSteps(g, disp);
+  yield* shadowShape(g, disp); settle(g);
   scene.add(g);
   t.detail = { g, disp, signs: signNames, signals, leafy: leafyList(trees.deci, yard, leafPal) };
   t.obs = (t.baseObs || []).concat(obs);
@@ -1656,11 +1671,19 @@ function signalState(n, grp, time) {
 }
 function updateSignals(time) {
   for (const s of liveSignals) {
-    const st = signalState(s.n, s.grp, time);
-    s.lamps[0].material = st === 2 ? MM.sigR : MM.sigOff;
-    s.lamps[1].material = st === 1 ? MM.sigY : MM.sigOff;
-    s.lamps[2].material = st === 0 ? MM.sigG : MM.sigOff; if (s.walk) s.walk.material = STREET.walk[st === 2 ? 1 : 0];
+    const st = signalState(s.n, s.grp, time); if (st === s.st || !s.lens.mesh) continue; s.st = st;
+    const c = s.lens.mesh.geometry.attributes.color, n = c.count / s.lens.m.length;
+    [MM.sigR, MM.sigY, MM.sigG].forEach((m, k) => { const on = st === 2 - k, q = m.color; for (let i = (s.at + k) * n, e = i + n; i < e; i++) if (on) c.setXYZ(i, q.r, q.g, q.b); else c.setXYZ(i, 0.02, 0.02, 0.02); });
+    c.needsUpdate = true;
+    if (s.walk && s.walk.mesh) { const u = s.walk.mesh.geometry.attributes.uv, k = u.count / s.walk.m.length, o = st === 2 ? 0.5 : 0; for (let i = s.walkAt * k, e = i + k; i < e; i++) u.setX(i, u.getX(i) % 0.5 + o); u.needsUpdate = true; }
   }
+}
+// many copies of one small shape as a single mesh (its corners in the order of the list)
+function facesMesh(geo, list, mat, color) {
+  const src = geo.index ? geo.toNonIndexed() : geo, n = src.attributes.position.count, P = new Float32Array(list.length * n * 3), uv = new Float32Array(list.length * n * 2), v = new THREE.Vector3(), g = new THREE.BufferGeometry();
+  list.forEach((m, k) => { for (let i = 0; i < n; i++) { v.fromBufferAttribute(src.attributes.position, i).applyMatrix4(m).toArray(P, (k * n + i) * 3); uv[(k * n + i) * 2] = src.attributes.uv.getX(i) * 0.498 + 0.0005; uv[(k * n + i) * 2 + 1] = src.attributes.uv.getY(i); } });
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); if (color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(P.length), 3)); else g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return new THREE.Mesh(g, mat);
 }
 
 // ---------------------------------------------------------------- minimap and city map

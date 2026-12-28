@@ -76,6 +76,8 @@ const SHADOW_GLSL = `
 (() => {
   const K = THREE.ShaderChunk;
   K.shadowmap_pars_fragment += SHADOW_GLSL;
+  // a light that's off, or in shadow, costs nothing
+  K.lights_fragment_begin = K.lights_fragment_begin.replace(/RE_Direct\( directLight, geometry, material, reflectedLight \);/g, 'if ( max( directLight.color.r, max( directLight.color.g, directLight.color.b ) ) > 0.0 ) { RE_Direct( directLight, geometry, material, reflectedLight ); }');
   const loop = /directionalLightShadow = directionalLightShadows\[ i \];\s*directLight\.color \*= [^;]*;/;
   K.lights_fragment_begin = K.lights_fragment_begin.replace(loop, '#if UNROLLED_LOOP_INDEX == 0\n\t\tdirectLight.color *= all( bvec2( directLight.visible, receiveShadow ) ) ? sunShadow() : 1.0;\n\t\t#endif');
   const mask = /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/;

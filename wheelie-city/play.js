@@ -101,11 +101,10 @@ async function loadCity(key) {
     if (loadingKey !== key) return;
     C = CITIES[key];
     setupCity();
-    // the first frame compiles every shader (several seconds on laptop graphics, and the page can't take clicks
-    // meanwhile): keep Ride off and say so until it has drawn
+    // the graphics driver builds every shader, on other processor cores (the page stays usable): Ride is off until it's done
     mapStatus('Preparing graphics…');
     const tf = performance.now();
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await shadersReady();          // (perf.js)
     LOAD_MS.firstFrame = Math.round(performance.now() - tf);
     if (loadingKey !== key) return;
     const tw = performance.now(); await roomWarm(); LOAD_MS.rooms = Math.round(performance.now() - tw);          // (rooms.js)
@@ -128,6 +127,7 @@ function setupCity() {
   step('units', buildUnitPools);
   step('peds', buildPeds);
   step('trains', buildTrains);
+  for (const o of WORLD.group.children) { o.updateMatrixWorld(true); o.still = true; }          // (the land and the skyline never move: perf.js)
   endTransit();
   cityMapCv = null;
   step('reset', resetWorld);
@@ -1410,7 +1410,7 @@ function updateHUD(dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   const rawMs = now - last, dt = clamp(rawMs / 1000, 0, 0.05); last = now;
-  if (!MAP || !rig) { if (renderer) renderer.render(scene, camera); return; }
+  if (!MAP || !rig) { if (renderer) { renderer.skipUnready = 1; renderer.render(scene, camera); renderer.skipUnready = 0; } return; }
   governFrame(rawMs, state === 'play' && !mapOpen && rawMs < 500);
   if (state === 'play' && !mapOpen && FOOT.menu) { /* a menu (store, market) is open: the world waits */ }
   else if (state === 'play' && !mapOpen) {
@@ -1450,6 +1450,7 @@ function frame(now) {
   effectsFrame();        // dust, smoke, spray, exhaust (effects.js)
   streetFrame(state === 'play' ? dt : 0); fitFrame(); foliageFrame(state === 'play' && !mapOpen ? dt : 0);          // grass and leaves (foliage.js)
   renderScene();
+  perfFrame();          // pictures sent ahead and squeezed (perf.js)
 }
 
 // ---------------------------------------------------------------- start

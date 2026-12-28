@@ -231,12 +231,12 @@ if (renderer) { renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMap
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#000', 0.0003);
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.08, 130000);
-// Graphics: Ultra by default. A governor (play.js) then trades render resolution for frame rate to hold ~30 fps.
+// Graphics: Ultra by default. A governor (perf.js) then trades render resolution for frame rate to hold 60 fps.
 const GOV = { pr: 1, ema: 16, t: 0, dropRadius: 0 };
 function maxPixelRatio() { return Math.min(devicePixelRatio || 1, quality === 'ultra' ? 2 : quality === 'high' ? 2 : quality === 'med' ? 1.5 : 1); }
 function applyQuality() {
   if (!renderer) return;
-  GOV.pr = Math.min(maxPixelRatio(), quality === 'ultra' ? 1.25 : maxPixelRatio()); GOV.dropRadius = 0;
+  GOV.pr = Math.min(maxPixelRatio(), quality === 'ultra' ? 1.25 : maxPixelRatio()); GOV.dropRadius = 0; Object.assign(GOVN, { trial: null, no: { res: 0, far: 0 }, up: 0, wait: 4, calm: 0 });
   renderer.setPixelRatio(GOV.pr);
   setupShadows();          // (lighting.js)
   scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
@@ -370,35 +370,13 @@ function renderScene() {
   aimSun();          // shadows (lighting.js)
   roomFrame();       // indoors, the room's own light (rooms.js)
   cinemaFrame(); updateForest(); flushParticles();
+  renderer.waiting = 0; renderer.skipUnready = 1;          // (what has no shader yet is left out, not waited for: perf.js)
   if (composer) { gradePass.uniforms.exposure.value = LIGHT.exp; bloomPass.strength = DAY.dyn ? lerp(0.28, 0.42, DAY.lit) + 0.08 * WX.wet * (1 - DAY.lit) : C.night ? 0.42 : C.dusk ? 0.32 : 0.2 + 0.08 * WX.wet; composer.render(); }
-  else { renderer.render(scene, camera); highPost(); }          // (effects.js)
+  else { renderer.render(scene, camera); renderer.skipUnready = 0; highPost(); }          // (effects.js)
+  renderer.skipUnready = 0; PERF.waiting = renderer.waiting;
   roomAfter();
   if (typeof terrainDrop === 'function') terrainDrop();
 }
-// Hold the frame rate, keeping the picture sharp: when frames run long, ease the render resolution down a little (not
-// under 0.9 of the screen's), then pull in the draw distance, and only then go a little lower (never under 0.8: below
-// that the picture turns grainy). With headroom, it all comes back. Target ~28 fps on Ultra, ~40 fps otherwise.
-function governFrame(ms, active) {
-  if (!renderer) return;
-  GOV.ema += (ms - GOV.ema) * 0.06;
-  GOV.t += ms / 1000;
-  if (!active || GOV.t < 1.2) return;
-  GOV.t = 0;
-  const target = quality === 'ultra' ? 36 : 25, maxPr = maxPixelRatio(), dpr = devicePixelRatio || 1;
-  const soft = Math.min(maxPr, 0.9 * dpr), hard = Math.min(maxPr, 0.8 * dpr);
-  let pr = GOV.pr;
-  if (GOV.ema > target * 1.12) {
-    if (pr > soft + 0.01) pr = Math.max(soft, pr * 0.9);
-    else if (GOV.dropRadius < 2 && GOV.ema > target * 1.2) GOV.dropRadius++;
-    else if (pr > hard + 0.01 && GOV.ema > target * 1.35) pr = Math.max(hard, pr * 0.94);
-  } else if (GOV.ema < target * 0.75) {
-    if (pr < soft - 0.01) pr = Math.min(soft, pr * 1.08);
-    else if (GOV.dropRadius > 0 && GOV.ema < target * 0.62) GOV.dropRadius--;
-    else if (pr < maxPr) pr = Math.min(maxPr, pr * 1.08);
-  }
-  if (Math.abs(pr - GOV.pr) > 0.01) { GOV.pr = pr; renderer.setPixelRatio(pr); resize(); }
-}
-
 // ---------------------------------------------------------------- geometry helpers
 function merge(geos) {
   const parts = geos.map((g) => (g.index ? g.toNonIndexed() : g));

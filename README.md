@@ -5,7 +5,7 @@ Browser games, published at https://average-alex.github.io/games/
 - `wheelie-city.html` + `wheelie-city/`: Wheelie City, an e-moto wheelie game on real city streets (Vancouver, LA, Las Vegas, Miami, New York).
 - `ridgeline-rush.html`: Ridgeline Rush.
 
-## Wheelie City: graphics overhaul (in progress; stages 1 to 9 done)
+## Wheelie City: graphics overhaul (stages 1 to 10 done)
 
 Done in stages: lighting, materials, roads, cars, people, bike, buildings, clutter, effects, optimisation.
 
@@ -122,6 +122,18 @@ Everything here is code: nothing to download. The new file is `wheelie-city/effe
 - **Motion blur only at speed**: it comes in at about 60 km/h and is full by 125. High gets a simpler version at the edges of the picture. The Motion blur setting turns both off.
 
 Low and Medium get the particles only, fewer of them.
+
+### Stage 10: smooth and quick (2026-12-27)
+
+Nothing here changes how the game looks. The new file is `wheelie-city/perf.js`. The game also has its own copy of three.js r128 now, `wheelie-city/lib/three.r128.js`: the official file with a few small changes, each explained in `tools/patch_three.mjs`, which makes it.
+
+- **Loading**: the graphics driver builds the shaders in the background instead of holding up the page. In Los Angeles on Ultra "Preparing graphics" went from about 10 seconds to 3.
+- **No more freezes while riding**: something whose shader isn't ready is left out for a few frames instead of stopping the game. City tiles are built in small bites between frames (`baseSteps`, `detailSteps` in `map.js`: write new per-tile work as part of these, with a `yield` in long loops).
+- **Pictures** are sent to the graphics card before they're first seen, then squeezed there to a quarter of the memory (BC7): about 700 to 1,000 MB less per city. Pictures that don't squeeze well stay as they were. Needs a desktop graphics card; others load smaller pictures on Low and Medium.
+- **Fewer things to draw**: about a quarter less. A tile's walls throw their shadows as one shape, its traffic lights are one mesh, a skyline block has one roof mesh, and trees and poles behind you are skipped.
+- **Things that never move** (tiles, land, skyline) are no longer worked out again every frame. `settle()` marks a tile as finished: don't move anything in it afterwards.
+- **Lights that are off** cost nothing.
+- **60 frames a second** is now the aim on every level (it was 28 on Ultra and 40 on the others). `governFrame` eases resolution and draw distance, takes a step back if it didn't help, and gives them back when there's room.
 
 ## Wheelie City: riding, sounds, aircraft, plants and online play (2026-12-28)
 

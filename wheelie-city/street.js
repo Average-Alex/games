@@ -189,10 +189,15 @@ const SGEO = {
   walkFace: new THREE.PlaneGeometry(0.34, 0.34),
 };
 // a red hand or a white walking figure, for people crossing
-function walkMats() {
-  if (STREET.walk) return STREET.walk; const make = (f) => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'); c.fillStyle = '#0a0a0b'; c.fillRect(0, 0, 64, 64); f(c); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; const m = new THREE.MeshBasicMaterial({ map: t }); if (quality === 'ultra') m.color.multiplyScalar(2); return m; };
-  return (STREET.walk = [make((c) => { c.strokeStyle = c.fillStyle = '#ff6a1f'; c.lineCap = 'round'; c.lineWidth = 6; c.beginPath(); for (const [x, y] of [[21, 20], [29, 13], [37, 14], [45, 21]]) { c.moveTo(x, y); c.lineTo(x + (33 - x) * 0.25, 38); } c.moveTo(12, 34); c.lineTo(23, 45); c.stroke(); c.beginPath(); c.ellipse(33, 43, 12, 13, 0, 0, 7); c.fill(); }),
-    make((c) => { c.strokeStyle = c.fillStyle = '#f4f8ff'; c.lineCap = c.lineJoin = 'round'; c.lineWidth = 6; c.beginPath(); c.arc(35, 11, 5.5, 0, 7); c.fill(); c.beginPath(); c.moveTo(34, 21); c.lineTo(31, 37); c.lineTo(39, 47); c.lineTo(41, 57); c.moveTo(31, 37); c.lineTo(26, 48); c.lineTo(18, 56); c.moveTo(34, 23); c.lineTo(43, 31); c.lineTo(49, 30); c.moveTo(34, 23); c.lineTo(24, 28); c.lineTo(20, 36); c.stroke(); })]);
+// (both on one picture, hand left and figure right: updateSignals, map.js)
+function walkMat() {
+  if (STREET.walk) { STREET.walk.color.setScalar(quality === 'ultra' ? 2 : 1); return STREET.walk; }
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const ctx = cv.getContext('2d'); ctx.fillStyle = '#0a0a0b'; ctx.fillRect(0, 0, 128, 64);
+  const make = (f, x) => { ctx.save(); ctx.translate(x, 0); f(ctx); ctx.restore(); };
+  make((c) => { c.strokeStyle = c.fillStyle = '#ff6a1f'; c.lineCap = 'round'; c.lineWidth = 6; c.beginPath(); for (const [x, y] of [[21, 20], [29, 13], [37, 14], [45, 21]]) { c.moveTo(x, y); c.lineTo(x + (33 - x) * 0.25, 38); } c.moveTo(12, 34); c.lineTo(23, 45); c.stroke(); c.beginPath(); c.ellipse(33, 43, 12, 13, 0, 0, 7); c.fill(); }, 0);
+  make((c) => { c.strokeStyle = c.fillStyle = '#f4f8ff'; c.lineCap = c.lineJoin = 'round'; c.lineWidth = 6; c.beginPath(); c.arc(35, 11, 5.5, 0, 7); c.fill(); c.beginPath(); c.moveTo(34, 21); c.lineTo(31, 37); c.lineTo(39, 47); c.lineTo(41, 57); c.moveTo(31, 37); c.lineTo(26, 48); c.lineTo(18, 56); c.moveTo(34, 23); c.lineTo(43, 31); c.lineTo(49, 30); c.moveTo(34, 23); c.lineTo(24, 28); c.lineTo(20, 36); c.stroke(); }, 64);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+  STREET.walk = new THREE.MeshBasicMaterial({ map: t }); STREET.walk.color.setScalar(quality === 'ultra' ? 2 : 1); return STREET.walk;
 }
 const _sStop = {};
 // a shelter: steel frame, glass back and side, a slatted bench, a lit poster at the end you wait by. +z is away from the road
