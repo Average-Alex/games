@@ -48,14 +48,14 @@ function bikeEffects(r, mine) {
     if (soft) {
       const dry = 1 - wet, dusty = (st.g === 'sand' ? 1 : 0.45) * dry;
       for (let i = efxRoll((v * 0.45 + spin * 1.6) * dusty * K * d * (v > 1.5 || spin > 4 ? 1 : 0)); i > 0; i--) {
-        const q = Math.random(), b = back(q) - 0.15; puffDust(x + fx * b + rnd(0.12), y + 0.12, z + fz * b + rnd(0.12), fx * (v * 0.22 - spin * 0.25) + rnd(0.9), 0.5 + Math.random() * 1.1, fz * (v * 0.22 - spin * 0.25) + rnd(0.9), 0.7 + Math.min(1.5, v * 0.05 + spin * 0.05), 0.2 + 0.012 * v + 0.012 * spin, c, q * d);
+        const q = Math.random(), b = back(q) - 0.15; puffDust(x + fx * b + rnd(0.12), y + 0.12, z + fz * b + rnd(0.12), fx * (v * 0.22 - spin * 0.25) + rnd(0.9), 0.5 + Math.random() * 1.1, fz * (v * 0.22 - spin * 0.25) + rnd(0.9), 0.55 + Math.min(1, v * 0.035 + spin * 0.035), 0.1 + 0.006 * v + 0.006 * spin, c, q * d);
       }
       // the back wheel digs: earth thrown up and back in an arc
       if (spin > 3) for (let i = efxRoll(spin * 5 * K * d); i > 0; i--) { const s = 2 + Math.random() * spin * 0.7, l = 0.55 + Math.random() * 0.4; flingBit(x - fx * 0.2 + rnd(0.06), y + 0.1, z - fz * 0.2 + rnd(0.06), fx * (v * 0.6 - s) + rnd(0.9), 1.4 + Math.random() * 3.2, fz * (v * 0.6 - s) + rnd(0.9), 0.007 + Math.random() ** 3 * 0.022, [c[0] * l * (1 - 0.45 * wet), c[1] * l * (1 - 0.45 * wet), c[2] * l * (1 - 0.45 * wet)]); }
     }
     if (paved) {
-      const slip = burn > 2 ? Math.min(1, burn / 18) : mine && S.skid > 0.12 && v > 7 ? Math.min(1, S.skid * 1.8) : 0, front = S.nose > 0.05 ? B.L : 0;
-      if (slip) for (let i = efxRoll((burn > 2 ? 20 : 6 + v * 0.7) * slip * (1 - 0.75 * wet) * K * d); i > 0; i--) { const q = Math.random(), b = back(q) - 0.12 + front, o = burn > 2 ? 0.6 + Math.random() * 3.4 : 0; tyreSmoke(x + fx * b, y + 0.1, z + fz * b, fx * (v * 0.25 - o), fz * (v * 0.25 - o), burn > 2 ? 0.28 + 0.3 * slip : 0.22 + 0.4 * slip, q * d, burn > 2 ? 2.6 : 0.6); }
+      const slip = burn > 2 ? Math.min(1, burn / 18) : 0;          // (a burnout smokes; braking leaves its mark on the road and nothing in the air)
+      if (slip) for (let i = efxRoll(14 * slip * smooth(0.35, 1, slip) * (1 - wet) * K * d); i > 0; i--) { const q = Math.random(), b = back(q) - 0.12, o = 0.6 + Math.random() * 2.4; tyreSmoke(x + fx * b, y + 0.1, z + fz * b, fx * (v * 0.25 - o), fz * (v * 0.25 - o), 0.15 + 0.2 * slip, q * d, 1.4); }
       if (wet > 0.25 && v > 4) wheelSpray(x, y, z, fx, fz, v, 0.05, wet * (burn > 2 ? 1.5 : 1), K, d, S.theta > 0.12 ? 0 : B.L);
     }
   }
@@ -63,8 +63,8 @@ function bikeEffects(r, mine) {
   // the exhaust
   const E = B.engine, rv = mine ? S.rpm / E.redline : 0.2 + 0.7 * S.thr, two = E.curve === 'two' || B.stroke === 2, P = PIPE_END[BIKE_MODELS[bikeKey]], s = r.detailed ? B.L / r.detailed.H.L : 1;
   r.body.updateWorldMatrix(true, false); if (r.detailed && P) _efp.set(P[0] * s, P[1] * s, P[2] * s); else _efp.set(0.2, 0.2, -0.1); _efp.applyMatrix4(r.body.matrixWorld); _efb.set(0, 0, 1).transformDirection(r.body.matrixWorld);
-  const thin = 1 / (1 + v / 7), dens = two ? 0.32 + 0.25 * S.thr : 0.04 + 0.22 * EFX.cold + 0.03 * S.thr;
-  for (let i = efxRoll((5 + 9 * rv) * (two ? 0.8 : 0.2 + 0.7 * EFX.cold) * (v > 9 && !two ? 0 : 0.15 + 0.85 * thin * thin) * K * d); i > 0; i--) {
+  const thin = 1 / (1 + v / 7), dens = two ? 0.09 + 0.06 * S.thr : 0.07 * EFX.cold;
+  for (let i = efxRoll((5 + 9 * rv) * (two ? 0.5 : 0.4 * EFX.cold) * (v > (two ? 9 : 3) ? 0 : thin * thin) * K * d); i > 0; i--) {
     const q = Math.random(), b = back(q), o = 1.2 + 3.5 * rv, w = two ? [0.5, 0.54, 0.6] : [0.6, 0.61, 0.63];
     emit(5 + clamp(dens, 0.02, 0.8), _efp.x + fx * b, _efp.y, _efp.z + fz * b, fx * v * 0.7 - _efb.x * o + rnd(0.2), 0.25 - _efb.y * o + rnd(0.15), fz * v * 0.7 - _efb.z * o + rnd(0.2), 0.7 + Math.random() * 1.1, 0.045, 0.32 + Math.random() * 0.45, w[0], w[1], w[2], 2.6, q * d);
   }
@@ -73,29 +73,31 @@ function bikeEffects(r, mine) {
 }
 // a wheel (or a pair, `half` apart from the middle) on a wet road. ahead: where the front one is, if it throws any
 function wheelSpray(x, y, z, fx, fz, v, half, wet, K, d, ahead = 0) {
-  const rate = Math.min(1.6, v / 16) * wet * K, car = half > 0.3;
-  for (let i = efxRoll(rate * (car ? 30 : 48) * d); i > 0; i--) {
+  // (mostly drops: the mist is a wisp low behind the wheel, and only at speed, or it reads as smoke)
+  const rate = Math.min(1.6, v / 16) * wet * K, car = half > 0.3, mist = smooth(9, 24, v);
+  for (let i = efxRoll(rate * mist * (car ? 7 : 8) * d); i > 0; i--) {
     const q = Math.random(), s = (Math.random() < 0.5 ? -1 : 1) * half, b = -v * d * q - 0.2 + (ahead && Math.random() < 0.3 ? ahead : 0);
-    puffSpray(x + fx * b + fz * s + rnd(0.1), y + 0.14, z + fz * b - fx * s + rnd(0.1), fx * v * 0.5 + rnd(0.7), 0.5 + Math.random() * (0.6 + v * 0.05), fz * v * 0.5 + rnd(0.7), (car ? 1.0 : 0.6) + v * 0.035, 0.13 + v * 0.0075, q * d);
+    puffSpray(x + fx * b + fz * s + rnd(0.1), y + 0.14, z + fz * b - fx * s + rnd(0.1), fx * v * 0.5 + rnd(0.7), 0.5 + Math.random() * (0.6 + v * 0.05), fz * v * 0.5 + rnd(0.7), (car ? 0.7 : 0.4) + v * 0.018, 0.05 + v * 0.0025, q * d);
   }
   if (EFX.k < 0.6) return;
   for (let i = efxRoll(rate * (car ? 26 : 60) * d); i > 0; i--) { const s = (Math.random() < 0.5 ? -1 : 1) * half, t = 0.4 + Math.random() * 0.5; flingBit(x - fx * 0.2 + fz * s + rnd(0.05), y + 0.12, z - fz * 0.2 - fx * s + rnd(0.05), fx * v * t + rnd(0.8), 0.8 + Math.random() * (0.6 + v * 0.13), fz * v * t + rnd(0.8), 0.0035 + Math.random() * 0.005, [0.95, 0.8, 0.85]); }
 }
 // coming down from a jump: a ring of dust, or a chirp of rubber (physics.js). hard: 0 to 1
 function landingDust(x, y, z, fx, fz, v, hard, ground) {
+  if (ground !== 'sand' && ground !== 'grass' && hard < 0.55) return;
   const wet = WX.wet || 0, soft = ground === 'sand' || ground === 'grass', c = EARTH[ground] || EARTH.pave, n = Math.round((3 + 11 * Math.min(1, hard)) * EFX_Q[quality]);
   for (let i = 0; i < n; i++) {
     const a = i / n * TAU + rnd(0.3), o = 1.2 + hard * 3.2, dx = Math.cos(a) * o, dz = Math.sin(a) * o;
-    if (!soft && wet > 0.4) { puffSpray(x, y + 0.1, z, fx * v * 0.4 + dx * 1.4, 1 + Math.random() * 2 * hard, fz * v * 0.4 + dz * 1.4, 1, 0.25); for (let k = 0; k < 3; k++) flingBit(x, y + 0.1, z, fx * v * 0.5 + dx * 1.5 + rnd(1), 1.5 + Math.random() * 3, fz * v * 0.5 + dz * 1.5 + rnd(1), 0.007, [0.75, 0.8, 0.85]); continue; }
-    puffDust(x + dx * 0.08, y + 0.12, z + dz * 0.08, fx * v * 0.3 + dx, 0.3 + Math.random() * 0.8, fz * v * 0.3 + dz, soft ? 1.1 + hard : 0.8 + hard * 0.5, (soft ? 0.34 : 0.16) * (1 - 0.7 * wet), c);
+    if (!soft && wet > 0.4) { puffSpray(x, y + 0.1, z, fx * v * 0.4 + dx * 1.4, 1 + Math.random() * 2 * hard, fz * v * 0.4 + dz * 1.4, 0.6, 0.07); for (let k = 0; k < 3; k++) flingBit(x, y + 0.1, z, fx * v * 0.5 + dx * 1.5 + rnd(1), 1.5 + Math.random() * 3, fz * v * 0.5 + dz * 1.5 + rnd(1), 0.007, [0.75, 0.8, 0.85]); continue; }
+    puffDust(x + dx * 0.08, y + 0.12, z + dz * 0.08, fx * v * 0.3 + dx, 0.3 + Math.random() * 0.8, fz * v * 0.3 + dz, soft ? 1.1 + hard : 0.8 + hard * 0.5, (soft ? 0.16 : 0.05) * (1 - 0.7 * wet), c);
     if (soft && i % 2) { const l = 0.6 + Math.random() * 0.4; flingBit(x, y + 0.08, z, fx * v * 0.5 + dx * 1.2, 1 + Math.random() * 3 * hard + 0.6, fz * v * 0.5 + dz * 1.2, 0.008 + Math.random() * 0.018, [c[0] * l, c[1] * l, c[2] * l]); }
   }
-  if (!soft && wet < 0.4) for (let i = 0; i < 1 + hard * 3; i++) tyreSmoke(x + rnd(0.15), y + 0.08, z + rnd(0.15), fx * v * 0.35, fz * v * 0.35, 0.3 + hard * 0.25);
+  if (!soft && wet < 0.4) tyreSmoke(x, y + 0.08, z, fx * v * 0.35, fz * v * 0.35, 0.1 + hard * 0.1);
 }
 
 // ---------------------------------------------------------------- cars: the one you drive, and those near enough to see it
 function carEffects(d) {
-  const wet = WX.wet || 0, K = EFX.k, cx = camera.position.x, cz = camera.position.z, R = quality === 'low' ? 32 : quality === 'med' ? 50 : 75, air = EFX_AIR[cityKey] || EFX_AIR.la;
+  const wet = WX.wet || 0, K = EFX.k, cx = camera.position.x, cz = camera.position.z, R = quality === 'low' ? 32 : quality === 'med' ? 50 : 75;
   for (const u of units) {
     if (!u.on || !u.g || !u.g.visible || (u.parked && !u.player)) continue; const p = u.g.position, D = Math.hypot(p.x - cx, p.z - cz); if (D > R && !u.player) continue;
     const mine = !!u.player, raw = mine ? DRIVE.v : u.v || 0, v = Math.abs(raw), yaw = mine ? DRIVE.yaw : u.g.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw), L = u.T.L || 4.4, W = u.T.W || 1.8, y = Math.max(0, u.vb && u.vb.air ? 9 : (u.y || 0)), k = K * (1 - smooth(R * 0.6, R, D) * (mine ? 0 : 1)), big = L > 6;
@@ -105,22 +107,20 @@ function carEffects(d) {
     const soft = mine && (st.g === 'sand' || st.g === 'grass');
     if (soft) {
       const c = EARTH[st.g], push = DRIVE.thr * Math.max(0, 1 - v / 12);
-      for (let i = efxRoll((v * 0.8 + push * 11) * (st.g === 'sand' ? 1 : 0.4) * (1 - wet) * k * d * (v > 1 || push > 0.3 ? 1 : 0)); i > 0; i--) { const q = Math.random(), s = (Math.random() < 0.5 ? -1 : 1) * half, b = -raw * d * q; puffDust(rx + fx * b + fz * s, y + 0.18, rz + fz * b - fx * s, fx * raw * 0.25 + rnd(1.3), 0.5 + Math.random() * 1.2, fz * raw * 0.25 + rnd(1.3), 1.5 + Math.min(1.8, v * 0.08), 0.24 + v * 0.009, c, q * d); }
+      for (let i = efxRoll((v * 0.8 + push * 11) * (st.g === 'sand' ? 1 : 0.4) * (1 - wet) * k * d * (v > 1 || push > 0.3 ? 1 : 0)); i > 0; i--) { const q = Math.random(), s = (Math.random() < 0.5 ? -1 : 1) * half, b = -raw * d * q; puffDust(rx + fx * b + fz * s, y + 0.18, rz + fz * b - fx * s, fx * raw * 0.25 + rnd(1.3), 0.5 + Math.random() * 1.2, fz * raw * 0.25 + rnd(1.3), 1.2 + Math.min(1.2, v * 0.05), 0.12 + v * 0.0045, c, q * d); }
       for (let i = efxRoll((push * 50 + (v > 4 ? v : 0)) * k * d); i > 0; i--) { const s = (Math.random() < 0.5 ? -1 : 1) * half, l = 0.55 + Math.random() * 0.4 - 0.25 * wet; flingBit(rx + fz * s, y + 0.15, rz - fx * s, fx * (raw * 0.5 - push * 6 * Math.random()) + rnd(1.2), 0.9 + Math.random() * 3, fz * (raw * 0.5 - push * 6 * Math.random()) + rnd(1.2), 0.008 + Math.random() ** 3 * 0.025, [c[0] * l, c[1] * l, c[2] * l]); }
     } else {
       if (wet > 0.25 && v > 4) wheelSpray(rx, y, rz, fx, fz, v, half, wet * (big ? 1.5 : 1), k, d);
-      // a dry street: what lies along the gutter lifts behind the fast and the big ones
-      else if (wet < 0.1 && v > 9) for (let i = efxRoll(v * (big ? 0.22 : 0.05) * air[2] * k * d); i > 0; i--) puffDust(rx + fz * rnd(half), y + 0.15, rz - fx * rnd(half), fx * raw * 0.3 + rnd(0.8), 0.3 + Math.random() * 0.5, fz * raw * 0.3 + rnd(0.8), big ? 2.4 : 1.5, big ? 0.09 : 0.055, EARTH.pave);
       if (mine) {
         // tyres let go: smoke and two black lines
         const slip = DRIVE.slip > 0.2 && v > 7 ? Math.min(1, DRIVE.slip * 2.2) : 0;
-        if (slip) for (let i = efxRoll((9 + v * 0.9) * slip * (1 - 0.8 * wet) * k * d); i > 0; i--) { const q = Math.random(), s = (Math.random() < 0.5 ? -1 : 1) * half, b = -raw * d * q; tyreSmoke(rx + fx * b + fz * s, y + 0.12, rz + fz * b - fx * s, fx * raw * 0.3, fz * raw * 0.3, 0.25 + 0.4 * slip, q * d); }
+        if (slip) for (let i = efxRoll((3 + v * 0.3) * smooth(0.6, 1, slip) * (1 - wet) * k * d); i > 0; i--) { const q = Math.random(), s = (Math.random() < 0.5 ? -1 : 1) * half, b = -raw * d * q; tyreSmoke(rx + fx * b + fz * s, y + 0.12, rz + fz * b - fx * s, fx * raw * 0.3, fz * raw * 0.3, 0.1 + 0.14 * slip, q * d); }
         if (slip > 0.3) { st.m += v * d; if (st.m > 0.36) { for (const s of [-half, half]) addSkid(rx - fx * st.m * 0.5 + fz * s, rz - fz * st.m * 0.5 - fx * s, yaw, y + 0.004, st.m, 1.5); st.m = 0; } }
       }
     }
     // the tailpipe
-    const seed = u.g.userData.car ? u.g.userData.car.seed : 0.4; if (u.kind === 'moto' || v > 14 || D > 45 || (mine && DRIVE.hp <= 0)) continue;
-    const pull = mine ? DRIVE.thr : u.fxv !== undefined && v > u.fxv + 0.01 ? 0.7 : 0; u.fxv = v; const dens = (0.035 + 0.3 * EFX.cold) * (1 + pull) * (big ? 1.8 : 1);
+    const seed = u.g.userData.car ? u.g.userData.car.seed : 0.4; if (u.kind === 'moto' || v > 3 || D > 30 || (mine && DRIVE.hp <= 0)) continue;
+    const pull = mine ? DRIVE.thr : u.fxv !== undefined && v > u.fxv + 0.01 ? 0.7 : 0; u.fxv = v; const dens = 0.09 * EFX.cold * (1 + 0.5 * pull) * (big ? 1.5 : 1);
     if (dens > 0.05) for (let i = efxRoll((3 + 4 * pull) * (1 - v / 16) * k * d); i > 0; i--) { const s = seed > 0.5 ? W * 0.3 : -W * 0.3, g = big && pull ? 0.2 : 0.62, b = L * 0.49; emit(5 + clamp(dens, 0.02, 0.6), p.x - fx * b + fz * s, y + 0.27, p.z - fz * b - fx * s, fx * (raw * 0.7 - 1.3) + rnd(0.2), 0.12 + Math.random() * 0.2, fz * (raw * 0.7 - 1.3) + rnd(0.2), 1 + Math.random() * 1.5, 0.05, 0.5 + Math.random() * 0.6, g, g, g * 1.03, 2.2); }
   }
 }

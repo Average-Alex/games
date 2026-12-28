@@ -455,7 +455,7 @@ function particleLight(u) {
 const rnd = (a) => (Math.random() - 0.5) * 2 * a;
 function gpuSmoke(x, y, z, vx, vz, shade) {
   const s = shade * shade * 0.9, k = 0.5 + Math.random();
-  emit(0.2, x + rnd(0.15), y, z + rnd(0.15), vx * k + rnd(0.6), 0.5 + Math.random() * 0.8, vz * k + rnd(0.6), 2.4 + Math.random() * 1.6, 0.2, 1.2 + Math.random() * 0.9, s, s, s * 1.02, 1.5);
+  emit(0.2, x + rnd(0.15), y, z + rnd(0.15), vx * k + rnd(0.6), 0.5 + Math.random() * 0.8, vz * k + rnd(0.6), 1.3 + Math.random() * 0.9, 0.16, 0.7 + Math.random() * 0.5, s, s, s * 1.02, 1.5);
 }
 function gpuSparks(x, y, z, vx, vz, n) {
   for (let k = 0; k < n; k++) { const h = 0.6 + Math.random() * 0.4; const low = y < 0.5; emit(low ? 2.5 : 2, x + rnd(0.12), y, z + rnd(0.12), vx * (0.5 + Math.random() * 0.8) + rnd(3), 0.4 + Math.random() ** 2 * 4.6, vz * (0.5 + Math.random() * 0.8) + rnd(3), 0.3 + Math.random() ** 2 * 1.1, 0.0065 + Math.random() * 0.006, low ? Math.max(0.01, y) : 0.004, 3.2 * h, 1.7 * h * h, 0.5 * h, 0.4); }

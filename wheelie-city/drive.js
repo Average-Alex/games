@@ -161,7 +161,7 @@ function driveStep(d) {
   if (D.hp <= 0) {
     if (!u.wreckedShown) { popup('Car wrecked', 'bad'); u.wreckedShown = true; }
     D.smokeT += d; if (D.smokeT > 0.08) { D.smokeT = 0; spawnSmoke(u.x + fx * (T.L || 4.4) * 0.38, 1.0, u.z + fz * (T.L || 4.4) * 0.38, 0, 0, 0.3); }
-  } else if (D.hp < 40) { D.smokeT += d; if (D.smokeT > 0.25) { D.smokeT = 0; spawnSmoke(u.x + fx * (T.L || 4.4) * 0.38, 1.0, u.z + fz * (T.L || 4.4) * 0.38, 0, 0, 0.75); } }
+  } else if (D.hp < 40) { D.smokeT += d; if (D.smokeT > 0.6) { D.smokeT = 0; spawnSmoke(u.x + fx * (T.L || 4.4) * 0.38, 1.0, u.z + fz * (T.L || 4.4) * 0.38, 0, 0, 0.75); } }
   // the model, and you in the driver's seat
   const q = roadQuery(u.x, u.z, 12), ry = q.in ? roadY(RC[MAP.eCls[q.e]].rank) : 0;
   carBody(u, D, d, a, yawRate, ry);         // its height, springs, jumps and landings (physics.js)

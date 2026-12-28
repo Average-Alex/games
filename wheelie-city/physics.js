@@ -307,7 +307,7 @@ function carBody(u, D, d, a, yawRate, base) {
   if (ev && ev.t > 0.12) {
     const rel = Math.max(Math.abs(D.pitch - _lie.p), Math.abs(D.roll - _lie.r)), hard = ev.impact; D.sh.v -= hard * 0.42; D.sp.v += (D.pitch - _lie.p) * 5;
     if (waterAt(u.x, u.z)) { D.hp = 0; D.v = 0; popup('Drove into the water', 'bad'); spawnSplash(u.x, u.z, 60); sfx.splash && sfx.splash(); }
-    if (hard > 1.5) { sfx.thump(Math.min(1, hard / 9)); S.shake = Math.max(S.shake, Math.min(0.4, hard * 0.03)); for (let i = 0; i < Math.min(5, hard * 0.5); i++) spawnSmoke(u.x + (Math.random() - 0.5) * 2, o.Y - g0 + 0.2, u.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, 0.7); }
+    if (hard > 1.5) { sfx.thump(Math.min(1, hard / 9)); S.shake = Math.max(S.shake, Math.min(0.4, hard * 0.03)); for (let i = 0; i < Math.min(2, hard * 0.15); i++) spawnSmoke(u.x + (Math.random() - 0.5) * 2, o.Y - g0 + 0.2, u.z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, 0.7); }
     if (hard > 11) { D.hp = Math.max(Math.min(D.hp, 25), D.hp - (hard - 11) * 2); sfx.metal(Math.min(1, hard / 14)); spawnSparks(u.x, o.Y - g0 + 0.2, u.z, Math.sin(D.yaw) * D.v * 0.6, Math.cos(D.yaw) * D.v * 0.6, 18); }
     if (rel > 0.75) { dentCar(u, Math.sin(D.yaw), Math.cos(D.yaw), 12); D.hp -= rel * 22; D.v *= 0.4; sfx.crash && sfx.crash('car', 0.7); popup('Nosed it in', 'bad'); }
     const dist = Math.hypot(u.x - D.airFrom[0], u.z - D.airFrom[1]); if (ev.t > 0.55) { const pts = Math.round((ev.t * 300 + dist * 8) * heatMult()); banked += pts; popup(`Car jump ${ev.t.toFixed(1)}s · ${Math.round(dist)} m +${pts}`, 'good'); }
@@ -327,7 +327,7 @@ function unitBody(u, d) {
   const ev = vstep(o, g1, d); carLie(gp.x, gp.z, u.g.rotation.y, u.T, _lie);
   if (o.pitch == null) { o.pitch = _lie.p; o.roll = _lie.r; }
   if (o.air) o.pitch -= 0.3 * d; else { const k = Math.min(1, d * 10); o.pitch += (_lie.p - o.pitch) * k; o.roll += (_lie.r - o.roll) * k; }
-  if (ev && ev.impact > 1.6 && ev.t > 0.12) { u.hv.v -= ev.impact * 0.4; if (Math.hypot(u.x - S.x, u.z - S.z) < 60) { sfx.thump(Math.min(0.7, ev.impact / 14)); for (let i = 0; i < 4; i++) spawnSmoke(gp.x + (Math.random() - 0.5) * 2, 0.2, gp.z + (Math.random() - 0.5) * 2, 0, 0, 0.7); } }
+  if (ev && ev.impact > 1.6 && ev.t > 0.12) { u.hv.v -= ev.impact * 0.4; if (Math.hypot(u.x - S.x, u.z - S.z) < 60) { sfx.thump(Math.min(0.7, ev.impact / 14)); for (let i = 0; i < (ev.impact > 6 ? 1 : 0); i++) spawnSmoke(gp.x + (Math.random() - 0.5) * 2, 0.2, gp.z + (Math.random() - 0.5) * 2, 0, 0, 0.7); } }
   const acc = clamp((u.v - (u.lastV ?? u.v)) / d, -10, 8); u.lastV = u.v;
   spring(u.dv, clamp(acc * 0.007, -0.06, 0.04), 80, 8, d); spring(u.hv, o.air ? 0.08 : clamp((1 - o.load) * 0.05, -0.1, 0.06), 120, 9, d); u.hv.p = clamp(u.hv.p, -0.14, 0.12);
   u.g.userData.tilt = false; u.g.rotation.order = 'YXZ'; u.g.rotation.x = -o.pitch; u.g.rotation.z = o.roll; gp.y = base + o.Y - g1; o.still = !!u.parked && !o.air && Math.abs(u.hv.v) < 0.01;
@@ -352,7 +352,7 @@ function pushStep(u, d) {
   if (sp > 0.05) {
     if (buildingAt(u.x + (graph ? p.x : 0) + dx, u.z + (graph ? p.z : 0) + dz, 0.9) >= 0) { if (sp > 3) sfx.metal(Math.min(0.8, sp / 16)); p.vx *= -0.3; p.vz *= -0.3; }
     else if (graph) { p.x += dx; p.z += dz; p.a += da; } else { u.x += dx; u.z += dz; u.yaw += da; }
-    if (!(u.vb && u.vb.air)) { const k = Math.max(0, sp - 7.5 * d) / sp; p.vx *= k; p.vz *= k; p.w *= Math.exp(-d * 2.2); if (sp > 7 && Math.random() < d * 4) spawnSmoke(u.x + p.x, 0.2, u.z + p.z, 0, 0, 0.8); }
+    if (!(u.vb && u.vb.air)) { const k = Math.max(0, sp - 7.5 * d) / sp; p.vx *= k; p.vz *= k; p.w *= Math.exp(-d * 2.2); if (sp > 9 && Math.random() < d) spawnSmoke(u.x + p.x, 0.2, u.z + p.z, 0, 0, 0.8); }
   } else { p.vx = p.vz = p.w = 0; if (!graph) u.push = null; else if (u.hitT <= 0) { const k = Math.exp(-d * 0.9); p.x *= k; p.z *= k; p.a = wrapPi(p.a) * k; if (Math.abs(p.x) + Math.abs(p.z) + Math.abs(p.a) < 0.06) u.push = null; } }
   if (graph && u.push) { u.x += p.x; u.z += p.z; u.yaw += p.a; }
 }
