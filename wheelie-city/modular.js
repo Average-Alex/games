@@ -22,6 +22,7 @@ class PartKit {
 }
 // I: everything buildBase knows about the building it has just put up
 function buildParts(K, I) {
+  roofAd(K, I.ads, I);
   const max = PARTS_MAX[quality] || 0; if (K.n > max || I.pitched || I.lift || I.dome) return;
   const { b, xs, zs, n, sgn, h, style, shop, col } = I, rich = quality !== 'med', H = (k) => hash2(b, k), [bay0, flr] = bayOf(style), base = I.runs ? I.base : 0, masonry = style === 'brick' || style === 'stone' || style === 'mid' || style === 'brickt';
   const trim = col.clone().lerp(PART_COL.white, 0.45), awn = AWNING_COL[Math.floor(H(201) * AWNING_COL.length)], aw2 = H(202) < 0.5 ? PART_COL.white : awn, neonC = NEON_COL[Math.floor(H(203) * NEON_COL.length)];

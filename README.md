@@ -5,7 +5,7 @@ Browser games, published at https://average-alex.github.io/games/
 - `wheelie-city.html` + `wheelie-city/`: Wheelie City, an e-moto wheelie game on real city streets (Vancouver, LA, Las Vegas, Miami, New York).
 - `ridgeline-rush.html`: Ridgeline Rush.
 
-## Wheelie City: graphics overhaul (in progress; stages 1 to 7 done)
+## Wheelie City: graphics overhaul (in progress; stages 1 to 8 done)
 
 Done in stages: lighting, materials, roads, cars, people, bike, buildings, clutter, effects, optimisation.
 
@@ -98,6 +98,14 @@ Objects: [Poly Haven](https://polyhaven.com/models) (CC0), simplified by `tools/
 - **Miami**: muted pastel walls, and Art Deco ledges, stripes and stepped fins on the low blocks (`isDeco`, `modular.js`). A new daytime sky, deep blue with white clouds. The day starts at 9:12 so the sun isn't straight ahead.
 - **Sources**: the pieces are from Poly Haven's modular sets (CC0), as are the `white_stucco` texture and the `sunflowers_puresky` sky. The graffiti is drawn by `tools/fittings.py`.
 - **Rebuilding**: `tools/fittings.py` picks the pieces, then `tools/build_props.py` and `tools/build_props.mjs` pack them into `assets/fittings`. For the sky: delete its `.jpg` and run `tools/fetch_assets.py skies`.
+
+### Stage 8: street clutter (2026-12-27)
+
+- **What's there** (`street.js`, Medium and up): hydrants, bins, rubbish bags, benches, power cabinets, wooden power poles with wires between them, wire fences round industrial yards, concrete blocks, picnic tables, cafe tables, planters, and piles of junk behind buildings. New York puts its bags on the kerb. Poorer streets get more rubbish and rust, rich ones hardly any. Everything is placed from the map's own numbers, so all online players start with the same street.
+- **Loose things fly**: bins, bags, boxes, tyres, barrels, chairs and tables get knocked away by a bike or car (`STREET_LOOSE`), without changing how the bike rides. Each player sees only what they knock over themselves. Hydrants, benches, fences and poles are solid.
+- **Built in code**: street lamps, traffic lights with hoods and a hand or walking figure for pedestrians, bus shelters with posters, and billboards on roofs and beside highways that light up at night.
+- **Adverts**: every brand is made up. They're drawn in `tools/ads.html`; `tools/ads.mjs` turns that into the picture sheet.
+- **Sources**: the models are from Poly Haven (CC0), put together by `tools/street.py` and packed by `tools/build_props.py` and `.mjs`.
 
 ## Wheelie City: riding, sounds, aircraft, plants and online play (2026-12-28)
 

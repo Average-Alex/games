@@ -649,7 +649,7 @@ function disposePart(t, part) {
   if (p.signs) for (const s of p.signs) releaseSign(s);
   if (p.signals) for (const s of p.signals) liveSignals.delete(s);
   if (part === 'base' && p.drawn && MAP) for (const b of p.drawn) { MAP.bDrawn[b] = 0; MAP.bLift[b] = 0; }
-  if (part === 'detail') { t.obs = t.baseObs ? t.baseObs.slice() : []; for (let i = parkedCars.length - 1; i >= 0; i--) if (parkedCars[i].t === t) parkedCars.splice(i, 1); }
+  if (part === 'detail') { t.street = null; FITS.dirty = true; t.obs = t.baseObs ? t.baseObs.slice() : []; for (let i = parkedCars.length - 1; i >= 0; i--) if (parkedCars[i].t === t) parkedCars.splice(i, 1); }
   t[part] = null;
 }
 function clearTiles() { for (const t of [...tiles.values()]) disposeTile(t); tiles.clear(); liveSignals.clear(); parkedCars.length = 0; TAKEN_PARKED.clear(); }
@@ -940,7 +940,7 @@ function buildBase(t) {
       for (let q = 1.5; q < L; q += 3) { const bi = buildingAt(ax + (bx - ax) * q / L, az + (bz - az) * q / L, 0); if (bi >= 0) overRoad.add(bi); }
     }
   }
-  const drawn = [], tags = facOn() ? new GeoBuf(true, true) : null; t.fits = null;
+  const drawn = [], tags = facOn() ? new GeoBuf(true, true) : null, adB = facOn() ? new GeoBuf(false, true) : null; t.fits = null; if (adB) streetMats();
   for (const b of m.tBld.get(t.key) || []) {
     if (m.bHide && m.bHide[b]) continue;      // replaced by a hand-built landmark (landmarks.js)
     if (overRoad.has(b) && m.bH[b] < 2.9) continue;                // (a booth or a low shelter in the road: not drawn)
@@ -996,8 +996,8 @@ function buildBase(t) {
       const uc = colDark.clone().multiplyScalar(0.6);
       for (const tri of under) for (const k of [tri[0], tri[2], tri[1]]) roof.v(v2[k].x, lift, v2[k].y, 0, -1, 0, uc, v2[k].x / 6, v2[k].y / 6);
     }
-    if (facOn()) { const I = { b, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, runs, base: Math.max(0, band), fronts, pitched, lift, dome: fl & 2, area: absA, cx, cz }; fitBuilding(t.fits || (t.fits = []), tags, I); roofPlant(W, roof, I, seed); }
-    if (kit) buildParts(kit, { b, fronts, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, pitched, lift, runs, base: Math.max(0, band), dome: fl & 2, area: absA, cx, cz });          // the pieces that make a front of it (modular.js)
+    if (facOn()) { const I = { b, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, runs, base: Math.max(0, band), fronts, pitched, lift, dome: fl & 2, area: absA, cx, cz, obs: lineObs }; fitBuilding(t.fits || (t.fits = []), tags, I); roofPlant(W, roof, I, seed); }
+    if (kit) buildParts(kit, { b, fronts, ads: adB, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, pitched, lift, runs, base: Math.max(0, band), dome: fl & 2, area: absA, cx, cz });          // the pieces that make a front of it (modular.js)
     // Vegas: neon bands round the crown of the resort towers and the casino roofs, light strips up tower corners
     if (neon && !pitched && style !== 'house' && (h >= 30 || (absA > 2500 && h >= 9))) {
       const nc = NEON_COL[Math.floor(hash2(b, 61) * NEON_COL.length)], tall = h >= 60;
@@ -1101,7 +1101,7 @@ function buildBase(t) {
   }
   for (const st of STY) if (!W[st].empty) addMesh(W[st].build(), MM.walls[st], { cast: true });
   if (!roof.empty) addMesh(roof.build(), MM.roof, { cast: true });
-  if (tags && !tags.empty) addMesh(tags.build(), fitTagMat()); FITS.dirty = true;
+  if (tags && !tags.empty) addMesh(tags.build(), fitTagMat()); if (adB && !adB.empty) addMesh(adB.build(), STREET.ad); if (t.fits) t.fits = streetKept(t.fits); FITS.dirty = true;
   if (!tiles.empty) addMesh(tiles.build(), MM.tiles, { cast: true });
   if (neon && !neon.empty) addMesh(neon.build(), MM.neon);
   // shop and neon signs are one draw each: only shown on the tiles near you (updateTiles), unreadable further out
@@ -1348,7 +1348,7 @@ function buildDetail(t) {
   }
   t.lampAt = lamps;
   if (lamps.length) {
-    const pM = new THREE.InstancedMesh(lampPole, MM.pole, lamps.length), hM = new THREE.InstancedMesh(lampHead, MM.lamp, lamps.length), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+    const pM = new THREE.InstancedMesh(facOn() ? SGEO.lamp : lampPole, MM.pole, lamps.length), hM = new THREE.InstancedMesh(facOn() ? SGEO.lens : lampHead, MM.lamp, lamps.length), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
     lamps.forEach(([x, z, rot], k) => { q.setFromAxisAngle(Yv, rot); m4.compose(p.set(x, 0, z), q, one); pM.setMatrixAt(k, m4); hM.setMatrixAt(k, m4); });
     pM.castShadow = true; g.add(pM, hM); disp.push(pM, hM);
     if (quality !== 'low' && nightCity()) { const geo = lampPools(lamps); disp.push(geo); for (const mt of [poolMaterials().lamp, poolMaterials().haze]) { const me = new THREE.Mesh(geo, mt); me.renderOrder = 1; g.add(me); } }
@@ -1514,14 +1514,19 @@ function buildDetail(t) {
       const px = m.nx[n] + dx * d + rx * (hw + 0.7), pz = m.nz[n] + dz * d + rz * (hw + 0.7);
       if (buildingAt(px, pz, 0.3) >= 0) continue;
       const grp = signalGroup(n, ent);
-      const pole = new THREE.Mesh(sigPoleG, MM.pole); pole.position.set(px, 0, pz); pole.castShadow = true; g.add(pole);
-      const armLen = Math.min(hw * 0.9, 7), arm = new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.12, 0.12), MM.pole); disp.push(arm.geometry);
+      const pole = new THREE.Mesh(facOn() ? SGEO.sigPole : sigPoleG, MM.pole); pole.position.set(px, 0, pz); if (facOn()) pole.rotation.y = Math.atan2(dx, dz); pole.castShadow = true; g.add(pole);
+      const armLen = Math.min(hw * 0.9, 7), arm = new THREE.Mesh(facOn() ? new THREE.CylinderGeometry(0.05, 0.095, armLen, 8).rotateZ(-Math.PI / 2) : new THREE.BoxGeometry(armLen, 0.12, 0.12), MM.pole); disp.push(arm.geometry);
       arm.position.set(px - rx * armLen / 2, 6.0, pz - rz * armLen / 2); arm.rotation.y = Math.atan2(rz, -rx); g.add(arm);
       const head = new THREE.Group(); head.position.set(px - rx * armLen * 0.85, 5.3, pz - rz * armLen * 0.85); head.rotation.y = Math.atan2(dx, dz); g.add(head);
       head.userData.keep = true;           // (its lamps change colour: never merged away)
-      head.add(new THREE.Mesh(sigHeadG, MM.sigBox));
+      head.add(new THREE.Mesh(facOn() ? SGEO.sigHead : sigHeadG, MM.sigBox)); if (facOn()) head.add(new THREE.Mesh(SGEO.sigEdge, MM.sigEdge || (MM.sigEdge = new THREE.MeshLambertMaterial({ color: '#e0b21c' }))));
       const lampsM = [0.4, 0, -0.4].map((y) => { const l = new THREE.Mesh(sigLampG, MM.sigOff); l.position.set(0, y, 0.17); head.add(l); return l; });
       const sig = { n, grp, lamps: lampsM, x: px, z: pz };
+      if (facOn()) {
+        // the hand or the walking figure, for whoever wants to cross in front of this traffic
+        const wb = new THREE.Mesh(SGEO.walkBox, MM.sigBox), wf = new THREE.Group(); wb.position.set(px + dx * -0.0 - rx * 0.24, 2.7, pz - rz * 0.24); wb.rotation.y = Math.atan2(-rx, -rz); g.add(wb);
+        wf.position.copy(wb.position); wf.rotation.y = wb.rotation.y; wf.userData.keep = true; sig.walk = new THREE.Mesh(SGEO.walkFace, walkMats()[0]); sig.walk.position.z = 0.108; wf.add(sig.walk); g.add(wf);
+      }
       liveSignals.add(sig); signals.push(sig);
       obs.push([px, pz, 0.22, 'Hit a traffic light']);
     }
@@ -1561,16 +1566,20 @@ function buildDetail(t) {
     x = cx + ox * (q.hw + 1.9); z = cz + oz * (q.hw + 1.9);
     if (buildingAt(x, z, 0.8) >= 0) continue;
     const ang = Math.atan2(ox, oz), grp = new THREE.Group(); grp.position.set(x, CURB, z); grp.rotation.y = ang;
+    if (facOn() && (shelter || hash2(si, 3) < 0.5)) { streetMats(); busShelter(grp, si); }
     if (shelter || hash2(si, 3) < 0.5) {
+      if (!facOn()) {
       const roofM = new THREE.Mesh(STOP_GEO.roof, MM.canopy); roofM.position.set(0, 2.5, 0.2); grp.add(roofM);
       const back = new THREE.Mesh(STOP_GEO.back, MM.glass); back.position.set(0, 1.3, 0.85); grp.add(back);
       const bench = new THREE.Mesh(STOP_GEO.bench, MM.pole); bench.position.set(0, 0.45, 0.55); grp.add(bench);
       for (const sx of [-1.6, 1.6]) { const p = new THREE.Mesh(STOP_GEO.post, MM.pole); p.position.set(sx, 1.25, 0.85); grp.add(p); }
+      }
       const a1 = [x + Math.cos(ang) * 1.7 + Math.sin(ang) * 0.85, z - Math.sin(ang) * 1.7 + Math.cos(ang) * 0.85], a2 = [x - Math.cos(ang) * 1.7 + Math.sin(ang) * 0.85, z + Math.sin(ang) * 1.7 + Math.cos(ang) * 0.85];
       obs.push([a1[0], a1[1], a2[0], a2[1], 'Hit a bus shelter', 0.25]);
     }
-    const sign = new THREE.Mesh(STOP_GEO.sign, MM.busSign); sign.position.set(-2.2, 2.4, -0.4); grp.add(sign);
-    const pole = new THREE.Mesh(STOP_GEO.post, MM.pole); pole.position.set(-2.2, 1.25, -0.4); grp.add(pole);
+    if (facOn() && !_sStop.frame) busShelter(new THREE.Group(), si);
+    if (facOn()) { const sign = new THREE.Mesh(_sStop.sign, MM.parts); sign.position.set(-2.4, 0, -0.4); sign.rotation.y = Math.PI / 2; sign.castShadow = true; grp.add(sign); }
+    else { const sign = new THREE.Mesh(STOP_GEO.sign, MM.busSign); sign.position.set(-2.2, 2.4, -0.4); grp.add(sign); const pole = new THREE.Mesh(STOP_GEO.post, MM.pole); pole.position.set(-2.2, 1.25, -0.4); grp.add(pole); }
     obs.push([x - Math.cos(ang) * 2.2 - Math.sin(ang) * 0.4, z + Math.sin(ang) * 2.2 - Math.cos(ang) * 0.4, 0.12, 'Hit a bus stop sign']);
     g.add(grp);
   }
@@ -1622,6 +1631,7 @@ function buildDetail(t) {
     g.add(body, wh); disp.push(body, wh);
   }
 
+  buildStreet(t, g, disp, segs, obs);          // (hydrants, bins, power poles, fences, adverts: street.js)
   mergeStatic(g, disp);
   bakeGroup(g, disp);
   scene.add(g);
@@ -1649,7 +1659,7 @@ function updateSignals(time) {
     const st = signalState(s.n, s.grp, time);
     s.lamps[0].material = st === 2 ? MM.sigR : MM.sigOff;
     s.lamps[1].material = st === 1 ? MM.sigY : MM.sigOff;
-    s.lamps[2].material = st === 0 ? MM.sigG : MM.sigOff;
+    s.lamps[2].material = st === 0 ? MM.sigG : MM.sigOff; if (s.walk) s.walk.material = STREET.walk[st === 2 ? 1 : 0];
   }
 }
 

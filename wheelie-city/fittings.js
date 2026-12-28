@@ -8,8 +8,8 @@ const FIT_KINDS = { ac: 90, ac_rust: 90, duct: 110, duct_turn: 110, fan: 60, pip
 const FIT_Q = { low: 0, med: 0.6, high: 1, ultra: 1.5 }, FIT_MAX = { med: 260, high: 900, ultra: 1600 };
 function fitLoad() {
   if (FITS.on || !facOn()) return; FITS.on = true;
-  for (const k of Object.keys(FIT_KINDS)) propFetch(k, 'fittings').then((P) => { if (P) { FITS.got[k] = P; FITS.dirty = true; } }).catch(() => {});
-  new THREE.TextureLoader().load('wheelie-city/assets/fittings/graffiti.webp?v=1', (t) => { t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; FITS.tag.map = t; FITS.tag.visible = true; FITS.tag.needsUpdate = true; });
+  for (const k of Object.keys(FIT_KINDS)) propFetch(k, STREET_KINDS[k] ? 'street' : 'fittings').then((P) => { if (P) { FITS.got[k] = P; FITS.dirty = true; } }).catch(() => {});
+  new THREE.TextureLoader().load('wheelie-city/assets/fittings/graffiti.webp?v=1', (t) => { t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; fitTagMat().map = t; FITS.tag.visible = true; FITS.tag.needsUpdate = true; });
 }
 function fitTagMat() { if (!FITS.tag) { FITS.tag = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.9 }); FITS.tag.visible = false; } return FITS.tag; }
 // I: the building (see buildParts in modular.js); out: the tile's list; tags: a GeoBuf for graffiti
@@ -27,6 +27,7 @@ function fitBuilding(out, tags, I) {
     if (homes && F.kind === 0 && !I.pitched && H(301) < 0.75) for (let i = Math.ceil(at / bw - 0.01), c = 0; (i + 1) * bw <= at + L + 0.05 && c < 24; i++, c++) for (let f = 1; f < Math.min(nF, 7); f++) { if (H(i, f, k + 311) > 0.05 + worn() * 0.16) continue; const [x, z] = P((i + 0.5) * bw - at + (H(i, f) - 0.5) * 0.5, 0.21); put(H(f, i) < 0.35 + worn() ? 'ac_rust' : 'ac', x, base + f * F.flr - 0.32, z, yaw); }
     if (onRoadway(mx + nx * 0.8, mz + nz * 0.8)) continue;
     const front = !fronts || fronts[k];
+    if (I.obs) { if (front && shop && style !== 'house') streetFront(put, I.obs, H, P, k, L, yaw, worn()); else if (!front) streetBack(put, I.obs, H, P, k, L, yaw, worn(), style === 'house', mx, mz, nx, nz); }
     // the front door, where the wall has its way in
     if (!shop && masonry && L > 5 && base < 0.5) { const nb = Math.max(1, Math.floor(runs.len[k] / F.bay + 0.5)), s = (Math.floor(nb * 0.5) + 0.5) * bw - at; if (s > 1.2 && s < L - 1.2) { const [x, z] = P(s, 0.1); put('door', x, 0, z, yaw, 1); } }
     if (front || I.pitched) continue;
@@ -55,7 +56,7 @@ function fitFrame() {
   if (!facOn()) { for (const k in FITS.mesh) FITS.mesh[k].visible = false; return; } if (!FITS.on) fitLoad();
   const cx = camera.position.x, cz = camera.position.z; if (!FITS.dirty && Math.hypot(cx - FITS.x, cz - FITS.z) < 9) return; FITS.x = cx; FITS.z = cz; FITS.dirty = false;
   const q = FIT_Q[quality], max = FIT_MAX[quality], up = clamp((camera.position.y - GH(cx, cz)) / 60, 0, 1), at = {}; for (const k in FITS.got) at[k] = [];
-  for (const t of tiles.values()) for (const f of t.fits || []) { const L = at[f[0]]; if (!L) continue; const d = Math.hypot(f[1] - cx, f[3] - cz); if (d < FIT_KINDS[f[0]] * q * (1 + up)) L.push([d, f]); }
+  for (const t of tiles.values()) for (const f of t.street && t.fits ? t.fits.concat(t.street) : t.street || t.fits || []) { const L = at[f[0]]; if (!L) continue; const d = Math.hypot(f[1] - cx, f[3] - cz); if (d < FIT_KINDS[f[0]] * q * (1 + up)) L.push([d, f]); }
   for (const k in at) {
     const P = FITS.got[k], L = at[k]; if (L.length > max) { L.sort((a, b) => a[0] - b[0]); L.length = max; } let m = FITS.mesh[k];
     if (!m || m.userData.max < max) { if (m) { scene.remove(m); m.dispose(); } m = FITS.mesh[k] = new THREE.InstancedMesh(P.geo, P.mat, max); m.setColorAt(0, _fiC.set(1, 1, 1)); m.userData = { max, baked: true }; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }

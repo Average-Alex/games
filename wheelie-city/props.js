@@ -6,9 +6,9 @@ function propList() {
   if (!PROPS.wait) PROPS.wait = fetch('wheelie-city/assets/props/props.json?v=' + PROPS.ver).then((r) => r.ok ? r.json() : {}).then((j) => (PROPS.list = j)).catch(() => (PROPS.list = {}));
   return PROPS.wait;
 }
-let _fitList = null;
+const _fitList = {};
 async function propFetch(name, dir = 'props') {
-  const at = `wheelie-city/assets/${dir}/${name}`, L = (dir === 'props' ? await propList() : await (_fitList || (_fitList = fetch(`wheelie-city/assets/${dir}/${dir}.json?v=1`).then((r) => r.json()))))[name];
+  const at = `wheelie-city/assets/${dir}/${name}`, L = (dir === 'props' ? await propList() : await (_fitList[dir] || (_fitList[dir] = fetch(`wheelie-city/assets/${dir}/${dir}.json?v=1`).then((r) => r.json()))))[name];
   if (!L || typeof DecompressionStream === 'undefined') return null;
   const tex = (s, srgb) => new Promise((ok) => { new THREE.TextureLoader().load(`${at}_${s}.webp?v=${PROPS.ver}`, (t) => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.encoding = THREE.sRGBEncoding; ok(t); }, undefined, () => ok(null)); });
   const [buf, c, n, m] = await Promise.all([fetch(`${at}.bin?v=${PROPS.ver}`).then((r) => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), tex('c', true), tex('n'), L.m ? tex('m') : null]);
