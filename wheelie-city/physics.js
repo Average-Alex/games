@@ -141,7 +141,7 @@ function rampLaunch(o, x, z, fx, fz, v) {
   }
   o.vy = vy;
 }
-const HIT_H = { 'Hit a hedge': 1.4, 'Hit a wall': 1.3, 'Hit a tree': 6, 'Hit a lamp post': 8, 'Hit a traffic light': 6.2, 'Hit a sign post': 2.8, 'Hit a bus shelter': 2.6, 'Hit a bus stop sign': 2.8, 'Hit a pillar': 9, 'Hit a hydrant': 0.85, 'Hit a bench': 0.9, 'Hit a power box': 1.15, 'Hit a power pole': 8, 'Hit a fence': 2.5, 'Hit a concrete block': 1.1, 'Hit a picnic table': 0.8, 'Hit a planter': 0.6, 'Hit a billboard pole': 9 };
+const HIT_H = { 'Hit the barrier': 0.85, 'Hit the railing': 1.15, 'Hit a hedge': 1.4, 'Hit a wall': 1.3, 'Hit a tree': 6, 'Hit a lamp post': 8, 'Hit a traffic light': 6.2, 'Hit a sign post': 2.8, 'Hit a bus shelter': 2.6, 'Hit a bus stop sign': 2.8, 'Hit a pillar': 9, 'Hit a hydrant': 0.85, 'Hit a bench': 0.9, 'Hit a power box': 1.15, 'Hit a power pole': 8, 'Hit a fence': 2.5, 'Hit a concrete block': 1.1, 'Hit a picnic table': 0.8, 'Hit a planter': 0.6, 'Hit a billboard pole': 9 };
 const hitHeight = (l) => HIT_H[l] ?? 1.45;
 // hitAt for something h metres up: it clears whatever is lower than that
 function hitAtH(x, z, pad, h) {

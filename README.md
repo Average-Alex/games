@@ -84,7 +84,8 @@ Bike and helmet credits (also on the start screen). All from Sketchfab, [CC BY 4
 - Texture splatting (`SPLAT_GLSL`): rock, gravel, sand, cracked earth, leaf litter, soil and grass, chosen by slope and by where water ran, blended by the height of each. Not on Low.
 
 **Voices, blood, interface** (`voice.js`, `blood.js`, `icons.js`, `ui.css`)
-- People and police speak recorded lines. To add lines: `tools/voice_lines.mjs`, then `tools/build_voices.py`.
+- Everyone is some kind of person (a grump, a gossip, a surfer, a nervous wreck, a granny...), with their own voice and their own lines: `tools/voice_people.py`. Police have two. The game says what the moment calls for; `voice.js` has them put it their way, and people standing together answer each other.
+- To add lines or people: edit `tools/voice_people.py`, run `tools/voice_lines.mjs`, then `tools/build_voices.py`.
 - Blood is drops that fly, land and leave marks, and pools that spread and dry.
 - The phone, menus and map use line icons drawn for this game instead of emoji.
 
@@ -142,7 +143,21 @@ Nothing here changes how the game looks. The new file is `wheelie-city/perf.js`.
 - Ten tricks on 1 to 0 (`TRICKS`), stoppies on S+Q, swerves, and a switchover bonus for going straight from one trick to the next.
 - The camera moves further back for bigger vehicles.
 
-**Sounds** (`audio.js`): engines, tyres and wind were rebuilt to be warmer, with a different engine for each kind of vehicle.
+**Sounds** (`audio.js`): tyres, wind, cars and aircraft are made in code. The bikes are recordings (`enginerec.js`), CC0 from Freesound except `surron`:
+
+| Sound | Used by | Recording |
+|---|---|---|
+| `twostroke` | 125 SX, YZ250 | [Honda CR85, on board](https://freesound.org/people/Olympia_94/sounds/704792/) |
+| `single` | CRF450R, 690 SMC R | [single cylinder, on board](https://freesound.org/people/lartti/sounds/517597/) |
+| `single2` | Grom, 390 Duke | [single cylinder motorcycle](https://freesound.org/people/richwise/sounds/361407/) |
+| `twin` | Ninja 250 and 400, YZF-R3 | [BMW F800GS](https://freesound.org/people/AlexanderChe/sounds/641223/) |
+| `four` | Z900, CBR600RR | [Yamaha R6, on board](https://freesound.org/people/bodhistone/sounds/855305/) |
+| `surron` | all electric bikes | "2025 surron light bee x raw sound and wheelie action" by Boog Black (a video's sound, supplied by the project owner; not CC0) |
+| `electric` | the stand-up scooter | [electric scooter](https://freesound.org/people/IENBA/sounds/697379/) |
+
+To use another recording: save it as `<freesound id>.mp3` or `.wav` in a folder, change that engine's line in `tools/build_engines.py` (the id, the stretches to use, the lowest and highest pitch), run `python tools/build_engines.py <folder> <engine>`, and raise `?v=` in `recLoad`. It needs a stretch of idling and a pull from low revs to high.
+
+**Road edges** (`barriers.js`): freeway medians are cast concrete barriers with their real cross-section and joints; bridges have parapets with a steel rail, street bridges a low wall with posts and two rails, footbridges a kerb, posts and bars.
 
 **Aircraft** (`aircraft.js`, plus `air.js`): shaped helicopter, light plane, airliner and fighter, made in code.
 

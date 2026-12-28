@@ -808,18 +808,20 @@ function* baseSteps(t) {
     if (fl & F_BRIDGE) {
       const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 3));
       const under = (x, z) => { const q = roadQuery(x, z, 14, (e2) => e2 !== e && !(m.eFlag[e2] & F_BRIDGE) && !RC[m.eCls[e2]].path, RQB); return q.e >= 0 && q.d < q.hw + 0.6; };
+      const kind = R.path ? 'path' : R.hwy || m.eCls[e] === 1 ? 'parapet' : 'railed', out = edgeOut(R.path), oMid = hw + out - 0.16, mid = (k, s) => { const f = (k + 0.5) / n; return [ax + (bx - ax) * f + (amx + (bmx - amx) * f) * oMid * s, az + (bz - az) * f + (amz + (bmz - amz) * f) * oMid * s]; };
+      // which of its 3 m stretches stand over a street, and which have a wall on each side
+      const overs = [], open = { '-1': [], '1': [] }; for (let k = 0; k < n; k++) { const f = (k + 0.5) / n; overs.push(under(ax + (bx - ax) * f, az + (bz - az) * f)); for (const s of [-1, 1]) open[s].push(overs[k] || under(...mid(k, s))); }
       for (let k = 0; k < n; k++) {
         const f0 = k / n, f1 = (k + 1) / n, P = (f) => [ax + (bx - ax) * f, az + (bz - az) * f, amx + (bmx - amx) * f, amz + (bmz - amz) * f];
         const [x0, z0, m0x, m0z] = P(f0), [x1, z1, m1x, m1z] = P(f1), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, cmx = (m0x + m1x) / 2, cmz = (m0z + m1z) / 2;
-        const midOver = under(cx, cz);
+        const midOver = overs[k];
         if (!(R.path && midOver)) roadQuad(x0, z0, m0x, m0z, lerp(d0, d1, f0), x1, z1, m1x, m1z, lerp(d0, d1, f1), hw, y, tint, pack);
         for (const s of [-1, 1]) {
-          const o = hw + 0.15;
-          if (midOver || under(cx + cmx * o * s, cz + cmz * o * s)) continue;
+          if (open[s][k]) continue; const o = oMid;
           const r0x = x0 + m0x * o * s, r0z = z0 + m0z * o * s, r1x = x1 + m1x * o * s, r1z = z1 + m1z * o * s;
-          rails.wall(r0x, r0z, r1x, r1z, y, y + 1.1, cmx * s, cmz * s);
-          lineObs.push([r0x, r0z, r1x, r1z, 'Hit the railing', 0.12]);
-          const o2 = hw + 0.3;
+          bridgeEdge(barr, rails, [x0, z0, m0x, m0z], [x1, z1, m1x, m1z], s, hw, y, kind, k === 0 || open[s][k - 1], k === n - 1 || open[s][k + 1]);
+          lineObs.push([r0x, r0z, r1x, r1z, 'Hit the railing', 0.14]);
+          const o2 = hw + out;
           fascia.wall(x0 + m0x * o2 * s, z0 + m0z * o2 * s, x1 + m1x * o2 * s, z1 + m1z * o2 * s, -1.6, y + 0.05, cmx * s, cmz * s);
         }
       }
@@ -862,19 +864,24 @@ function* baseSteps(t) {
     if (fl & F_BRIDGE) {
       // (railings and side walls are drawn above, skipping the stretches over other streets)
       // deck underside
-      if (!R.path) fascia.flat(ax - amx * (hw + 0.3), az - amz * (hw + 0.3), bx - bmx * (hw + 0.3), bz - bmz * (hw + 0.3), bx + bmx * (hw + 0.3), bz + bmz * (hw + 0.3), ax + amx * (hw + 0.3), az + amz * (hw + 0.3), -1.6, null, 0);
+      if (!R.path) { const o = hw + edgeOut(false); fascia.flat(ax - amx * o, az - amz * o, bx - bmx * o, bz - bmz * o, bx + bmx * o, bz + bmz * o, ax + amx * o, az + amz * o, -1.6, null, 0); }
     } else if (m.eCls[e] === 0 && !(fl & F_TUNNEL)) {
       // a median barrier only: on the left of a one-way carriageway, and only where the other direction is right there.
       // (Ramps merge on the right, so there is never a barrier between a ramp and the freeway.)
       if (fl & F_ONEWAY) {
         const mx_ = (ax + bx) / 2 - (amx + bmx) / 2 * (hw + 6), mz_ = (az + bz) / 2 - (amz + bmz) / 2 * (hw + 6);
         const qm = roadQuery(mx_, mz_, 12, (e2) => e2 !== e && m.eCls[e2] === 0);
+        const both = qm.e >= 0 && qm.d < qm.hw + 3;          // (roadQuery hands back the same object every time: read it before asking again)
         const bx_ = (ax + bx) / 2 - (amx + bmx) / 2 * (hw + 1.5), bz_ = (az + bz) / 2 - (amz + bmz) / 2 * (hw + 1.5);
         const ramp = roadQuery(bx_, bz_, 10, (e2) => e2 !== e && m.eCls[e2] !== 0);   // any ramp or road alongside: leave it open
-        if (qm.e >= 0 && qm.d < qm.hw + 3 && !(ramp.e >= 0 && ramp.d < ramp.hw + 2.5)) {
-          const o = hw + 0.25, x0 = ax - amx * o, z0 = az - amz * o, x1 = bx - bmx * o, z1 = bz - bmz * o;
-          barr.wall(x0, z0, x1, z1, 0, 0.85, -amx, -amz);
-          lineObs.push([x0, z0, x1, z1, 'Hit the barrier', 0.2]);
+        if (both && !(ramp.e >= 0 && ramp.d < ramp.hw + 2.5)) {
+          const o = hw + 0.33, x0 = ax - amx * o, z0 = az - amz * o, x1 = bx - bmx * o, z1 = bz - bmz * o;
+          // (barriers.js. Streets that pass over or under a freeway cross it at ground level here, so it stops for them)
+          const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 6.1)), F = (f) => [ax + (bx - ax) * f, az + (bz - az) * f, amx + (bmx - amx) * f, amz + (bmz - amz) * f], shut = (f) => { const q = roadQuery(x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, 16, (e2) => e2 !== e && m.eCls[e2] !== 0, RQB); return q.e >= 0 && q.d < q.hw + 1.5; };
+          for (let k = 0, from = -1; k <= n; k++) {
+            const go = k < n && !shut(k / n) && !shut((k + 0.5) / n) && !shut((k + 1) / n); if (go && from < 0) from = k / n;
+            if (!go && from >= 0) { const f1 = k / n, lp = (a, b, f) => a + (b - a) * f; medianRun(barr, F(from), F(f1), -1, o, lerp(d0, d1, from), lerp(d0, d1, f1)); lineObs.push([lp(x0, x1, from), lp(z0, z1, from), lp(x0, x1, f1), lp(z0, z1, f1), 'Hit the barrier', 0.28]); from = -1; }
+          }
         }
       }
     }
@@ -914,9 +921,9 @@ function* baseSteps(t) {
   yield; if (!sw.empty) addMesh(sw.face().build(), MM.walk);
   yield; if (!curb.empty) addMesh(curb.face().build(), MM.curb);
   t.ramps = ramps;
-  yield; if (!rails.empty) addMesh(rails.build(), MM.metal);
+  yield; if (!rails.empty) addMesh(rails.face().build(), MM.metal, { cast: true });
   yield; if (!fascia.empty) addMesh(fascia.build(), MM.concrete);
-  yield; if (!barr.empty) addMesh(barr.build(), MM.concrete);
+  yield; if (!barr.empty) addMesh(barr.face().build(), MM.concrete, { cast: true });
 
   // Buildings. Style comes from the mapped material or the building type; colour from OSM where it's mapped.
   const STY = Object.keys(FACADE_SIZE);

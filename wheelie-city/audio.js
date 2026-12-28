@@ -30,7 +30,7 @@ class EngineGen {
     if (c.type === 'e') {
       // the motor and gears sing low and soft, a pair of tones a hair apart; the chain and tyres are a dull patter under it
       const w = p.speed / (6.2832 * c.R), m = w * c.ratio, f1 = m * c.poles * 0.5, f2 = m * c.mesh * 0.5, fk = w * 30, soft = (f) => 1 / (1 + Math.pow(f / 520, 1.6));
-      const spin = Math.min(1, p.speed / 2.5), a1 = spin * (0.08 + 0.42 * thr) * soft(f1), a2 = spin * (0.03 + 0.2 * thr) * soft(f2), aT = Math.min(1, p.speed / 14) * (c.knobby ? 0.5 : 0.3), hum = 0.05 * thr, k1 = K(170), k2 = K(900);
+      const spin = c.tyres ? 0 : Math.min(1, p.speed / 2.5), a1 = spin * (0.08 + 0.42 * thr) * soft(f1), a2 = spin * (0.03 + 0.2 * thr) * soft(f2), aT = Math.min(1, p.speed / 14) * (c.knobby ? 0.5 : 0.3), hum = c.tyres ? 0 : 0.05 * thr, k1 = K(170), k2 = K(900);
       for (let i = 0; i < n; i++) {
         this.vol += (on - this.vol) * 0.0012; this.t += 1 / sr; const vib = 1 + 0.003 * Math.sin(this.t * 5.1);
         this.a = (this.a + f1 * vib / sr) % 1; this.b = (this.b + f1 * 1.006 / sr) % 1; this.c = (this.c + f2 / sr) % 1; this.e = (this.e + fk / sr) % 1;
@@ -90,13 +90,14 @@ registerProcessor('wc-engine', class extends AudioWorkletProcessor {
 });`;
 
 const sfx = (() => {
+  let rec = null, recG, recLow, recMid, recLP, recKey = '', recFor = '';
   let ctx = null, master = null, noiseBuf = null, engine = null, engineGain = null, ready = false, pendingCfg = null;
   let carG, carRoadG, carRoadF;
   let windG, windF, buffG, rainG, scrapeG, scrapeF, slideG, skidG, skidTone, skidF, heliG, heliP, cityG;
   const sirens = [], traffic = [];
   function engineCfg() {
     const B = BIKES[bikeKey];
-    if (B.type === 'e') return { type: 'e', R: B.R, ratio: B.motor.ratio, poles: B.motor.poles, mesh: B.motor.mesh, chain: B.motor.chain, knobby: B.knobby };
+    if (B.type === 'e') return { type: 'e', tyres: recKey === bikeKey, R: B.R, ratio: B.motor.ratio, poles: B.motor.poles, mesh: B.motor.mesh, chain: B.motor.chain, knobby: B.knobby };
     const E = B.engine, n = E.cyl || 1;      // (the small twins here have 180-degree cranks: they fire in a one-two, then rest)
     return { type: 'gas', stroke: B.stroke, redline: E.redline, pipe: E.pipe, muffle: B.stroke === 2 ? E.muffle * 0.42 : clamp(E.muffle * 0.52, 520, 1250), fire: B.stroke === 2 ? [0, 0.5] : n === 1 ? [0] : n === 2 ? [0, 0.25] : [0, 0.25, 0.5, 0.75], body: n === 1 ? 95 : n === 2 ? 125 : 160, gain: n === 1 ? 1.25 : 1 };
   }
@@ -187,14 +188,32 @@ const sfx = (() => {
       if (!ctx.audioWorklet) throw new Error('no worklet');
       const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
       await ctx.audioWorklet.addModule(url); worklet = true;
+      // the recorded engines (enginerec.js) come in after the desk's treble cut: they were real to begin with
+      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([REC_WORKLET], { type: 'application/javascript' })));
+      rec = new AudioWorkletNode(ctx, 'wc-rec', { numberOfInputs: 0, outputChannelCount: [1] }); recLow = filt('lowshelf', 110); recMid = filt('peaking', 1600, 0.8); recLP = filt('lowpass', 6000, 0.6); recG = gain(0);
+      rec.connect(recLow); recLow.connect(recMid); recMid.connect(recLP); recLP.connect(recG); recG.connect(comp);
     } catch { worklet = false; }
     engine = makeEngine(pendingCfg || cfg); carEng = makeEngine(CAR_ENGINE.four); carEng.connect(carG);
     // the police helicopter overhead
     { const h = makeEngine(CAR_ENGINE.heli); h.post({ rpm: 690, thr: 0.6, on: 1 }); heliG = gain(0); heliP = panner(); h.connect(heliG); heliG.connect(heliP); heliP.connect(master); }
     engine.connect(engineGain);
-    ready = true;
+    ready = true; setBike();
   }
-  function setBike() { const cfg = engineCfg(); pendingCfg = cfg; if (engine) engine.post({ cfg }); }
+  // (the made-up engine plays until the bike's recording has arrived, or for good if it can't)
+  function setBike() {
+    if (recKey !== bikeKey) recKey = ''; const cfg = engineCfg(); pendingCfg = cfg; if (engine) engine.post({ cfg });
+    const k = bikeKey, R = REC_BIKE[k]; if (!rec || !R || recKey === k) return;
+    recLoad(R.r, (a) => ctx.decodeAudioData(a)).then((b) => {
+      if (!b || bikeKey !== k) return; const M = REC.idx[R.r]; if (recFor !== R.r) { recFor = R.r; rec.port.postMessage({ buf: b.getChannelData(0).slice(), sr: b.sampleRate, f: M.f.map((v) => v / 10), l: [...M.l].map(Number), hop: M.hop, beats: R.r === 'four' || R.r === 'surron' ? 4 : R.r === 'twin' ? 2 : 1 }); }
+      recLow.gain.value = R.low; recMid.gain.value = R.mid; recKey = k; pendingCfg = engineCfg(); engine.post({ cfg: pendingCfg });
+    });
+  }
+  function recStep(t, on, v) {
+    if (!rec) return; const R = recKey === bikeKey && REC_BIKE[bikeKey], play = on && R && !muted; if (!R) { recG.gain.setTargetAtTime(0, t, 0.05); return; }
+    const M = REC.idx[R.r], e = BIKES[bikeKey].type === 'e', thr = clamp(S.thr || 0, 0, 1), f = recPitch(e ? M.hi * R.rev * v / 16 : (S.rpm || 0) / M.turns * R.rev, M.hi), up = clamp(f / M.hi, 0, 1);
+    rec.port.postMessage({ f: Math.max(M.lo * (e ? 0.12 : 0.55), f), thr, on: play ? 1 : 0, lim: S.limiter ? 1 : 0 });
+    recG.gain.setTargetAtTime(play ? R.v * (e ? Math.min(1, v / 3) * (0.16 + 0.55 * thr) : (0.42 + 0.4 * thr) * (0.72 + 0.4 * up)) : 0, t, 0.05); recLP.frequency.setTargetAtTime(R.dull + (R.bright - R.dull) * Math.min(1, thr * 0.75 + up * 0.35), t, 0.06);
+  }
   const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3();
   function listener() {
     const L = ctx.listener, p = camera.position;
@@ -233,7 +252,7 @@ const sfx = (() => {
       carG.gain.setTargetAtTime(flying ? (kind === 'plane' ? 0.5 : 0.62) : 0.42 + 0.2 * thr, t, 0.08);
     } else { carG.gain.setTargetAtTime(0, t, 0.15); if (carKind) { carEng.post({ on: 0 }); carKind = ''; } }
     { const v = play && onFoot && FOOT.car ? Math.abs(DRIVE.v) : 0; carRoadG.gain.setTargetAtTime(Math.min(0.4, v * 0.013), t, 0.15); carRoadF.frequency.setTargetAtTime(160 + v * 9, t, 0.2); }
-    engineGain.gain.setTargetAtTime(bikeOn ? 0.62 : 0, t, 0.2);
+    recStep(t, bikeOn, v); { const real = recKey === bikeKey; engineGain.gain.setTargetAtTime(bikeOn ? (real ? (BIKES[bikeKey].type === 'e' ? 0.4 : 0) : 0.62) : 0, t, real ? 0.05 : 0.2); }
     windG.gain.setTargetAtTime(live && !onFoot ? Math.min(0.42, v * v * 0.0006) : 0, t, 0.15);
     windF.frequency.setTargetAtTime(220 + v * 13 + 60 * Math.sin(t * 0.9), t, 0.3);
     buffG.gain.setTargetAtTime(live ? Math.min(0.5, Math.max(0, v - 14) * 0.03) * (0.6 + 0.4 * Math.random()) : 0, t, 0.05);
