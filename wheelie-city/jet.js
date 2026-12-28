@@ -45,7 +45,7 @@ function jetMats() {
   JET_MAT.flame = new THREE.ShaderMaterial({
     uniforms: { uT: { value: 0 }, uK: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
     vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec2 vU; varying float vF; void main() { vU = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vF = abs(dot(n, normalize(mv.xyz))); gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n}',
-    fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform float uT, uK; varying vec2 vU; varying float vF; void main() {\n#include <logdepthbuf_fragment>\n  float x = 1.0 - vU.y, d = 0.72 + 0.28 * sin(x * 34.0 - uT * 40.0) + 0.16 * sin(uT * 91.0 + vU.x * 12.0);\n  float a = pow(1.0 - x, 1.2) * (0.42 + 0.58 * vF) * d * uK; vec3 c = mix(vec3(1.0, 0.32, 0.08), vec3(1.7, 1.25, 0.8), pow(1.0 - x, 2.0) * (0.4 + 0.6 * vF));\n  gl_FragColor = vec4(linearToOutputTexel(vec4(c * a * 1.7, 1.0)).rgb, a); }',
+    fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform float uT, uK; varying vec2 vU; varying float vF; void main() {\n#include <logdepthbuf_fragment>\n  float x = clamp(1.0 - vU.y, 0.0, 1.0), d = 0.72 + 0.28 * sin(x * 34.0 - uT * 40.0) + 0.16 * sin(uT * 91.0 + vU.x * 12.0);\n  float a = pow(1.0 - x, 1.2) * (0.42 + 0.58 * vF) * d * uK; vec3 c = mix(vec3(1.0, 0.32, 0.08), vec3(1.7, 1.25, 0.8), pow(1.0 - x, 2.0) * (0.4 + 0.6 * vF));\n  gl_FragColor = vec4(linearToOutputTexel(vec4(c * a * 1.7, 1.0)).rgb, a); }',
   });
   return JET_MAT;
 }

@@ -71,13 +71,17 @@ function volFrame(inRoom) {
   U.vHC.value.copy(headlight.color).multiplyScalar(typeof FOOT !== 'undefined' && FOOT.on && !FOOT.car ? 0 : h * 1.5);
   // the street lamps nearest the camera (picked again twice a second)
   const L = DAY.dyn ? DAY.lit : C.night || C.dusk ? 1 : 0; U.vLC.value.setRGB(26 * L, 17.5 * L, 9 * L); if (L < 0.02) return;
+  const c = camera.position; pickLamps();
+  for (let i = 0; i < NLAMP; i++) { const l = VOL.lamps[i], v = U.vLP.value[i]; if (!l) { v.w = 0; continue; } v.set(l[0], l[1], l[2], 1 - smooth(55, 92, Math.hypot(l[0] - c.x, l[2] - c.z))); }
+}
+// the street lamps nearest the camera, in front of it (the smoke is lit by them too: gfx.js)
+function pickLamps() {
   const now = performance.now(), c = camera.position;
-  if (now - VOL.lampT > 500 || !VOL.lamps.length) {
+  if (now - VOL.lampT > 500) {
     VOL.lampT = now; const near = []; camera.getWorldDirection(_vv);
     for (const t of tiles.values()) if (t.detail && t.lampAt) for (const [x, z, r] of t.lampAt) { const px = x + Math.cos(r) * 1.7, pz = z - Math.sin(r) * 1.7, dx = px - c.x, dz = pz - c.z, d = Math.hypot(dx, dz); if (d < 95 && (d < 12 || dx * _vv.x + dz * _vv.z > 0)) near.push([d, px, pz]); }
     near.sort((p, q) => p[0] - q[0]); VOL.lamps = near.slice(0, NLAMP).map(([, x, z]) => [x, GH(x, z) + 6.7, z]);
   }
-  for (let i = 0; i < NLAMP; i++) { const l = VOL.lamps[i], v = U.vLP.value[i]; if (!l) { v.w = 0; continue; } v.set(l[0], l[1], l[2], 1 - smooth(55, 92, Math.hypot(l[0] - c.x, l[2] - c.z))); }
 }
 function volDraw(r) { if (!GU.volK.value) return; drawFull(volMat, VOL.raw); drawFull(volBlur, VOL.rt); }
 

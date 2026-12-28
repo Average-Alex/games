@@ -241,7 +241,7 @@ const sfx = (() => {
     rainG.gain.setTargetAtTime(play && !inRoom ? 0.07 * WX.rain : 0, t, 0.3);
     scrapeG.gain.setTargetAtTime(S.scrape || 0, t, 0.04); if (S.scrape && Math.random() < 0.25) scrapeF.frequency.setTargetAtTime(800 + Math.random() * 700, t, 0.1);
     slideG.gain.setTargetAtTime(S.bodySlide || 0, t, 0.05);
-    skidG.gain.setTargetAtTime((S.skid || 0) * 0.8, t, 0.06); skidTone.frequency.setTargetAtTime(720 + Math.random() * 90, t, 0.03);
+    skidG.gain.setTargetAtTime((S.skid || (FOOT.on && FOOT.car && DRIVE.slip) || 0) * 0.8, t, 0.06); skidTone.frequency.setTargetAtTime(720 + Math.random() * 90, t, 0.03);
     // sirens: assign to the nearest chasing units
     const cops = play ? units.filter((u) => u.on && u.chasing).sort((a, b) => Math.hypot(a.x - S.x, a.z - S.z) - Math.hypot(b.x - S.x, b.z - S.z)) : [];
     sirens.forEach((s, i) => {

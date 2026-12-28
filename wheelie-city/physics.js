@@ -215,7 +215,7 @@ function bikeLand(ev, B) {
   S.psi = S.psi - yawOff * 0.45; sfx.thump(Math.min(1, 0.25 + hard)); if (hard > 0.5 && sfx.plastic) sfx.plastic(hard * 0.6);
   S.shake = Math.max(S.shake, reduceMotion ? 0 : hard * 0.28);
   const fx = Math.sin(S.psi), fz = Math.cos(S.psi), soft = S.surface === 'grass' || S.surface === 'sand';
-  for (let i = 0; i < 3 + hard * 9; i++) spawnSmoke(S.x + (Math.random() - 0.5) * 0.5, S.y + 0.12, S.z + (Math.random() - 0.5) * 0.5, fx * S.v * 0.25 + (Math.random() - 0.5) * 2, fz * S.v * 0.25 + (Math.random() - 0.5) * 2, soft ? 0.45 : 0.75);
+  landingDust(S.x, S.y, S.z, fx, fz, S.v, hard, S.surface);
   if (!soft) { addSkid(S.x, S.z, S.psi, S.cy); S.skid = 0.3; } if (hard > 0.75) spawnSparks(S.x + fx * 0.5, S.y + 0.1, S.z + fz * 0.5, fx * S.v * 0.6, fz * S.v * 0.6, 14);
   // the score
   const dist = Math.hypot(S.x - S.airFrom[0], S.z - S.airFrom[1]);

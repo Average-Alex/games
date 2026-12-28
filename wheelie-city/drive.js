@@ -120,7 +120,7 @@ function driveStep(d) {
   D.steer += (steerIn * maxS - D.steer) * Math.min(1, d * 5);
   let yawRate = D.v * Math.tan(D.steer) / (T.wb || 2.7);
   if (inAir) yawRate *= 0.12;
-  if (hb && !inAir && Math.abs(D.v) > 6) { yawRate *= 1.6; S.skid = 0.35; } else S.skid = !inAir && Math.abs(yawRate * D.v) > 9 ? 0.25 : 0;
+  if (hb && !inAir && Math.abs(D.v) > 6) { yawRate *= 1.6; S.skid = 0.35; } else S.skid = !inAir && Math.abs(yawRate * D.v) > 9 ? 0.25 : 0; D.slip = S.skid;          // (foot.js clears S.skid)
   const nyaw = D.yaw - yawRate * d;
   const nx = u.x + Math.sin(nyaw) * D.v * d, nz = u.z + Math.cos(nyaw) * D.v * d;
   // the back or side of a ramp is a wall too

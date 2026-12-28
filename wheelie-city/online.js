@@ -179,7 +179,7 @@ function netRide(p, a, dt) {
   if (!p.rig.model && PEOPLE.ready) netAs(p, () => attachRiderModel(p.rig));
   const keep = {}; for (const k of NET_S) keep[k] = S[k]; const vis = p.vis || (p.vis = freshVis()); TRICKS.forEach((t, i) => { vis[t.key] = clamp(a[18 + i], 0, 1); });
   Object.assign(S, { x: a[2], z: a[3], y: a[4], psi: a[5], v: a[6], theta: a[17], gp: a[7] - a[17], roll: a[8], lean: a[9], thr: a[10], omega: a[11], nose: a[12], pitch: a[14], burnSpin: a[15], popCd: a[16], vis, crashed: false, cb: null, cr: null, vb: { air: a[13] > 0.5, airT: a[13], load: 1 }, hv: { p: 0, v: 0 }, susp: 0, surface: 'road', shiftT: 0, pitchV: 0 });
-  try { netAs(p, () => placeRig(dt)); } finally { Object.assign(S, keep); }
+  try { netAs(p, () => { placeRig(dt); bikeEffects(p.rig, false); }); } finally { Object.assign(S, keep); }
 }
 function netUnbuild(p, what = 'all') {
   if (what === 'all') { if (p.rig) { scene.remove(p.rig.root); if (p.rig.ragdoll) scene.remove(p.rig.ragdoll); p.rig.root.traverse((o) => { if (o.geometry && !o.isSkinnedMesh) o.geometry.dispose(); }); p.rig = null; } if (p.fig) { scene.remove(p.fig.g); p.fig.mixer.stopAllAction(); p.fig = null; } if (p.tag) { scene.remove(p.tag); p.tag.material.map.dispose(); p.tag.material.dispose(); p.tag = null; } }

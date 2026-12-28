@@ -136,7 +136,7 @@ function swerveStep(d) {
   // right up at 12 o'clock the tail drags: sparks, and points for as long as you dare
   const deg = PHI0 + S.lean * 0.2 + S.theta + S.gp;
   if (deg > 1.76 && S.v > 2) {
-    W.scr = (W.scr || 0) + d; W.trickPts += 520 * d; S.tailT = (S.tailT || 0) + d; if (S.tailT > 0.05) { S.tailT = 0; const fx = Math.sin(S.psi), fz = Math.cos(S.psi); spawnSparks(S.x - fx * 0.42, S.y + 0.06, S.z - fz * 0.42, -fx * S.v * 0.2, -fz * S.v * 0.2, 5); }
+    W.scr = (W.scr || 0) + d; W.trickPts += 520 * d; S.tailT = (S.tailT || 0) + d; if (S.tailT > 0.05) { S.tailT = 0; const fx = Math.sin(S.psi), fz = Math.cos(S.psi); spawnSparks(S.x - fx * 0.42, S.y + 0.06, S.z - fz * 0.42, fx * S.v * 0.35, fz * S.v * 0.35, 9); }
     S.scrape = Math.max(S.scrape || 0, 0.14); if (W.scr > 0.4 && !W.scrSaid) { W.scrSaid = true; W.used.add('scrape'); popup('Tail scrape', 'good'); }
   } else if (W.scr) S.scrape = 0;
 }

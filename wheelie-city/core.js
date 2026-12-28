@@ -371,7 +371,7 @@ function renderScene() {
   roomFrame();       // indoors, the room's own light (rooms.js)
   cinemaFrame(); updateForest(); flushParticles();
   if (composer) { gradePass.uniforms.exposure.value = LIGHT.exp; bloomPass.strength = DAY.dyn ? lerp(0.28, 0.42, DAY.lit) + 0.08 * WX.wet * (1 - DAY.lit) : C.night ? 0.42 : C.dusk ? 0.32 : 0.2 + 0.08 * WX.wet; composer.render(); }
-  else renderer.render(scene, camera);
+  else { renderer.render(scene, camera); highPost(); }          // (effects.js)
   roomAfter();
   if (typeof terrainDrop === 'function') terrainDrop();
 }

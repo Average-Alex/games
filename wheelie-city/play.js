@@ -340,15 +340,12 @@ function gasPower(B, d) {
 }
 // ---- burnouts
 function burnoutStep(B, d) {
-  if (!S.burnT) { S.burnT = 0; S.burnMark = 0; S.burnSmoke = 0; popup('Burnout', ''); }
+  if (!S.burnT) { S.burnT = 0; S.burnMark = 0; popup('Burnout', ''); }
   S.burnT += d;
   // a dark patch of rubber builds up under the spinning tyre
-  const fx = Math.sin(S.psi), fz = Math.cos(S.psi);
   S.burnMark += d;
   if (S.onRoad && S.burnSpin > 6 && S.burnMark > 0.25) { S.burnMark = 0; addSkid(S.x + (Math.random() - 0.5) * 0.05, S.z + (Math.random() - 0.5) * 0.05, S.psi + (Math.random() - 0.5) * 0.2, S.y); }
-  // tyre smoke pours off the back wheel and drifts up and back
-  S.burnSmoke += d * Math.min(1, S.burnSpin / 15) * (S.surface === 'road' || S.surface === 'pave' ? 30 : 10);
-  while (S.burnSmoke >= 1) { S.burnSmoke -= 1; spawnSmoke(S.x - fx * 0.25, S.y + 0.25, S.z - fz * 0.25, -fx * 2.5, -fz * 2.5, S.surface === 'road' || S.surface === 'pave' ? 0.8 : 0.5); }
+  // (the smoke pouring off it, or the earth it digs: effects.js)
 }
 function endBurnout() {
   const secs = S.burnT || 0, pts = Math.round(secs * 90);
@@ -494,7 +491,7 @@ function step(d) {
   const gy = S.onRoad ? roadY(RC[MAP.eCls[q.e]].rank) : (q.e >= 0 && q.d < q.hw + 2.6 && RC[MAP.eCls[q.e]].walk) ? CURB : 0;
   if (bikeContact(d, gy)) return;
   // skid marks
-  if (S.skid > 0.12 && S.onRoad) { S.skidDist += S.v * d; if (S.skidDist > 0.35) { S.skidDist = 0; addSkid(S.x, S.z, S.psi, S.y); } }
+  if (S.skid > 0.12 && S.onRoad) { S.skidDist += S.v * d; if (S.skidDist > 0.35) { addSkid(S.x - fx * S.skidDist * 0.5, S.z - fz * S.skidDist * 0.5, S.psi, S.y, S.skidDist); S.skidDist = 0; } }
 
   // Buildings, poles, trees, signals: a slow bump just stops you; anything faster is a crash
   S.spawnGrace = Math.max(0, (S.spawnGrace || 0) - d);
@@ -728,7 +725,7 @@ function crashStep(d) {
   }
   const hard = !rb.water && landAt(cb.x, cb.z) !== 2 && landAt(cb.x, cb.z) !== 3;
   S.scrape = rb.slide > 1 && hard ? Math.min(0.55, rb.slide * 0.045) : 0;
-  if (S.scrape > 0 && Math.random() < rb.slide * d * 6) spawnSparks(cb.x, 0.1, cb.z, cb.vx * 0.8, cb.vz * 0.8, 3);
+  if (S.scrape > 0 && Math.random() < rb.slide * d * 6) spawnSparks(cb.x, 0.1, cb.z, cb.vx * 0.8, cb.vz * 0.8, 8);
   // rider
   const rr = bodyPhysics(cr, d, 0.28, 0.35, 0.65, true);
   cr.rx += cr.ax * d; cr.ry += cr.ay * d; cr.rz += cr.az * d;
@@ -802,9 +799,11 @@ function spawnSplash(x, z, n) {
     F.life[i] = 0.8 + Math.random() * 0.8;
   }
 }
-function addSkid(x, z, psi, y) {
-  const F = FX.skids, m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(Yv, psi);
-  m4.compose(new THREE.Vector3(x, y + 0.012 + GH(x, z), z), q, new THREE.Vector3(1, 1, 1));
+// (len: how far the tyre slid since the last one; w: how much wider than a bike's tyre)
+function addSkid(x, z, psi, y, len = 0.42, w = 1) {
+  const F = FX.skids, m4 = new THREE.Matrix4(), e = 0.3, up = new THREE.Vector3(GH(x - e, z) - GH(x + e, z), 2 * e, GH(x, z - e) - GH(x, z + e)).normalize(),
+    q = new THREE.Quaternion().setFromUnitVectors(Yv, up).multiply(new THREE.Quaternion().setFromAxisAngle(Yv, psi));          // (flat on the slope)
+  m4.compose(new THREE.Vector3(x, y + 0.012 + GH(x, z), z), q, new THREE.Vector3(w, 1, Math.max(1, (len + 0.1) / 0.42)));
   F.im.setMatrixAt(F.next, m4); F.next = (F.next + 1) % F.N; F.im.count = Math.min(F.N, F.im.count + 1); F.im.instanceMatrix.needsUpdate = true;
 }
 function updateFX(d) {
@@ -1448,6 +1447,7 @@ function frame(now) {
   $('#flash').style.opacity = String(flashV);
   sfx.update(dt);
   netFrame(dt);          // other players (online.js)
+  effectsFrame();        // dust, smoke, spray, exhaust (effects.js)
   streetFrame(state === 'play' ? dt : 0); fitFrame(); foliageFrame(state === 'play' && !mapOpen ? dt : 0);          // grass and leaves (foliage.js)
   renderScene();
 }

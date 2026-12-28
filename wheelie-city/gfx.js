@@ -229,6 +229,8 @@ const airMatPost = fsMat(GU, [
   '  if (inside || (e > 0.0 && L > e)) c = c * (1.0 - cl.a) + cl.rgb;',
   '  if (volK > 0.5) { vec3 v = vec3(0.0); float vw = 0.0; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -0.5 : 0.5, (i == 0 || i == 2) ? -0.5 : 0.5) * texel * 2.0; float w = 1.0 / (0.03 + abs(log2(min(viewZ(vUv + o), 40000.0) + 1.0) - lz)); v += texture2D(tVol, vUv + o).rgb * w; vw += w; } c += v / vw; }',
   '  if (sunUV.z > 0.0) c += rayCol * texture2D(tRays, vUv).r * sunUV.z;',
+  // (the odd far-off pixel comes out as no number at all, and bloom would make a star of it: take its neighbour's colour)
+  '  float odd = dot(c, vec3(1.0)); if (isnan(odd) || isinf(odd)) { c = texture2D(tColor, vUv + vec2(0.004, 0.002)).rgb; odd = dot(c, vec3(1.0)); if (isnan(odd) || isinf(odd)) c = vec3(0.2); }',
   '  gl_FragColor = vec4(c, 1.0 - mask);',                 // (alpha marks you and what you're riding: the motion blur leaves that sharp)
   '}'].join('\n'));
 
@@ -238,10 +240,15 @@ const BlurShader = {
   vertexShader: FSQ_VERT,
   fragmentShader: [
     GLSL_VIEW,
-    'uniform sampler2D tDiffuse; uniform mat4 prevVP; uniform vec3 plMove; uniform float blurK;',
+    'uniform sampler2D tDiffuse; uniform mat4 prevVP; uniform vec3 plMove; uniform float blurK;', GLSL_HOT,
     'void main() {',
     '  vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(c.rgb, 1.0);',
-    '  float z = min(viewZ(vUv), 50000.0); if (blurK <= 0.0 || z < 1.4) return;',
+    '  float z = min(viewZ(vUv), 50000.0); if (z < 0.6) return;',
+    // hot air bends what's behind it, and lays a strip of sky on the road far ahead (effects.js)
+    '  float far; vec2 hot = c.a < 0.5 ? vec2(0.0) : hotAir(vUv, z, viewRay(vUv), far);',
+    '  if (dot(hot, hot) > 1e-9) { vec4 h = texture2D(tDiffuse, vUv + hot); if (h.a > 0.5) { c.rgb = h.rgb; gl_FragColor.rgb = c.rgb; } }',
+    '  if (c.a > 0.5 && far > 0.01) { float e = viewRay(vUv).y / length(viewRay(vUv)); vec4 m = texture2D(tDiffuse, vUv + hot * 2.0 + vec2(0.0, min(0.12, (-e * 2.0 + 0.004) / (2.0 * tanH.y)))); c.rgb = mix(c.rgb, m.rgb, far * 0.62 * step(0.5, m.a)); gl_FragColor.rgb = c.rgb; }',
+    '  if (blurK <= 0.0 || z < 1.4) return;',
     '  float me = 1.0 - c.a; vec3 p = camPos + viewRay(vUv) * z - plMove * me;',          // you move with the camera, so you stay sharp
     '  vec4 q = prevVP * vec4(p, 1.0); if (q.w <= 0.05) return;',
     '  vec2 v = (vUv - (q.xy / q.w * 0.5 + 0.5)) * blurK; float l = length(v); if (l < 0.0006) return;',
@@ -255,6 +262,7 @@ const BlurShader = {
     '}'].join('\n'),
 };
 for (const k of ['tDepth', 'tPano', 'camPos', 'camMat', 'tanH', 'logK', 'prevVP', 'plMove', 'blurK']) BlurShader.uniforms[k] = GU[k];
+Object.assign(BlurShader.uniforms, HOT_U);
 
 // ---------------------------------------------------------------- the first passes of a frame (core.js puts them in the composer)
 function setupCinema() {
@@ -326,7 +334,8 @@ function cinemaUniforms() {
     U.sunUV.value.set(_ray.x * 0.5 + 0.5, _ray.y * 0.5 + 0.5, LIGHT.day > 0.01 && SUN.y > 0 ? smooth(0.15, 0.5, a) * LIGHT.day * clamp(1 - WX.cloud * 1.2 - WX.fog, 0, 1) : 0);
     U.rayCol.value.copy(DAY.dyn ? DAY.disc : dirL.color).multiplyScalar(0.24);
   } U.giK.value = inRoom ? 0 : 1.1; U.ssrK.value = inRoom ? 0 : 1;
-  U.blurK.value = GFX.blur && GFX.hasPrev && !jumped && !inRoom && state === 'play' && !mapOpen ? Math.min(1.2, 0.012 / dt) : 0;   // (a ~1/80 s shutter whatever the frame rate)
+  hotFrame(inRoom);
+  U.blurK.value = GFX.blur && GFX.hasPrev && !jumped && !inRoom && state === 'play' && !mapOpen ? Math.min(1.2, 0.014 / dt) * speedBlur() : 0;   // (a ~1/70 s shutter whatever the frame rate, and only at speed: effects.js)
   GFX.prevVP.copy(_vp); GFX.prevCam.copy(cam); GFX.prevPl.copy(_pl); GFX.hasPrev = true;
 }
 const _sunLow = new THREE.Color('#ff9a5a');
@@ -340,7 +349,9 @@ function cinemaFrame() {
 
 // ---------------------------------------------------------------- GPU particles
 // Every particle is written once, when it's born; the vertex shader works out where it has got to and what it looks
-// like now. Thousands cost nothing on the CPU. Kinds: 0 smoke (0.2: thin smoke), 1 fire (burning down to dark smoke), 2 spark, 3 glow.
+// like now. Thousands cost nothing on the CPU. Kinds: 0 smoke (0.2: thin smoke), 1 fire (burning down to dark smoke), 2 spark, 3 glow,
+// 2.5 spark that bounces off the ground (its last size is its height above it), 4 a solid bit that catches the light, 5 dust and
+// 6 spray (the fraction says how thick: 5.3 is 30%).
 const PART = { N: 14000, next: 0, t: 0, lo: 1e9, hi: -1, scene: new THREE.Scene(), mesh: null, home: null };
 (() => {
   const N = PART.N, g = new THREE.InstancedBufferGeometry();
@@ -348,21 +359,31 @@ const PART = { N: 14000, next: 0, t: 0, lo: 1e9, hi: -1, scene: new THREE.Scene(
   for (const k of ['aP', 'aV', 'aS', 'aC']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); PART[k] = a; }
   g.instanceCount = N;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uT: { value: 0 }, uNoise: { value: detailTex }, sunV: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, ambC: { value: new THREE.Color() }, tDepth: GU.tDepth, logK: GU.logK, uWind: { value: 0.5 }, hazeC: { value: new THREE.Color() }, hazeK: { value: 0 } },
+    uniforms: { uT: { value: 0 }, uNoise: { value: detailTex }, sunV: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, ambC: { value: new THREE.Color() }, tDepth: GU.tDepth, logK: GU.logK, uWind: { value: new THREE.Vector2(0.5, 0) }, hazeC: { value: new THREE.Color() }, hazeK: { value: 0 },
+      hP: { value: new THREE.Vector3() }, hD: { value: new THREE.Vector3(0, 0, 1) }, hC: { value: new THREE.Color(0, 0, 0) }, lP: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, lC: { value: new THREE.Color(0, 0, 0) } },
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, toneMapped: false,
     vertexShader: [
       '#include <common>', '#include <logdepthbuf_pars_vertex>',
-      'attribute vec4 aP, aV, aS, aC; uniform float uT, uWind; varying vec2 vQ; varying vec4 vK; varying vec3 vC; varying float vZ;',
-      'void main() {',
+      'attribute vec4 aP, aV, aS, aC; uniform float uT; uniform vec2 uWind; uniform vec3 hP, hD, hC, lC; uniform vec4 lP[6]; varying vec2 vQ; varying vec4 vK; varying vec3 vC, vL; varying float vZ;',
+      'void main() { vL = vec3(0.0);',
       '  float age = uT - aP.w, k = age / max(aV.w, 0.001); vQ = position.xy; vK = vec4(k, aS.x, aS.w, 1.0); vC = aC.rgb; vZ = 1.0;',
       '  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);',
       '  if (aV.w > 0.0 && age >= 0.0 && k < 1.0) {',
       '    float dr = max(aC.w, 0.01), e = exp(-dr * age); vec3 p = aP.xyz + aV.xyz * (1.0 - e) / dr, v = aV.xyz * e;',
-      '    if (aS.x < 1.5) { p.y += (aS.x < 0.5 ? 0.35 : 1.3) * age * min(aS.z * 0.35 + 0.4, 2.5); p.x += uWind * age; }',       // hot air rises, wind carries it
-      '    else if (aS.x < 2.5) { p.y -= 4.9 * age * age; v.y -= 9.8 * age; }',
-      '    float o = 1.0 - k, s = mix(aS.y, aS.z, 1.0 - o * o); vec4 mv = viewMatrix * vec4(p, 1.0); vec2 q = position.xy;',
-      '    if (aS.x > 1.5 && aS.x < 2.5) {',                                                                                      // sparks stretch along their flight
-      '      vec3 vv = (viewMatrix * vec4(v, 0.0)).xyz; vec2 d = normalize(vv.xy + vec2(1e-4, 0.0)); float sp = length(vv.xy) * 0.022;',
+      '    if (aS.x < 1.5) { p.y += (aS.x < 0.5 ? 0.35 : 1.3) * age * min(aS.z * 0.35 + 0.4, 2.5); p.xz += uWind * age; }',       // hot air rises, wind carries it
+      '    else if (aS.x < 2.2 || (aS.x > 3.5 && aS.x < 4.5)) { p.y -= 4.9 * age * age; v.y -= 9.8 * age; }',
+      '    else if (aS.x < 2.7) {',                                                                                              // down, one hop, then it slides
+      '      float t1 = (aV.y + sqrt(aV.y * aV.y + 19.6 * aS.z)) / 9.8, t2 = age - t1; if (t2 < 0.0) { p.y = aP.y + aV.y * age - 4.9 * age * age; v.y = aV.y - 9.8 * age; }',
+      '      else { float u = (9.8 * t1 - aV.y) * 0.4, f = 2.0 * u / 9.8 - t2; p.y = aP.y - aS.z + 0.012 + (f > 0.0 ? u * t2 - 4.9 * t2 * t2 : 0.0); v.y = f > 0.0 ? u - 9.8 * t2 : 0.0; }',
+      '    }',
+      '    float o = 1.0 - k, s = mix(aS.y, aS.z, 1.0 - o * o); if (aS.x > 2.2 && aS.x < 2.7) s = aS.y;',
+      // dust hangs and settles, spray falls out of the air; both stay off the ground as they grow
+      '    if (aS.x > 4.9) { p.xz += uWind * age * 0.8; p.y += s * 0.4 + (aS.x < 6.0 ? 0.16 * age : -0.55 * age * age * o); }',
+      // lit by your headlight and the nearest street lamps
+      '    if (aS.x < 1.5 || aS.x > 3.5) { vec3 h = p - hP; float hd = length(h); vL = hC * smoothstep(0.86, 0.97, dot(h / max(hd, 0.01), hD)) / (1.0 + hd * hd * 0.02); for (int i = 0; i < 6; i++) { vec3 l = lP[i].xyz - p; vL += lC * lP[i].w / (dot(l, l) + 9.0); } }',
+      '    vec4 mv = viewMatrix * vec4(p, 1.0); vec2 q = position.xy;',
+      '    if ((aS.x > 1.5 && aS.x < 2.7) || (aS.x > 3.5 && aS.x < 4.5)) {',                                                                                      // sparks stretch along their flight
+      '      vec3 vv = (viewMatrix * vec4(v, 0.0)).xyz; vec2 d = normalize(vv.xy + vec2(1e-4, 0.0)); float sp = length(vv.xy) * (aS.x > 3.5 ? 0.007 : 0.022);',
       '      mv.xy += (d * q.x * (s + sp) + vec2(-d.y, d.x) * q.y * max(s, -mv.z * 0.0009));',
       '    } else { float a = aS.w * 6.283 + (aS.w - 0.5) * age * 0.9, c = cos(a), n = sin(a); mv.xy += mat2(c, n, -n, c) * q * s; vQ = mat2(c, n, -n, c) * q; }',
       '    vZ = -mv.z; vK.w = s; gl_Position = projectionMatrix * mv;',
@@ -370,24 +391,27 @@ const PART = { N: 14000, next: 0, t: 0, lo: 1e9, hi: -1, scene: new THREE.Scene(
       '#include <logdepthbuf_vertex>', '}'].join('\n'),
     fragmentShader: [
       '#include <common>', '#include <logdepthbuf_pars_fragment>',
-      'uniform sampler2D uNoise, tDepth; uniform vec3 sunV, sunC, ambC, hazeC; uniform float logK, uT, hazeK; varying vec2 vQ; varying vec4 vK; varying vec3 vC; varying float vZ;',
+      'uniform sampler2D uNoise, tDepth; uniform vec3 sunV, sunC, ambC, hazeC; uniform float logK, uT, hazeK; varying vec2 vQ; varying vec4 vK; varying vec3 vC, vL; varying float vZ;',
       'void main() {', '#include <logdepthbuf_fragment>',
       '  float k = vK.x, soft = clamp(vZ * 1.4 - 0.5, 0.0, 1.0);',
       '#ifdef SOFT',
       // (drawn after the clouds and haze: tested against the scene by hand, fading out where it meets a surface)
       '  float sd = texture2D(tDepth, gl_FragCoord.xy / vec2(textureSize(tDepth, 0))).r; float sz = sd >= 0.9999999 ? 1.0e6 : exp2(sd * logK) - 1.0;',
-      '  soft *= vK.y > 1.5 && vK.y < 2.5 ? step(vZ, sz) : clamp((sz - vZ) / (0.15 + vK.w * 0.45), 0.0, 1.0);',
+      '  soft *= (vK.y > 1.5 && vK.y < 2.7) || (vK.y > 3.5 && vK.y < 4.5) ? step(vZ, sz) : clamp((sz - vZ) / (0.15 + vK.w * 0.45), 0.0, 1.0);',
       '#endif',
       '  if (soft <= 0.0) discard;',
       '  float r = length(vQ), a = 0.0, keep = 1.0; vec3 c = vC;',
-      '  if (vK.y > 2.5) { float g = max(0.0, 1.0 - r); a = g * g * (1.0 - k); keep = 0.0; }',
-      '  else if (vK.y > 1.5) { a = (1.0 - vQ.x * vQ.x) * (1.0 - vQ.y * vQ.y) * min(1.0, (1.0 - k) * 2.0); keep = 0.0; }',
+      '  if (vK.y > 2.8 && vK.y < 3.5) { float g = max(0.0, 1.0 - r); a = g * g * (1.0 - k); keep = 0.0; }',
+      '  else if (vK.y > 3.5 && vK.y < 4.5) { float q = 1.0 - dot(vQ, vQ); if (q <= 0.0) discard; a = min(1.0, q * 3.0); c = vC * (ambC * (0.8 + 0.4 * vQ.y) + sunC * 0.7 + vL); }',
+      '  else if (vK.y > 1.5 && vK.y < 2.8) { a = (1.0 - vQ.x * vQ.x) * (1.0 - vQ.y * vQ.y) * min(1.0, (1.0 - k) * 2.0); keep = 0.0; }',
       '  else {',
       '    vec2 nu = vQ * 0.24 + vK.z * vec2(7.3, 3.1); float n = texture2D(uNoise, nu + k * 0.03).g * 0.55 + texture2D(uNoise, nu * 0.32 - k * 0.012).r * 0.45;',
+      '    if (vK.y > 4.9) { float n2 = texture2D(uNoise, nu * 2.6 + vK.z * 5.0 - k * 0.05).g; n = clamp(0.5 + (n * 0.6 + n2 * 0.4 - 0.5) * 1.9, 0.0, 1.0); soft *= mix(0.12, 1.0, smoothstep(1.0, 6.0, vZ)); }',          // (torn into wisps; thin right in front of the lens)
       '    a = smoothstep(1.0, 0.35, r + (n - 0.5) * 1.15 * (0.5 + 0.5 * k)) ; a *= smoothstep(1.0, 0.8, r);',
       '    vec3 nn = normalize(vec3(vQ + (n - 0.5) * 1.2, sqrt(max(0.05, 1.0 - r * r)))); float l = clamp(dot(nn, sunV) * 0.6 + 0.45, 0.0, 1.0);',
-      '    vec3 smoke = (vK.y > 0.5 ? vec3(0.06, 0.052, 0.048) : vC) * (ambC + sunC * l);',
-      '    if (vK.y < 0.5) { a *= min(1.0, k * 14.0) * (1.0 - k) * (1.0 - k * 0.4) * (vK.y > 0.1 ? 0.3 : 1.0); c = smoke; }',
+      '    vec3 smoke = (vK.y > 0.5 ? vec3(0.06, 0.052, 0.048) : vC) * (ambC + sunC * l + vL);',
+      '    if (vK.y > 4.9) { float dn = fract(vK.y), th = vK.y > 5.99 ? 1.0 : 0.5, fw = clamp(-sunV.z, 0.0, 1.0); fw *= fw; fw *= fw; a *= dn * min(1.0, k * 9.0) * (1.0 - k) * (1.0 - 0.3 * k); c = vC * (0.5 + 0.9 * n) * (ambC * 1.15 + sunC * (l * 0.72 + th * fw * 1.5) + vL); }',
+      '    else if (vK.y < 0.5) { a *= min(1.0, k * 14.0) * (1.0 - k) * (1.0 - k * 0.4) * (vK.y > 0.1 ? 0.3 : 1.0); c = smoke; }',
       '    else {',
       // burning: white-yellow, orange, red, then only smoke is left
       '      float h = clamp(1.05 - k * 2.0 + (n - 0.5) * 2.2 - r * 0.25, 0.0, 1.0); vec3 fire = vC * vec3(1.9 * smoothstep(0.0, 0.4, h), 0.95 * smoothstep(0.1, 0.95, h) + 0.9 * smoothstep(0.86, 1.0, h), 0.30 * smoothstep(0.4, 1.0, h) + 1.3 * smoothstep(0.86, 1.0, h));',
@@ -415,10 +439,18 @@ function flushParticles() {
   const P = PART, u = P.mat.uniforms;
   if (P.hi >= 0) for (const k of ['aP', 'aV', 'aS', 'aC']) { P[k].updateRange.offset = P.lo * 4; P[k].updateRange.count = (P.hi - P.lo + 1) * 4; P[k].needsUpdate = true; }
   P.lo = 1e9; P.hi = -1;
-  u.uT.value = P.t; u.uWind.value = 0.4 + 0.8 * WX.rain;
+  u.uT.value = P.t; { const w = FLW.wind.value; u.uWind.value.set(w.x, w.y).multiplyScalar(w.z * 1.1); }
+  particleLight(u);
   u.sunV.value.copy(SUN).transformDirection(camera.matrixWorldInverse);
   const night = DAY.dyn ? DAY.dirI * (DAY.el < -6 ? 0.3 : 1) : C.night ? 0.1 : C.dusk ? 0.45 : 1; if (DAY.dyn) u.sunC.value.copy(DAY.dir); else u.sunC.value.set(C.sun || '#fff'); u.sunC.value.multiplyScalar(0.95 * night * (1 - 0.6 * WX.cloud)); u.ambC.value.copy(scene.fog.color).multiplyScalar(0.55).addScalar(C.night ? 0.04 : 0.05);
+  { const c = u.sunC.value, l = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b, k = 0.68; c.setRGB(lerp(c.r, l, k), lerp(c.g, l, k), lerp(c.b, l, k)); }          // (a cloud scatters light about inside: it comes out paler)
   u.hazeC.value.copy(scene.fog.color); u.hazeK.value = 1 / 24000 + scene.fog.density * 0.6;
+}
+// what lights the smoke after dark: your headlight, the street lamps near the camera, a little red from the tail lamp
+function particleLight(u) {
+  const lit = DAY.dyn ? DAY.lit : C.night || C.dusk ? 1 : 0, h = typeof FOOT !== 'undefined' && FOOT.on && !FOOT.car ? 0 : headlight.intensity; u.hC.value.copy(headlight.color).multiplyScalar(h * 0.16);
+  if (h > 0.05) { headlight.getWorldPosition(u.hP.value); headlight.target.getWorldPosition(_ray); u.hD.value.copy(_ray).sub(u.hP.value).normalize(); }
+  u.lC.value.setRGB(11 * lit, 7.6 * lit, 4.1 * lit); if (lit > 0.02) pickLamps(); for (let i = 0; i < 6; i++) { const l = lit > 0.02 && VOL.lamps[i]; if (l) u.lP.value[i].set(l[0], l[1], l[2], 1); else u.lP.value[i].w = 0; }
 }
 const rnd = (a) => (Math.random() - 0.5) * 2 * a;
 function gpuSmoke(x, y, z, vx, vz, shade) {
@@ -426,8 +458,8 @@ function gpuSmoke(x, y, z, vx, vz, shade) {
   emit(0.2, x + rnd(0.15), y, z + rnd(0.15), vx * k + rnd(0.6), 0.5 + Math.random() * 0.8, vz * k + rnd(0.6), 2.4 + Math.random() * 1.6, 0.2, 1.2 + Math.random() * 0.9, s, s, s * 1.02, 1.5);
 }
 function gpuSparks(x, y, z, vx, vz, n) {
-  for (let k = 0; k < n; k++) { const h = 0.6 + Math.random() * 0.4; emit(2, x + rnd(0.2), y, z + rnd(0.2), vx + rnd(4), 0.6 + Math.random() * 4.2, vz + rnd(4), 0.3 + Math.random() * 0.6, 0.012, 0.006, 3.2 * h, 1.7 * h * h, 0.5 * h, 0.4); }
-  if (n > 8) emit(3, x, y, z, 0, 0, 0, 0.12, 0.8, 1.3, 1.6, 1.0, 0.45, 1);
+  for (let k = 0; k < n; k++) { const h = 0.6 + Math.random() * 0.4; const low = y < 0.5; emit(low ? 2.5 : 2, x + rnd(0.12), y, z + rnd(0.12), vx * (0.5 + Math.random() * 0.8) + rnd(3), 0.4 + Math.random() ** 2 * 4.6, vz * (0.5 + Math.random() * 0.8) + rnd(3), 0.3 + Math.random() ** 2 * 1.1, 0.0065 + Math.random() * 0.006, low ? Math.max(0.01, y) : 0.004, 3.2 * h, 1.7 * h * h, 0.5 * h, 0.4); }
+  if (n > 8) emit(3, x, y + 0.15, z, 0, 0, 0, 0.12, 0.5, 0.9, 1.1, 0.68, 0.3, 1);
 }
 // an explosion: a flash, a fireball that burns down to black smoke, a shower of sparks. s = 1 is about 12 m across
 function gpuBlast(x, y, z, s = 1, vx = 0, vy = 0, vz = 0) {

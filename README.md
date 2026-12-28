@@ -5,7 +5,7 @@ Browser games, published at https://average-alex.github.io/games/
 - `wheelie-city.html` + `wheelie-city/`: Wheelie City, an e-moto wheelie game on real city streets (Vancouver, LA, Las Vegas, Miami, New York).
 - `ridgeline-rush.html`: Ridgeline Rush.
 
-## Wheelie City: graphics overhaul (in progress; stages 1 to 8 done)
+## Wheelie City: graphics overhaul (in progress; stages 1 to 9 done)
 
 Done in stages: lighting, materials, roads, cars, people, bike, buildings, clutter, effects, optimisation.
 
@@ -106,6 +106,22 @@ Objects: [Poly Haven](https://polyhaven.com/models) (CC0), simplified by `tools/
 - **Built in code**: street lamps, traffic lights with hoods and a hand or walking figure for pedestrians, bus shelters with posters, and billboards on roofs and beside highways that light up at night.
 - **Adverts**: every brand is made up. They're drawn in `tools/ads.html`; `tools/ads.mjs` turns that into the picture sheet.
 - **Sources**: the models are from Poly Haven (CC0), put together by `tools/street.py` and packed by `tools/build_props.py` and `.mjs`.
+
+### Stage 9: effects (2026-12-27)
+
+Everything here is code: nothing to download. The new file is `wheelie-city/effects.js`; the particles themselves are still moved and lit on the graphics card by `wheelie-city/gfx.js`.
+
+- **Dust and dirt**: sand and dry earth lift behind the wheels, a spinning back wheel throws clods, and a jump lands in a ring of dust. Fast and heavy traffic stirs up a dry street. Wet ground makes mud, not dust.
+- **Tyre smoke**: burnouts, locked brakes and handbrake turns. Skid marks follow the slope and no longer break up at speed, and cars leave a pair of them (and screech, which they never did before).
+- **Road spray**: on wet roads every wheel throws mist and drops, yours and the traffic's.
+- **Exhaust**: petrol bikes and cars. Thin in the warm, white in the cold, blue-grey off a two-stroke, with a small pop of flame when you shut the throttle at high revs. Electric bikes have none.
+- **Sparks** bounce off the road and slide.
+- **After dark** smoke and spray are lit by your headlight and the street lamps.
+- **Heat shimmer** (Ultra): over hot roads by day, with a mirage far ahead, and over engines, exhausts and jet nozzles. Strongest in Las Vegas, weakest in Vancouver, none in rain, fog or at night.
+- **Bloom**: High now has it too (Ultra already did).
+- **Motion blur only at speed**: it comes in at about 60 km/h and is full by 125. High gets a simpler version at the edges of the picture. The Motion blur setting turns both off.
+
+Low and Medium get the particles only, fewer of them.
 
 ## Wheelie City: riding, sounds, aircraft, plants and online play (2026-12-28)
 
