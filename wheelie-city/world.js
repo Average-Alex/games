@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------- photo textures
 // name: maps (c colour, n normal, r roughness, e night windows, m packed: red shade in the crevices, green roughness, blue metal; w wear)
 const TEX_LIST = {
-  asphalt: 'cnm', sidewalk: 'cnm', grass: 'cn', brickwall: 'cnm', plaster: 'cnm', siding: 'cnm', concwall: 'cnm', corrugated: 'cnm',
+  asphalt: 'cnm', sidewalk: 'cnm', grass: 'cn', brickwall: 'cnm', plaster: 'cnm', stucco: 'cnm', siding: 'cnm', concwall: 'cnm', corrugated: 'cnm',
   roofgravel: 'cnm', rooftiles: 'cnm', concrete: 'cnm', paintmetal: 'cnm', wood: 'cnm', dirt: 'c', splat1: 'w', splat2: 'w', erode: 'w', wear: 'w', grime: 'w', folds: 'n', bark: 'cnm', palmbark: 'cnm', leaves1: 'c', leaves2: 'c',
   glass1: 'cnr', glass2: 'cnr', office: 'cnr', tower: 'cnre', brickt: 'cnre',
   denim: 'cnm', jersey: 'cnm', leather: 'cnm', rubber: 'n',
@@ -260,7 +260,7 @@ function updateTerrainLook() {
 // (by their own centre, so each building is either the far block or the full detailed one, never both).
 const LOD_CHUNK = 4096;
 function lodMaterial(src) {
-  const m = src.clone();
+  const m = src.clone(); if (src.defines) m.defines = { ...src.defines };          // (a clone forgets them)
   m.onBeforeCompile = (sh) => {
     if (src.onBeforeCompile) src.onBeforeCompile(sh);
     sh.uniforms.lodBox = { value: WORLD.box };
@@ -284,21 +284,22 @@ function buildSkyline() {
     const key = Math.floor(cx / LOD_CHUNK) * 4096 + Math.floor(cz / LOD_CHUNK);
     const st0 = buildingStyle(b, h), style = PHOTO_FACADE[st0] ? st0 : 'mid';
     let ch = chunks.get(key); if (!ch) chunks.set(key, ch = {});
-    let gb = ch[style]; if (!gb) ch[style] = gb = { p: [], n: [], u: [], c: [], col: [] , roof: [] };
+    let gb = ch[style]; if (!gb) ch[style] = gb = { p: [], n: [], u: [], c: [], col: [], l: [], roof: [] };
     const o0 = m.bOff[b], o1 = m.bOff[b + 1], n = o1 - o0, stepK = Math.max(1, Math.ceil(n / 14));
     const xs = [], zs = [];
     for (let i = o0; i < o1; i += stepK) { const dx = cx - m.bx[i], dz = cz - m.bz[i], L = Math.hypot(dx, dz) || 1; xs.push(m.bx[i] + dx / L * 0.3); zs.push(m.bz[i] + dz / L * 0.3); }
     if (xs.length < 3) continue;
     let area = 0; for (let i = 0, j = xs.length - 1; i < xs.length; j = i++) area += xs[j] * zs[i] - xs[i] * zs[j];
     const sgn = area >= 0 ? 1 : -1, [tw, th] = FACADE_SIZE[style] || [24, 24], col = buildingColor(b, style);
-    let per = 0;
+    let per = 0; const fac = facOn(), runs = fac ? facRuns(xs, zs, xs.length) : null, seed = fac ? facSeed(b, sgn) : 0;
     for (let k = 0; k < xs.length; k++) {
       const k2 = (k + 1) % xs.length, x0 = xs[k], z0 = zs[k], x1 = xs[k2], z1 = zs[k2], L = Math.hypot(x1 - x0, z1 - z0) || 1e-3;
-      const nx_ = (z1 - z0) / L * sgn, nz_ = -(x1 - x0) / L * sgn, u0 = per / tw, u1 = (per + L) / tw, v1 = h / th;
-      const V = (x, y, z, u, v) => { gb.p.push(x, y, z); gb.n.push(nx_, 0, nz_); gb.u.push(u, v); gb.c.push(cx, cz); gb.col.push(col.r, col.g, col.b); };
+      const nx_ = (z1 - z0) / L * sgn, nz_ = -(x1 - x0) / L * sgn, u0 = fac ? runs.at[k] : per / tw, u1 = fac ? u0 + L : (per + L) / tw, v1 = fac ? h : h / th;
+      const V = (x, y, z, u, v) => { gb.p.push(x, y, z); gb.n.push(nx_, 0, nz_); gb.u.push(u, v); gb.c.push(cx, cz); gb.col.push(col.r, col.g, col.b); if (fac) gb.l.push(runs.len[k], h, seed, 0); };
       V(x0, 0, z0, u0, 0); V(x1, 0, z1, u1, 0); V(x1, h, z1, u1, v1); V(x0, 0, z0, u0, 0); V(x1, h, z1, u1, v1); V(x0, h, z0, u0, v1);
       per += L;
     }
+    if (fac) { const P = plantOf(b, h, Math.abs(area) / 2); if (P && insideBuilding(b, cx, cz, 0)) { const [qx, qz] = setBack(xs, zs, cx, cz, P.f), c2 = col.clone().multiplyScalar(0.8).addScalar(0.05), y1 = h + P.up; for (let k = 0; k < qx.length; k++) { const k2 = (k + 1) % qx.length, dx = qx[k2] - qx[k], dz = qz[k2] - qz[k], L = Math.hypot(dx, dz) || 1e-3; for (const [x, y, z] of [[qx[k], h, qz[k]], [qx[k2], h, qz[k2]], [qx[k2], y1, qz[k2]], [qx[k], h, qz[k]], [qx[k2], y1, qz[k2]], [qx[k], y1, qz[k]]]) { gb.p.push(x, y, z); gb.n.push(dz / L * sgn, 0, -dx / L * sgn); gb.u.push(0, y); gb.c.push(cx, cz); gb.col.push(c2.r, c2.g, c2.b); gb.l.push(0, 0, 0, 0); } } } }
     // flat roof
     try {
       const v2 = xs.map((x, i) => new THREE.Vector2(x, zs[i])), faces = THREE.ShapeUtils.triangulateShape(v2, []);
@@ -313,7 +314,7 @@ function buildSkyline() {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(gb.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(gb.u, 2));
     g.setAttribute('aCtr', new THREE.Float32BufferAttribute(gb.c, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(gb.col, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(gb.col, 3)); if (gb.l.length) g.setAttribute('aLane', new THREE.Float32BufferAttribute(gb.l, 4));
     g.computeBoundingSphere();
     bakeVerts(g);                   // onto the hills (terrain.js)
     const me = new THREE.Mesh(g, mats[style]); WORLD.group.add(me); WORLD.lod.push(me); me.userData.ctr = g.boundingSphere.center; me.userData.rad = g.boundingSphere.radius;
@@ -432,6 +433,7 @@ function composedFacade(style, city, seed) {
 }
 // all the facade materials for the current city
 function facadeMaterials() {
+  if (facOn()) { const out = facMaterials(), [tw, tl, tr] = shopTextures(C, 1234 + 6 * 77); out.shop = shopGlass(surface(new THREE.MeshStandardMaterial({ map: tw, roughnessMap: tr, vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0.05, envMapIntensity: 1.5, ...(nightCity() ? { emissive: '#ffe2b0', emissiveMap: tl, emissiveIntensity: C.night ? 0.9 : 0.6 } : {}) }), 'castconc', { uv: FACADE_SIZE.shop, t: 'plaster', s: 2, mask: 1, c: 0.6, n: 0.6, drip: 0.6, g: 4 })); return { mats: out, disp: [tw, tl, tr] }; }          // (facades.js)
   const out = {}, night = nightCity(), low = quality === 'low';
   const disp = [];
   const mk = (st, maps, look, srf) => {

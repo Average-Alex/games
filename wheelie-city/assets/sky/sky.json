@@ -85,16 +85,16 @@
  },
  "clear_miami": {
   "sun": [
-   0.6319,
-   0.2251,
-   0.7417
+   0.5878,
+   0.6851,
+   0.4303
   ],
-  "peak": 35.3,
-  "src": "table_mountain_1_puresky",
+  "peak": 16.8,
+  "src": "sunflowers_puresky",
   "horizon": [
-   0.8774,
-   0.9095,
-   0.9374
+   0.6819,
+   0.7442,
+   0.7526
   ]
  },
  "dusk_nyc": {

@@ -82,7 +82,7 @@ const CITIES = {
     skyTop: '#3a8fdc', skyMid: '#a8dcff', fog: '#cdeaff', fogNear: 100, fogFar: 500, sun: '#fff6d8', sunDir: [0.5, 0.55, 0.6], sunEl: 0.72, night: false,
     wx: { clear: 0.55, cloudy: 0.2, rain: 0.25 },
     hemi: ['#ffffff', '#a99c84', 0.78], dir: ['#fff3dc', 0.85],
-    land: { none: '#857c6a', yard: '#6e7e4a', grass: '#62803f', forest: '#466034', sand: '#b8aa86', paved: '#858072', water: '#2f8fb4' },
+    land: { none: '#857c6a', yard: '#5f6c42', grass: '#4c6234', forest: '#466034', sand: '#b8aa86', paved: '#858072', water: '#2f8fb4' },
     road: '#45433f', concrete: '#9a9a96', walk: '#cdd0d0', path: '#c4b89e',
     walls: { house: ['#ffc7d6', '#b8f0dc', '#d9c8ff', '#fff0b8', '#a8e4f5', '#ffffff'], mid: ['#ffffff', '#ffd9e4', '#c9f2e6', '#fff3c9'], glass: ['#5fb3d0', '#7fc9e0', '#a8d8e8', '#4f9ac0'] },
     trees: 'palms', streetTrees: true, backdrop: 'none', traffic: 26, cars: ['#ffffff', '#ff8fb1', '#38c6d9', '#1f2226', '#f5d36b', '#9aa1a8'],

@@ -5,7 +5,7 @@ Browser games, published at https://average-alex.github.io/games/
 - `wheelie-city.html` + `wheelie-city/`: Wheelie City, an e-moto wheelie game on real city streets (Vancouver, LA, Las Vegas, Miami, New York).
 - `ridgeline-rush.html`: Ridgeline Rush.
 
-## Wheelie City: graphics overhaul (in progress; stages 1 to 6 live since 2026-12-27)
+## Wheelie City: graphics overhaul (in progress; stages 1 to 7 done)
 
 Done in stages: lighting, materials, roads, cars, people, bike, buildings, clutter, effects, optimisation.
 
@@ -89,6 +89,15 @@ Bike and helmet credits (also on the start screen). All from Sketchfab, [CC BY 4
 - The phone, menus and map use line icons drawn for this game instead of emoji.
 
 Objects: [Poly Haven](https://polyhaven.com/models) (CC0), simplified by `tools/build_props.py` and `tools/build_props.mjs`. Voices: made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
+
+### Stage 7: buildings, and Miami's sky (2026-12-27)
+
+- **Walls** (`facades.js`, Medium and up; Low keeps the painted walls): windows sit back in the wall with frames, sills and the sun's shadow in the opening. Behind the glass are rooms with lamps, blinds and curtains, and the glass reflects the city. Every wall fits a whole number of windows to its own length. Far away it all fades to something simpler.
+- **Fittings** (`fittings.js`): scanned cornices, doors, shutters, window air conditioners, roof units and ducts, meter boxes and downpipes, drawn as instances near the player only. Backs of shops get shutters and pipes; poorer blocks get rust and graffiti, rich ones almost none.
+- **Roofs**: thick parapets with a capping, a hut with a door, set-back machine floors and masts on towers.
+- **Miami**: muted pastel walls, and Art Deco ledges, stripes and stepped fins on the low blocks (`isDeco`, `modular.js`). A new daytime sky, deep blue with white clouds. The day starts at 9:12 so the sun isn't straight ahead.
+- **Sources**: the pieces are from Poly Haven's modular sets (CC0), as are the `white_stucco` texture and the `sunflowers_puresky` sky. The graffiti is drawn by `tools/fittings.py`.
+- **Rebuilding**: `tools/fittings.py` picks the pieces, then `tools/build_props.py` and `tools/build_props.mjs` pack them into `assets/fittings`. For the sky: delete its `.jpg` and run `tools/fetch_assets.py skies`.
 
 ## Wheelie City: riding, sounds, aircraft, plants and online play (2026-12-28)
 

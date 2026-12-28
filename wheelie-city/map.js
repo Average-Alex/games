@@ -640,7 +640,7 @@ const liveSignals = new Set();
 function tileRadius() { return Math.max(1, (quality === 'ultra' ? 3 : 2) - GOV.dropRadius); }
 function disposeTile(t) {
   for (const part of ['base', 'detail']) if (t[part]) disposePart(t, part);
-  tiles.delete(t.key);
+  tiles.delete(t.key); if (t.fits) { t.fits = null; FITS.dirty = true; }
 }
 function disposePart(t, part) {
   const p = t[part]; if (!p) return;
@@ -712,7 +712,7 @@ function towerStyle(hs) {
   return hs < mix[0] ? 'glass' : hs < mix[1] ? 'glass2' : hs < mix[2] ? 'office' : cityKey === 'nyc' && hs > 0.86 ? 'brickt' : 'tower';
 }
 function buildingColor(b, style) {
-  const m = MAP;
+  const m = MAP; if (facOn() && (PHOTO_FACADE[style])) return facColour(b, style);
   if (PHOTO_FACADE[style]) {
     // photographed facades keep their own colour: only a light tint, and the mapped colour only faintly
     const c = new THREE.Color('#ffffff').multiplyScalar(0.82 + hash2(b, 3, 2) * 0.22);
@@ -721,8 +721,10 @@ function buildingColor(b, style) {
   }
   const pal = C.walls[style] || WALL_DEFAULTS[style] || C.walls.mid;
   const c = m.bCol[b] >= 0 ? new THREE.Color(m.bCol[b]) : new THREE.Color(pal[Math.floor(hash2(b, 7, 1) * pal.length)]).multiplyScalar(0.88 + hash2(b, 3, 2) * 0.2);
+  if (facOn() && cityKey === 'miami' && (style === 'mid' || style === 'house')) { const o = c.getHSL({}); if (o.s < 0.25 || o.l > 0.8 || m.bCol[b] < 0) c.set(DECO_COL[Math.floor(hash2(b, 412) * DECO_COL.length)]).multiplyScalar(0.92 + hash2(b, 3, 2) * 0.1); }
   // the composed walls are already grey-washed photos: lift the tint toward white so they aren't too dark
-  return c.lerp(new THREE.Color('#ffffff'), style === 'brick' ? 0.35 : 0.2);
+  if (facOn()) return c.lerp(new THREE.Color('#ffffff'), 0.06).multiplyScalar(style === 'brick' ? 1 : 0.86);
+  return c.lerp(new THREE.Color('#ffffff'), facOn() ? 0 : style === 'brick' ? 0.35 : 0.2);
 }
 
 // ---- base: ground, water, roads, sidewalks, buildings, bridges, barriers, elevated rail
@@ -910,7 +912,7 @@ function buildBase(t) {
 
   // Buildings. Style comes from the mapped material or the building type; colour from OSM where it's mapped.
   const STY = Object.keys(FACADE_SIZE);
-  const W = Object.fromEntries(STY.map((st) => [st, new GeoBuf(true, true)])), roof = new GeoBuf(true, true), tiles = new GeoBuf(true, true);
+  const W = Object.fromEntries(STY.map((st) => [st, new GeoBuf(true, true, facOn() && st !== 'shop')])), roof = new GeoBuf(true, true), tiles = new GeoBuf(true, true);
   const signs = [], labels = [], domes = [], shopSigns = [];
   const neon = C.neon && MM.neon ? new GeoBuf(true) : null, kit = PARTS_MAX[quality] ? new PartKit() : null;
   // real businesses (shop / cafe / restaurant nodes) matched to the building they're in
@@ -938,7 +940,7 @@ function buildBase(t) {
       for (let q = 1.5; q < L; q += 3) { const bi = buildingAt(ax + (bx - ax) * q / L, az + (bz - az) * q / L, 0); if (bi >= 0) overRoad.add(bi); }
     }
   }
-  const drawn = [];
+  const drawn = [], tags = facOn() ? new GeoBuf(true, true) : null; t.fits = null;
   for (const b of m.tBld.get(t.key) || []) {
     if (m.bHide && m.bHide[b]) continue;      // replaced by a hand-built landmark (landmarks.js)
     if (overRoad.has(b) && m.bH[b] < 2.9) continue;                // (a booth or a low shelter in the road: not drawn)
@@ -967,18 +969,23 @@ function buildBase(t) {
     const band = lift ? lift : shop ? 4.2 : -0.3;
     m.bLift[b] = lift;
     const spal = C.walls.shop || WALL_DEFAULTS.shop, shopCol = new THREE.Color(spal[Math.floor(hash2(b, 33) * spal.length)]), shopGrey = shopCol.r * 0.3 + shopCol.g * 0.59 + shopCol.b * 0.11; shopCol.lerp(new THREE.Color(shopGrey, shopGrey, shopGrey), 0.55).multiplyScalar(0.88); const shopDark = shopCol.clone().multiplyScalar(0.7);
-    let per = 0, longest = 0, li = 0;
+    // (which sides face a street: the others get no shop windows, fittings.js puts other things there)
+    let fronts = null; if (facOn() && !pitched && h > 4) { fronts = new Uint8Array(n); let any = 0; for (let k = 0; k < n; k++) { const k2 = (k + 1) % n, ex = bxs[k2] - bxs[k], ez = bzs[k2] - bzs[k], L = Math.hypot(ex, ez) || 1e-3; if (L < 1.2) { fronts[k] = 2; continue; } const x = (bxs[k] + bxs[k2]) / 2 + ez / L * sgn * 3, z = (bzs[k] + bzs[k2]) / 2 - ex / L * sgn * 3, q = roadQuery(x, z, 26, (e2) => m.eCls[e2] !== 8 && !RC[m.eCls[e2]].path); if (q.e >= 0 && q.d - q.hw < 22) { fronts[k] = 1; any = 1; } } if (!any) fronts.fill(1); }
+    let per = 0, longest = 0, li = 0; const runs = facOn() ? facRuns(bxs, bzs, n) : null, seed = runs ? facSeed(b, sgn) : 0;
     for (let k = 0; k < n; k++) {
       const k2 = (k + 1) % n, x0 = bxs[k], z0 = bzs[k], x1 = bxs[k2], z1 = bzs[k2], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1e-3;
       const nx = dz / L * sgn, nz = -dx / L * sgn;
-      if (shop && !lift) W.shop.wall(x0, z0, x1, z1, -0.3, band, nx, nz, shopCol, per / 24, (per + L) / 24, 0, 1, shopDark);
+      if (shop && !lift && fronts && !fronts[k]) facWall(W[style], x0, z0, x1, z1, -0.3, band, nx, nz, colMid, runs.at[k], runs.at[k] + L, [runs.len[k], wallTop, seed, band], colDark);
+      else if (shop && !lift) W.shop.wall(x0, z0, x1, z1, -0.3, band, nx, nz, shopCol, per / 24, (per + L) / 24, 0, 1, shopDark);
       if (wallTop > band) {
         // darker toward the street (grime and shade), full colour higher up
         const split = Math.min(wallTop, band + 6), uA = per / texW, uB = (per + L) / texW;
-        W[style].wall(x0, z0, x1, z1, band, split, nx, nz, col, uA, uB, band / texH, split / texH, shop ? colMid : colDark);
-        if (wallTop > split) W[style].wall(x0, z0, x1, z1, split, wallTop, nx, nz, col, uA, uB, split / texH, wallTop / texH);
+        if (runs) { const lane = [runs.len[k], wallTop, seed, Math.max(0, band)], a = runs.at[k]; facWall(W[style], x0, z0, x1, z1, band, split, nx, nz, col, a, a + L, lane, shop ? colMid : colDark); if (wallTop > split) facWall(W[style], x0, z0, x1, z1, split, wallTop, nx, nz, col, a, a + L, lane); }
+        else W[style].wall(x0, z0, x1, z1, band, split, nx, nz, col, uA, uB, band / texH, split / texH, shop ? colMid : colDark);
+        if (!runs && wallTop > split) W[style].wall(x0, z0, x1, z1, split, wallTop, nx, nz, col, uA, uB, split / texH, wallTop / texH);
       }
-      if (parapet) roof.wall(x0, z0, x1, z1, h - 0.05, h + 0.75, nx, nz, colPar, per / 4, (per + L) / 4, 0, 0.2);
+      if (parapet && facOn()) roofEdge(roof, bxs, bzs, k, n, sgn, h, colPar, nx, nz);
+      else if (parapet) roof.wall(x0, z0, x1, z1, h - 0.05, h + 0.75, nx, nz, colPar, per / 4, (per + L) / 4, 0, 0.2);
       per += L; if (L > longest) { longest = L; li = k; }
     }
     if (lift) {
@@ -989,7 +996,8 @@ function buildBase(t) {
       const uc = colDark.clone().multiplyScalar(0.6);
       for (const tri of under) for (const k of [tri[0], tri[2], tri[1]]) roof.v(v2[k].x, lift, v2[k].y, 0, -1, 0, uc, v2[k].x / 6, v2[k].y / 6);
     }
-    if (kit) buildParts(kit, { b, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, pitched, lift, dome: fl & 2, area: absA, cx, cz });          // the pieces that make a front of it (modular.js)
+    if (facOn()) { const I = { b, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, runs, base: Math.max(0, band), fronts, pitched, lift, dome: fl & 2, area: absA, cx, cz }; fitBuilding(t.fits || (t.fits = []), tags, I); roofPlant(W, roof, I, seed); }
+    if (kit) buildParts(kit, { b, fronts, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, pitched, lift, runs, base: Math.max(0, band), dome: fl & 2, area: absA, cx, cz });          // the pieces that make a front of it (modular.js)
     // Vegas: neon bands round the crown of the resort towers and the casino roofs, light strips up tower corners
     if (neon && !pitched && style !== 'house' && (h >= 30 || (absA > 2500 && h >= 9))) {
       const nc = NEON_COL[Math.floor(hash2(b, 61) * NEON_COL.length)], tall = h >= 60;
@@ -1003,7 +1011,7 @@ function buildBase(t) {
         if (tall && L > 6 && n <= 12) { const w = 0.7 / L; neon.wall(x0, z0, x0 + (x1 - x0) * w, z0 + (z1 - z0) * w, 6, h - 4.2, nx, nz, nc); }
       }
     }
-    const rc = new THREE.Color(style === 'house' ? (C.trees === 'palms' ? (hash2(b, 9) < 0.6 ? '#d0785a' : '#9a7a66') : (hash2(b, 9) < 0.5 ? '#70727a' : '#8a6a5c')) : style === 'industrial' ? '#c8ccd0' : '#a8aaac').multiplyScalar(0.8 + hash2(b, 4) * 0.35);
+    const rc = new THREE.Color(facOn() && style !== 'house' && style !== 'industrial' ? ['#8d8f90', '#b9b6ae', '#77736c', '#a39c90'][Math.floor(hash2(b, 9) * 4)] : style === 'house' ? (C.trees === 'palms' ? (hash2(b, 9) < 0.6 ? '#d0785a' : '#9a7a66') : (hash2(b, 9) < 0.5 ? '#70727a' : '#8a6a5c')) : style === 'industrial' ? '#c8ccd0' : '#a8aaac').multiplyScalar(0.8 + hash2(b, 4) * 0.35);
     if (pitched) {
       // the roof over the footprint's box along its longest wall, with eaves overhanging 40 cm all round; tiled, lit by
       // its real slope (so the sunny side is brighter than the shady one)
@@ -1043,9 +1051,10 @@ function buildBase(t) {
       try { faces = THREE.ShapeUtils.triangulateShape(v2, []); } catch { faces = []; }
       for (const f of faces) for (const k of f) roof.v(v2[k].x, h, v2[k].y, 0, 1, 0, rc, v2[k].x / 6, v2[k].y / 6);
       // rooftop plant on bigger flat roofs: lift housing, AC units
-      if (absA > 250 && style !== 'house' && !(fl & 2) && insideBuilding(b, cx, cz, 0)) {
-        const ang = Math.atan2(bzs[1] - bzs[0], bxs[1] - bxs[0]), rcol = new THREE.Color('#9a9c9e');
-        box(cx, cz, 4 + hash2(b, 51) * 3, 3 + hash2(b, 52) * 3, h, h + 2.2 + hash2(b, 53) * 1.5, ang, rcol);
+      if (absA > 250 && style !== 'house' && !(fl & 2) && insideBuilding(b, cx, cz, 0) && !(facOn() && h > 45)) {
+        const ang = Math.atan2(bzs[1] - bzs[0], bxs[1] - bxs[0]), rcol = facOn() ? col.clone().multiplyScalar(0.8) : new THREE.Color('#9a9c9e'), hd = 3 + hash2(b, 52) * 3, hw = 4 + hash2(b, 51) * 3;
+        box(cx, cz, hw, hd, h, h + (facOn() ? 2.7 : 2.2) + hash2(b, 53) * 1.5, ang, rcol);
+        if (facOn()) { const F = t.fits, o = hd / 2 + 0.05, ux = Math.cos(ang), uz = Math.sin(ang), at = (s, q) => [cx + ux * s - uz * q, cz + uz * s + ux * q], [dx, dz] = at(-hw * 0.2, o), [ax, az] = at(hw * 0.28, o + 0.16), y = Math.atan2(-uz, ux); F.push(['door', dx, h, dz, y, 0.78, null], ['ac', ax, h, az, y, 1.1, null], ['fan', ...((p) => [p[0], h + 2, p[1]])(at(hw * 0.28, o)), y, 1.2, null]); }          // (the way out onto the roof)
         if (absA > 900) box(cx + Math.cos(ang) * 6, cz + Math.sin(ang) * 6, 2.2, 1.6, h, h + 1.3, ang, rcol);
       }
     }
@@ -1092,6 +1101,7 @@ function buildBase(t) {
   }
   for (const st of STY) if (!W[st].empty) addMesh(W[st].build(), MM.walls[st], { cast: true });
   if (!roof.empty) addMesh(roof.build(), MM.roof, { cast: true });
+  if (tags && !tags.empty) addMesh(tags.build(), fitTagMat()); FITS.dirty = true;
   if (!tiles.empty) addMesh(tiles.build(), MM.tiles, { cast: true });
   if (neon && !neon.empty) addMesh(neon.build(), MM.neon);
   // shop and neon signs are one draw each: only shown on the tiles near you (updateTiles), unreadable further out

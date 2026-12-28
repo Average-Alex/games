@@ -24,6 +24,7 @@ TEXTURES = {
     'grass':     ('acg', 'Grass004', 1024, 'cn'),
     'brickwall': ('ph', 'brick_wall_001', 1024, 'cnm'),
     'plaster':   ('ph', 'plastered_wall_02', 1024, 'cnm'),
+    'stucco':    ('ph', 'white_stucco', 1024, 'cnm'),          # the outside of houses and blocks (facades.js)
     'siding':    ('ph', 'exterior_wall_cladding_03', 1024, 'cnm'),
     'concwall':  ('ph', 'concrete_wall_008', 1024, 'cnm'),
     'corrugated': ('ph', 'corrugated_iron', 1024, 'cnm'),
@@ -58,7 +59,7 @@ SKIES = {
     'mist': 'kloofendal_misty_morning_puresky',
     'sunset_la': 'qwantani_sunset_puresky',
     'night_vegas': 'qwantani_night_puresky',
-    'clear_miami': 'table_mountain_1_puresky',
+    'clear_miami': 'sunflowers_puresky',         # deep blue with fair-weather clouds, the sun well up
     'dusk_nyc': 'qwantani_dusk_2_puresky',
     'day_la': 'qwantani_afternoon_puresky',      # LA in the daytime: clear blue, the sun well up
     'day_vegas': 'qwantani_noon_puresky',        # desert noon
@@ -78,7 +79,7 @@ GROUND = {'splat1': ('rock_face_03', 'coast_sand_01', 'gravel_floor_03'), 'splat
 
 
 # surfaces with real depth (materials.js, DEPTHS): their height goes in the blue of the packed map
-RELIEF = ('sidewalk', 'brickwall', 'siding', 'concwall', 'plaster', 'corrugated', 'roofgravel', 'wood', 'bark', 'palmbark')
+RELIEF = ('sidewalk', 'brickwall', 'siding', 'concwall', 'plaster', 'stucco', 'corrugated', 'roofgravel', 'wood', 'bark', 'palmbark')
 
 
 def get(url):
@@ -298,6 +299,25 @@ def read_hdr(data):
     return img[..., :3].astype(np.float32) * scale[..., None]
 
 
+SKY_EXPOSE = {'clear_miami': 0.23}         # (less than the usual 0.42: white clouds keep their shape, blue stays deep)
+
+SKY_COLOUR = {'clear_miami': 1.6}        # (a tropical blue)
+SKY_DEEP = {'clear_miami': 0.85}
+
+
+def deepen(x, k):
+    """Open sky goes towards blue where the photo has only pale haze; clouds (no blue in them) and the sun stay white."""
+    from PIL import ImageFilter
+    H = x.shape[0]; d = np.clip(x[..., 2] - x[..., 0], 0, 1)
+    d = np.asarray(Image.fromarray((d * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(H / 700)), np.float32) / 255
+    t = np.clip((d - 0.015) / 0.13, 0, 1); t = t * t * (3 - 2 * t)
+    el = np.clip((0.5 - (np.arange(H) + 0.5) / H) * 180, 0, 90)[:, None]          # (paler towards the horizon, as it is)
+    t = t * (0.35 + 0.65 * np.clip(el / 22, 0, 1)) * (1 - 0.9 * np.clip((x.min(axis=2) - 0.93) / 0.05, 0, 1)) * k
+    lum = (x @ np.array([0.2126, 0.7152, 0.0722], np.float32))[..., None]
+    blue = np.array([0.36, 0.66, 1.0], np.float32) * (0.45 + 0.55 * lum)
+    return x * (1 - t[..., None]) + np.minimum(x, blue) * t[..., None]
+
+
 def skies():
     os.makedirs(os.path.join(ROOT, 'sky'), exist_ok=True)
     sp = os.path.join(ROOT, 'sky', 'sky.json')
@@ -320,10 +340,13 @@ def skies():
         peak = float(np.percentile(lum[: H // 2], 99.9))
         # tone map for display: exposure so the sky (not the sun) sits mid-high, then filmic curve, then sRGB
         med = float(np.median(lum[: H // 2])) or 1e-3
-        x = hdr * (0.42 / med)
+        x = hdr * (SKY_EXPOSE.get(name, 0.42) / med)
         a, b, c, d, e_ = 2.51, 0.03, 2.43, 0.59, 0.14
         x = np.clip((x * (a * x + b)) / (x * (c * x + d) + e_), 0, 1)
         x = np.where(x <= 0.0031308, x * 12.92, 1.055 * np.power(x, 1 / 2.4) - 0.055)
+        x = np.clip(x, 0, 1); g = x @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+        x = g[..., None] + (x - g[..., None]) * SKY_COLOUR.get(name, 1.0)
+        if name in SKY_DEEP: x = deepen(np.clip(x, 0, 1).astype(np.float32), SKY_DEEP[name])
         img = Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8))
         img = img.resize((4096, 2048), Image.LANCZOS)
         img.save(os.path.join(ROOT, 'sky', f'{name}.jpg'), quality=86, optimize=True, progressive=True)
@@ -355,6 +378,7 @@ if __name__ == '__main__':
     what = sys.argv[1:] or ['textures', 'skies']
     if 'textures' in what: textures(); drawn(); folds()
     if 'relief' in what: textures(RELIEF)
+    if 'stucco' in what: textures(('stucco',))
     if 'indoor' in what: indoor()
     if 'ground' in what: ground()
     if 'drawn' in what: drawn(); folds()

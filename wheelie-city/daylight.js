@@ -10,7 +10,7 @@ const DAY = {
   mode: store.get('wc-day', 'cycle'), dyn: false, key: '', h: 12, el: 40, n: 0, lit: 0, low: 0, sun: new THREE.Vector3(0, 1, 0), moon: new THREE.Vector3(0, 1, 0),
   dir: new THREE.Color(), hemi: new THREE.Color(), gnd: new THREE.Color(), disc: new THREE.Color(), dirI: 1, hemiI: 1, sky: null, envT: 0, glow: [], was: new Map(),
 };
-const DAY_START = { van: 11, la: 18.3, vegas: 23, miami: 13, nyc: 18.95 }, DAY_FIX = { dawn: 6.55, day: 12.5, sunset: 18.45, night: 23.5 };
+const DAY_START = { van: 11, la: 18.3, vegas: 23, miami: 9.2, nyc: 18.95 }, DAY_FIX = { dawn: 6.55, day: 12.5, sunset: 18.45, night: 23.5 };
 const DAY_SKY = { van: 'clear_van', la: 'day_la', vegas: 'day_vegas', miami: 'clear_miami', nyc: 'day_nyc' };
 const nightCity = () => DAY.dyn || C.night || C.dusk;               // (should lit windows and lamps be built at all?)
 const lerpC = (a, b, k) => a.lerp(b, clamp(k, 0, 1));
@@ -146,6 +146,7 @@ function updatePaintEnv() {
 // ---------------------------------------------------------------- once a frame
 const CLOCK = { el: null, s: '' };
 function dayFrame(dt, run) {
+  facFrame();
   if (DAY.dyn) {
     if (run) dayStep(dt); DAY.envT -= dt; DAY.gT = (DAY.gT || 0) - dt; if (DAY.gT <= 0) { DAY.gT = 0.25; dayGlow(); }
     // (the reflections are drawn again as the light changes: quickly round sunrise and sunset, slowly in between)

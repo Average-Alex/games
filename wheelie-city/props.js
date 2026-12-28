@@ -6,8 +6,9 @@ function propList() {
   if (!PROPS.wait) PROPS.wait = fetch('wheelie-city/assets/props/props.json?v=' + PROPS.ver).then((r) => r.ok ? r.json() : {}).then((j) => (PROPS.list = j)).catch(() => (PROPS.list = {}));
   return PROPS.wait;
 }
-async function propFetch(name) {
-  const at = 'wheelie-city/assets/props/' + name, L = (await propList())[name];
+let _fitList = null;
+async function propFetch(name, dir = 'props') {
+  const at = `wheelie-city/assets/${dir}/${name}`, L = (dir === 'props' ? await propList() : await (_fitList || (_fitList = fetch(`wheelie-city/assets/${dir}/${dir}.json?v=1`).then((r) => r.json()))))[name];
   if (!L || typeof DecompressionStream === 'undefined') return null;
   const tex = (s, srgb) => new Promise((ok) => { new THREE.TextureLoader().load(`${at}_${s}.webp?v=${PROPS.ver}`, (t) => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.encoding = THREE.sRGBEncoding; ok(t); }, undefined, () => ok(null)); });
   const [buf, c, n, m] = await Promise.all([fetch(`${at}.bin?v=${PROPS.ver}`).then((r) => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), tex('c', true), tex('n'), L.m ? tex('m') : null]);
@@ -22,7 +23,7 @@ async function propFetch(name) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', n ? 'float roughnessFactor = clamp( texture2D( normalMap, vUv ).b, 0.05, 1.0 );' : 'float roughnessFactor = 0.7;')
       .replace('#include <normal_fragment_maps>', n ? 'vec3 mapN = texture2D( normalMap, vUv ).xyz * 2.0 - 1.0; mapN.z = sqrt( max( 0.05, 1.0 - dot( mapN.xy, mapN.xy ) ) ); mapN.xy *= normalScale; normal = perturbNormal2Arb( - vViewPosition, normal, mapN, faceDirection );' : '');
   };
-  mat.customProgramCacheKey = () => 'prop' + (n ? 1 : 0); roomLit(mat);
+  mat.customProgramCacheKey = () => 'prop' + (n ? 1 : 0); if (dir === 'props') roomLit(mat);
   return { geo: g, mat, size: L.s };
 }
 function propGet(name) { return PROPS.got[name] || (PROPS.got[name] = propFetch(name).catch(() => null)); }

@@ -33,11 +33,11 @@ function srfFrame() {
 const SURFACES = {
   concrete: { t: 'concrete', s: 3, c: 0.75, n: 0.9, r: 0.7, v: 0.5, drip: 0.6, gum: 0.35, g: 6, wet: 1 },
   castconc: { t: 'concwall', s: 3, c: 0.9, n: 1.0, r: 0.6, v: 0.5, drip: 0.75, gum: 0.2, g: 6, wet: 1 },
-  stucco: { t: 'plaster', s: 2.5, c: 0.8, n: 0.8, r: 0.5, v: 0.4, drip: 0.6, gum: 0.1, g: 6, wet: 0.7 },
+  stucco: { t: 'stucco', s: 2.4, c: 0.8, n: 0.8, r: 0.5, v: 0.4, drip: 0.6, gum: 0.1, g: 6, wet: 0.7 },
   floor: { t: 'concrete', s: 2.4, c: 0.5, n: 0.45, r: 0.8, v: 0.35, drip: 0.2, gum: 0.8, g: 5, wet: 0 },
   steel: { t: 'paintmetal', s: 1.5, c: 0.55, n: 0.7, r: 0.6, v: 0.5, drip: 0.5, gum: 0.1, g: 3, rust: 0.3, scr: 0.4, wet: 0.7 },
   post: { t: 'paintmetal', s: 1.2, c: 0.45, n: 0.6, r: 0.6, v: 0.5, drip: 0.4, gum: 0.2, g: 2.5, rust: 0.24, scr: 0.4, wet: 0.5 },
-  trim: { t: 'plaster', s: 1.5, c: 0.55, n: 0.7, r: 0.4, v: 0.45, drip: 0.7, gum: 0.2, g: 4, wet: 0.7, day: [1, 0.78] },
+  trim: { t: 'stucco', s: 1.6, c: 0.55, n: 0.7, r: 0.4, v: 0.45, drip: 0.7, gum: 0.2, g: 4, wet: 0.7, day: [1, 0.78] },
   mark: { t: 'asphalt', s: 4, c: 0.35, n: 0.5, r: 0.3, v: 0.5, drip: 0, gum: 0.7, g: 5, wet: 0.8, worn: 1 },
   wood: { t: 'wood', s: 1.5, c: 0.8, n: 0.9, r: 0.6, v: 0.4, drip: 0.3, gum: 0.1, g: 4, wet: 0.7 },
   hull: { t: 'paintmetal', s: 3, c: 0.25, n: 0.25, r: 0.4, v: 0.25, drip: 0.45, gum: 0.05, g: 5, scr: 0.2, wet: 0.3 },
@@ -55,7 +55,7 @@ const SURFACES = {
 // Depth: walls, paving and bark are not flat. Close up (Ultra and High), each line of sight is followed down into the
 // photo's height map (the blue of its _m texture) until it meets the surface, so mortar sits back behind the bricks and
 // shifts as you move. Metres from the highest point to the lowest:
-const DEPTHS = { brickwall: 0.014, siding: 0.022, concwall: 0.006, plaster: 0.005, corrugated: 0.03, roofgravel: 0.03, wood: 0.01, sidewalk: 0.014, bark: 0.03, palmbark: 0.04 };
+const DEPTHS = { brickwall: 0.014, siding: 0.022, concwall: 0.006, plaster: 0.005, stucco: 0.004, corrugated: 0.03, roofgravel: 0.03, wood: 0.01, sidewalk: 0.014, bark: 0.03, palmbark: 0.04 };
 const reliefOn = () => (quality === 'ultra' || quality === 'high') && !!renderer && renderer.capabilities.isWebGL2;
 const RELIEF_GLSL = `
 vec2 rlShift( sampler2D hm, vec2 uv, float rep, vec3 N, float D ) {
@@ -151,6 +151,9 @@ const SRF_BODY = `
 #ifdef SR_MASK
   srMk = texelRoughness.r;
 #endif
+#ifdef SR_FAC
+  srMk = fcWall;
+#endif
 #ifdef SR_RELIEF
   { vec2 rs = rlShift( srMt, srUV, srA.x, normalize( vNormal ), srRl ); srUV += rs * smoothstep( 0.5, 0.9, srMk ); sq = srUV * srA.x; }
 #endif
@@ -223,7 +226,7 @@ function surface(mat, kind, o = {}) {
   if (!mat.isMeshStandardMaterial) return mat;
   const K = { ...SURFACES[kind], ...o }, was = o.keep ? mat.onBeforeCompile : null, wasKey = was && mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   const hi = () => quality === 'ultra' || quality === 'high';
-  const def = () => [K.own && 'OWN', K.skin && 'SKIN', K.uv && 'UV', K.mask && 'MASK', K.flat && 'FLAT', K.top && 'TOP', K.folds && 'FOLDS', K.flake && hi() && 'FLAKE', kind === 'paint' && K.car && 'CAR', kind === 'wheel' && 'WHEEL', K.worn && 'WORN', K.emis && 'EMIS', DEPTHS[K.t] && !K.own && !K.flat && K.n > 0.4 && reliefOn() && 'RELIEF', hi() && 'HI'].filter(Boolean);
+  const def = () => [K.own && 'OWN', K.skin && 'SKIN', K.uv && 'UV', K.mask && 'MASK', K.fac && 'FAC', K.flat && 'FLAT', K.top && 'TOP', K.folds && 'FOLDS', K.flake && hi() && 'FLAKE', kind === 'paint' && K.car && 'CAR', kind === 'wheel' && 'WHEEL', K.worn && 'WORN', K.emis && 'EMIS', DEPTHS[K.t] && !K.own && !K.flat && K.n > 0.4 && reliefOn() && 'RELIEF', hi() && 'HI'].filter(Boolean);
   mat.onBeforeCompile = (sh, r) => {
     if (was) was(sh, r);
     if (quality === 'low') return;

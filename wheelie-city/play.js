@@ -1448,7 +1448,7 @@ function frame(now) {
   $('#flash').style.opacity = String(flashV);
   sfx.update(dt);
   netFrame(dt);          // other players (online.js)
-  foliageFrame(state === 'play' && !mapOpen ? dt : 0);          // grass and leaves (foliage.js)
+  fitFrame(); foliageFrame(state === 'play' && !mapOpen ? dt : 0);          // grass and leaves (foliage.js)
   renderScene();
 }
 

@@ -8,7 +8,7 @@ const _pc = (h) => new THREE.Color(h);
 const PART_COL = { slab: _pc('#b9b6ae'), rail: _pc('#6f7a80'), glassRail: _pc('#9fb6bf'), iron: _pc('#23262a'), wood: _pc('#7a5a3c'), woodD: _pc('#54402c'), white: _pc('#e6e2d8') };
 const AWNING_COL = ['#a8322c', '#1f5a46', '#23407a', '#c98a2a', '#2c2e33', '#7a2a4a', '#3a7a8a'].map(_pc);
 // floor height and window bay of each painted wall (world.js: FACADE_SIZE is 8 bays by 8 floors)
-const bayOf = (st) => [FACADE_SIZE[st][0] / 8, FACADE_SIZE[st][1] / 8];
+const bayOf = (st) => facOn() && FAC[st] ? [FAC[st].bay, FAC[st].flr] : [FACADE_SIZE[st][0] / 8, FACADE_SIZE[st][1] / 8];
 class PartKit {
   constructor() { this.b = new GeoBuf(true); this.neon = new GeoBuf(true); this.n = 0; }
   // a flat four-cornered piece, facing (nx, ny, nz)
@@ -23,21 +23,22 @@ class PartKit {
 // I: everything buildBase knows about the building it has just put up
 function buildParts(K, I) {
   const max = PARTS_MAX[quality] || 0; if (K.n > max || I.pitched || I.lift || I.dome) return;
-  const { b, xs, zs, n, sgn, h, style, shop, col } = I, rich = quality !== 'med', H = (k) => hash2(b, k), [bay, flr] = bayOf(style), masonry = style === 'brick' || style === 'stone' || style === 'mid' || style === 'brickt';
+  const { b, xs, zs, n, sgn, h, style, shop, col } = I, rich = quality !== 'med', H = (k) => hash2(b, k), [bay0, flr] = bayOf(style), base = I.runs ? I.base : 0, masonry = style === 'brick' || style === 'stone' || style === 'mid' || style === 'brickt';
   const trim = col.clone().lerp(PART_COL.white, 0.45), awn = AWNING_COL[Math.floor(H(201) * AWNING_COL.length)], aw2 = H(202) < 0.5 ? PART_COL.white : awn, neonC = NEON_COL[Math.floor(H(203) * NEON_COL.length)];
-  const balconies = rich && h > 9 && h < 70 && ((style === 'mid' && H(204) < 0.55) || (style === 'glass' && (cityKey === 'van' || cityKey === 'miami') && H(204) < 0.5) || (style === 'tower' && H(204) < 0.4));
+  const deco = isDeco(b, h, style), decoC = deco && _pc(DECO_TRIM[Math.floor(H(413) * DECO_TRIM.length)]);
+  const balconies = !deco && rich && h > 9 && h < 70 && ((style === 'mid' && H(204) < 0.55) || (style === 'glass' && (cityKey === 'van' || cityKey === 'miami') && H(204) < 0.5) || (style === 'tower' && H(204) < 0.4));
   const escape_ = rich && (style === 'brick' || style === 'brickt') && h > 9 && h < 40 && H(205) < (cityKey === 'nyc' ? 0.8 : 0.3); let escaped = false;
   let per = 0;
   for (let k = 0; k < n; k++) {
-    const k2 = (k + 1) % n, x0 = xs[k], z0 = zs[k], dx = xs[k2] - x0, dz = zs[k2] - z0, L = Math.hypot(dx, dz) || 1e-3, ux = dx / L, uz = dz / L, nx = uz * sgn, nz = -ux * sgn, p0 = per; per += L;
+    const k2 = (k + 1) % n, x0 = xs[k], z0 = zs[k], dx = xs[k2] - x0, dz = zs[k2] - z0, L = Math.hypot(dx, dz) || 1e-3, ux = dx / L, uz = dz / L, nx = uz * sgn, nz = -ux * sgn, p0 = I.runs ? I.runs.at[k] : per, bay = I.runs ? facBay(style, I.runs.len[k]) : bay0, ps = per; per += L;
     if (L < 3.4) continue;
     const mx = x0 + dx / 2, mz = z0 + dz / 2; if (buildingAt(mx + nx * 2.4, mz + nz * 2.4, 0.3) >= 0) continue;
     const F = (s, o) => [x0 + ux * s + nx * o, z0 + uz * s + nz * o]; F.d = [ux, uz, nx, nz];
     const clearOf = (o) => !onRoadway(mx + nx * o, mz + nz * o);
-    if (shop && clearOf(1.6)) {
+    if (shop && clearOf(1.6) && !(I.fronts && !I.fronts[k])) {
       // over each shop bay (6 m of the painted front): an awning on brackets, here and there a sign hanging out over the pavement
-      for (let i = Math.ceil(p0 / 6 - 0.01); (i + 1) * 6 <= p0 + L + 0.3; i++) {
-        const s0 = i * 6 - p0 + 0.35, s1 = s0 + 5.3, r = hash2(b, i, 211); if (s0 < 0 || s1 > L) continue;
+      for (let i = Math.ceil(ps / 6 - 0.01); (i + 1) * 6 <= ps + L + 0.3; i++) {
+        const s0 = i * 6 - ps + 0.35, s1 = s0 + 5.3, r = hash2(b, i, 211); if (s0 < 0 || s1 > L) continue;
         if (r < 0.62) {
           const yT = 3.3, yB = 2.72, o = 1.25, N = rich ? 6 : 1, P = (s, q, y) => { const [x, z] = F(s, q); return [x, y, z]; };
           for (let j = 0; j < N; j++) { const a = lerp(s0, s1, j / N), c = lerp(s0, s1, (j + 1) / N), cc = j % 2 ? aw2 : awn; K.q(P(a, 0.02, yT), P(c, 0.02, yT), P(c, o, yB), P(a, o, yB), nx * 0.42, 0.9, nz * 0.42, cc); K.q(P(a, o, yB - 0.24), P(c, o, yB - 0.24), P(c, o, yB), P(a, o, yB), nx, 0, nz, cc); }
@@ -53,14 +54,21 @@ function buildParts(K, I) {
     if (K.n > max) return;
     // ledges: a heavy one under the roof line, a thin one every few floors
     if (masonry && h > 6.5) {
-      K.box(F, -0.25, L + 0.25, 0, 0.42, h - 0.62, h - 0.3, trim, false); K.box(F, -0.15, L + 0.15, 0, 0.24, h - 0.95, h - 0.62, trim, false);
-      if (rich && style === 'stone' || style === 'brick') for (let y = flr * 3; y < h - 3; y += flr * 3) K.box(F, 0, L, 0, 0.13, y - 0.1, y + 0.08, trim, false);
-      if (rich && (style === 'brick' || style === 'stone') && L < 40) for (let s = 0.5; s < L - 0.3; s += 1.1) K.box(F, s, s + 0.26, 0.2, 0.38, h - 0.92, h - 0.62, trim, true);          // (dentils)
+      const fine = facOn() && style !== 'mid' && h < 70;          // (those have a real cornice: fittings.js)
+      if (!fine) K.box(F, -0.25, L + 0.25, 0, 0.42, h - 0.62, h - 0.3, trim, false); if (!fine) K.box(F, -0.15, L + 0.15, 0, 0.24, h - 0.95, h - 0.62, trim, false);
+      if (rich && style === 'stone' || style === 'brick') for (let y = base + flr * 3; y < h - 3; y += flr * 3) K.box(F, 0, L, 0, 0.13, y - 0.1, y + 0.08, trim, false);
+      if (!fine && rich && (style === 'brick' || style === 'stone') && L < 40) for (let s = 0.5; s < L - 0.3; s += 1.1) K.box(F, s, s + 0.26, 0.2, 0.38, h - 0.92, h - 0.62, trim, true);          // (dentils)
+    }
+    if (deco) {
+      // the old hotels of the beach: a ledge like an eyebrow over each row of windows, stripes of colour, and a stepped fin up the front
+      const M = FAC.mid, front = !I.fronts || I.fronts[k];
+      for (let f = 0; base + (f + 1) * flr < h - 0.6; f++) { const y = base + f * flr + M.sill + M.h + 0.14; if (y < 2.2 || (shop && y < 4.6)) continue; K.box(F, 0, L, 0, front ? 0.5 : 0.16, y, y + 0.13, trim, true); if (front) K.box(F, 0, L, 0, 0.03, y + 0.42, y + 0.56, decoC, false); }
+      if (front && L > 9 && L < 60 && clearOf(1)) { const c = L > 24 && H(414) < 0.5 ? [L * 0.25, L * 0.75] : [Math.round((L / 2 + p0) / bay) * bay - p0], up = 1.4 + H(415) * 1.4; for (const s of c) { if (s < 2 || s > L - 2) continue; for (const [w, o, e] of [[0.66, 0.36, 0], [0.4, 0.56, 0.5], [0.15, 0.78, 1]]) K.box(F, s - w, s + w, -0.3, o, 4.4, h + up + e, w < 0.2 ? decoC : trim, true); } }
     }
     if (escape_ && !escaped && L > 6.5 && clearOf(1.8)) {
       // an iron fire escape: a landing at each floor, stairs zigzagging between them, the last ladder stopping short of the street
-      escaped = true; const i = Math.max(0, Math.round(L / 2 / bay) - 1), s0 = clamp(Math.ceil(p0 / bay) * bay - p0 + i * bay + 0.2, 0.3, L - 5.4), s1 = s0 + 4.8, top = Math.min(h - 2.4, flr * 11);
-      for (let y = flr * 2, f = 0; y < top; y += flr, f++) {
+      escaped = true; const i = Math.max(0, Math.round(L / 2 / bay) - 1), s0 = clamp(Math.ceil(p0 / bay) * bay - p0 + i * bay + 0.2, 0.3, L - 5.4), s1 = s0 + 4.8, top = Math.min(h - 2.4, base + flr * 10);
+      for (let y = base ? base : flr, f = 0; y < top; y += flr, f++) {
         const Y = y + 0.1, P = (s, o, yy) => { const [x, z] = F(s, o); return [x, yy, z]; }, I0 = PART_COL.iron;
         K.box(F, s0, s1, 0, 1.15, Y, Y + 0.07, I0);
         for (const r of [0.5, 0.98]) K.box(F, s0, s1, 1.11, 1.15, Y + r, Y + r + 0.04, I0, false);
@@ -70,10 +78,10 @@ function buildParts(K, I) {
       }
     }
     if (balconies && L > bay * 1.5) {
-      const glassR = style !== 'mid', rail = glassR ? PART_COL.glassRail : PART_COL.rail, w = Math.min(bay - 0.5, 3.1), d = 1.15, step = H(207) < 0.4 ? 1 : 2, top = Math.min(h - 2, flr * 18);
+      const glassR = style !== 'mid', rail = glassR ? PART_COL.glassRail : H(214) < 0.6 ? trim : PART_COL.rail, w = Math.min(bay - 0.5, 3.1), d = 1.15, step = H(207) < 0.4 ? 1 : 2, top = Math.min(h - 2, flr * 18);
       for (let i = Math.ceil(p0 / bay - 0.01), c = 0; (i + 1) * bay <= p0 + L + 0.05; i++, c++) {
         if ((i + Math.floor(H(208) * 2)) % step || c > 14) continue; const s0 = i * bay - p0 + (bay - w) / 2, s1 = s0 + w; if (s0 < 0.1 || s1 > L - 0.1) continue;
-        for (let y = flr * (shop ? 2 : 1); y < top; y += flr) {
+        for (let y = base ? base : flr; y < top; y += flr) {
           const Y = y + 0.05, P = (s, o, yy) => { const [x, z] = F(s, o); return [x, yy, z]; };
           K.box(F, s0, s1, 0, d, Y, Y + 0.16, PART_COL.slab); K.q(P(s0, d - 0.04, Y + 0.24), P(s1, d - 0.04, Y + 0.24), P(s1, d - 0.04, Y + 1.12), P(s0, d - 0.04, Y + 1.12), nx, 0, nz, rail);
           for (const s of [s0 + 0.03, s1 - 0.03]) K.q(P(s, 0, Y + 0.24), P(s, d - 0.04, Y + 0.24), P(s, d - 0.04, Y + 1.12), P(s, 0, Y + 1.12), ux, 0, uz, rail);
