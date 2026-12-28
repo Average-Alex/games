@@ -50,7 +50,7 @@ function buildParts(K, I) {
         }
       }
       K.box(F, 0, L, 0, 0.22, 4.12, 4.34, trim, false);
-      if (MM.neon && !C.neon && H(206) < 0.35) { const P = (s, y) => { const [x, z] = F(s, 0.24); return [x, y, z]; }; K.q(P(0.2, 4.0), P(L - 0.2, 4.0), P(L - 0.2, 4.07), P(0.2, 4.07), nx, 0, nz, neonC, K.neon); }
+      if (false) { const P = (s, y) => { const [x, z] = F(s, 0.24); return [x, y, z]; }; K.q(P(0.2, 4.0), P(L - 0.2, 4.0), P(L - 0.2, 4.07), P(0.2, 4.07), nx, 0, nz, neonC, K.neon); }
     }
     if (K.n > max) return;
     // ledges: a heavy one under the roof line, a thin one every few floors

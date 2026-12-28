@@ -46,8 +46,8 @@ function dayStep(dt) {
   // light from the whole sky, and what the ground gives back
   DAY.hemi.copy(_dc.hNight); lerpC(DAY.hemi, _dc.hLow, smooth(-9, -1, el)); lerpC(DAY.hemi, _dc.hDay, smooth(3, 20, el));
   DAY.gnd.copy(_dc.gNight); lerpC(DAY.gnd, _dc.gLow, smooth(-9, -1, el)); lerpC(DAY.gnd, _dc.gDay, smooth(3, 20, el));
-  if (DAY.was.get(cityKey).night) { const k = DAY.n; lerpC(DAY.hemi, _dt.set(city.hemi[0]), k); lerpC(DAY.gnd, _dt.set(city.hemi[1]), k); }
-  DAY.hemiI = lerp(lerp(DAY.was.get(cityKey).night ? 1.35 : 1.45, 1.3, smooth(-9, -1, el)), GFX.on ? 1.2 : 1.05, smooth(2, 22, el));
+  { const k = DAY.n, Y = cyber(); lerpC(DAY.hemi, Y.hemi, k); lerpC(DAY.gnd, Y.gnd, k); if (moonlit) lerpC(DAY.dir, Y.dir, 0.8); }          // (the neon city's own light: neon.js)
+  DAY.hemiI = lerp(lerp(1.12, 1.25, smooth(-9, -1, el)), GFX.on ? 1.2 : 1.05, smooth(2, 22, el));
   // the photographed skies: which two are showing, and how far from one to the other (Ultra works the daytime sky out itself)
   const day = DAY_SKY[cityKey], dg = DAY_GAIN[cityKey] || 0.8, P = GFX.on ? [[90, day, 1], [-3, day, 1], [-11, 'night_vegas', cityKey === 'vegas' ? 0.13 : 0.1], [-90, 'night_vegas', cityKey === 'vegas' ? 0.13 : 0.1]]
     : [[90, day, dg], [17, day, dg], [6, 'sunset_la', 0.92], [2, 'sunset_la', 0.92], [-4, 'dusk_nyc', 0.42], [-6, 'dusk_nyc', 0.34], [-11, 'night_vegas', 0.12], [-90, 'night_vegas', 0.12]];
@@ -66,8 +66,7 @@ function dayGlow() {
   for (const [st, m] of Object.entries(MM.walls)) if (m.emissiveMap) m.emissiveIntensity = Math.max(st === 'shop' ? 0.5 : 0, 0.95 * k(wallLit[st] || 0));          // (shops keep their lights on all day)
   for (const m of WORLD.lodMats) if (m.emissiveMap) m.emissiveIntensity = 0.95 * k(0);
   for (const v of signTexCache.values()) if (v.mat.emissiveMap) v.mat.emissiveIntensity = lerp(0.4, 0.95, k(-0.3));
-  if (MM.lamp) MM.lamp.color.setRGB(lerp(0.7, 2.6, L), lerp(0.68, 1.85, L), lerp(0.6, 0.95, L));
-  if (MM.neon) MM.neon.color.setScalar(lerp(1.1, 2.6, k(-0.3)));
+  if (MM.lamp) MM.lamp.color.setScalar(lerp(0.75, 2.5, L));          // (each lamp has its own colour: neon.js)
   if (MM.signs) for (const m of MM.signs) m.color.setScalar(lerp(0.6, 1.25, L));
   carMats.lamps.color.setScalar(lerp(1.15, 2.5, L));
   for (const g of DAY.glow) { const q = lerp(g.day, 1, L); if (g.c) g.m.color.copy(g.c).multiplyScalar(q); else g.m.emissiveIntensity = g.e * q; }
@@ -87,16 +86,16 @@ const BEAM_YOU = { value: new THREE.Vector3() };          // x, z, and 1 while y
 let poolMats = null;
 function poolMaterials() {
   if (poolMats) return poolMats;
-  const mk = (draw, add) => {
+  const mk = (draw, add, vc = true) => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128); draw(g);
-    return nearer(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, fog: false, toneMapped: false,
+    return nearer(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), vertexColors: vc, transparent: true, depthWrite: false, fog: false, toneMapped: false,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: add ? THREE.OneFactor : THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 0.994);
   };
   const spot = (g) => { const r = g.createRadialGradient(64, 64, 2, 64, 64, 63); r.addColorStop(0, '#ffffff'); r.addColorStop(0.25, '#c8c8c8'); r.addColorStop(0.6, '#404040'); r.addColorStop(1, '#000'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); };
   poolMats = {
     lamp: mk(spot), haze: mk(spot, true),
     // two beams that start at the lamps and spread (the top of the picture is far ahead)
-    beam: mk((g) => { g.globalCompositeOperation = 'lighter'; for (const x of [50, 78]) { g.save(); g.translate(x, 122); g.scale(0.42, 1.5); const r = g.createRadialGradient(0, -26, 2, 0, -34, 44); r.addColorStop(0, 'rgba(255,255,255,.9)'); r.addColorStop(0.5, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(-160, -90, 320, 100); g.restore(); } }, true),
+    beam: mk((g) => { g.globalCompositeOperation = 'lighter'; for (const x of [50, 78]) { g.save(); g.translate(x, 122); g.scale(0.42, 1.5); const r = g.createRadialGradient(0, -26, 2, 0, -34, 44); r.addColorStop(0, 'rgba(255,255,255,.9)'); r.addColorStop(0.5, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(-160, -90, 320, 100); g.restore(); } }, true, false),
   };
   // (a car crossing right in front of you must not sweep a bright bar over the whole picture: beams thin out near the eye)
   const b = poolMats.beam, was = b.onBeforeCompile, key = b.customProgramCacheKey();
@@ -106,14 +105,14 @@ function poolMaterials() {
 }
 function poolGlow(L) {
   const P = poolMaterials(), hdr = GFX.on || !!composer, k = L * (1 - 0.15 * WX.fog); P.lamp.visible = P.haze.visible = P.beam.visible = k > 0.02;
-  if (hdr) { P.lamp.color.setRGB(5.6 * k, 3.9 * k, 2.1 * k); P.haze.color.setRGB(0.15 * k, 0.095 * k, 0.045 * k); P.beam.color.setRGB(0.17 * k, 0.155 * k, 0.125 * k); } else { P.lamp.color.setRGB(1.0 * k, 0.74 * k, 0.42 * k); P.haze.color.setRGB(0.16 * k, 0.115 * k, 0.06 * k); P.beam.color.setRGB(0.24 * k, 0.225 * k, 0.19 * k); }
+  if (hdr) { P.lamp.color.setScalar(5.8 * k); P.haze.color.setScalar(0.15 * k); P.beam.color.setRGB(0.17 * k, 0.155 * k, 0.125 * k); } else { P.lamp.color.setScalar(1.0 * k); P.haze.color.setScalar(0.17 * k); P.beam.color.setRGB(0.24 * k, 0.225 * k, 0.19 * k); }
 }
 // one tile's lamps: a flat grid each, so it can bend over the hill it lies on
 function lampPools(lamps) {
-  const gb = new GeoBuf(false, true), N = 4, R = 7.5;
-  for (const [x, z, rot] of lamps) {
+  const gb = new GeoBuf(true, true), N = 4, R = 7.5;
+  for (const [x, z, rot, lc] of lamps) {
     const cx = x + Math.cos(rot) * 2.2, cz = z - Math.sin(rot) * 2.2, at = (i, j) => [cx + (i / N * 2 - 1) * R, cz + (j / N * 2 - 1) * R, i / N, j / N];
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (const [a, b] of [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]) { const q = at(i + a, j + b); gb.v(q[0], 0.14, q[1], 0, 1, 0, null, q[2], q[3]); }
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (const [a, b] of [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]) { const q = at(i + a, j + b); gb.v(q[0], 0.14, q[1], 0, 1, 0, lc, q[2], q[3]); }
   }
   return gb.build();
 }

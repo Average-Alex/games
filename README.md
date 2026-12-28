@@ -157,6 +157,10 @@ Nothing here changes how the game looks. The new file is `wheelie-city/perf.js`.
 
 To use another recording: save it as `<freesound id>.mp3` or `.wav` in a folder, change that engine's line in `tools/build_engines.py` (the id, the stretches to use, the lowest and highest pitch), run `python tools/build_engines.py <folder> <engine>`, and raise `?v=` in `recLoad`. It needs a stretch of idling and a pull from low revs to high.
 
+**Road widths** (`roadwidth.js`): the map gives centre lines and lane counts, not widths. Each street is widened to full-size lanes, parking lanes and shoulders as far as the buildings and the other carriageway beside it allow; old fronts standing at a narrow kerb are set back by up to 2.6 m, and the paving runs on to the shop doors.
+
+**Neon** (`neon.js`): each city has its own night colours (`CYBER`): sky, ambient light, tubes on rooflines, towers and shopfronts with the glow they throw on walls and pavement, hanging signs, coloured lamps and windows, underglow on some cars, and the night's colour grade.
+
 **Road edges** (`barriers.js`): freeway medians are cast concrete barriers with their real cross-section and joints; bridges have parapets with a steel rail, street bridges a low wall with posts and two rails, footbridges a kerb, posts and bars.
 
 **Aircraft** (`aircraft.js`, plus `air.js`): shaped helicopter, light plane, airliner and fighter, made in code.

@@ -201,7 +201,7 @@ function buildCarModel(type, paint, extra = {}) {
   g.add(body);
   const add = (geo, mat, cast) => { const me = new THREE.Mesh(geo, mat); if (cast) me.castShadow = true; body.add(me); return me; };
   add(G_.shell, paint, true); { const wm = add(G_.wheels, carMats.wheel, true); g.add(wm); }          // (on the axles, not the sprung body)
-  add(G_.lamps, carMats.lamps); if (quality !== 'low' && nightCity()) g.add(headBeam(T));
+  add(G_.lamps, carMats.lamps); if (quality !== 'low' && nightCity()) { g.add(headBeam(T)); const ug = extra.cop ? null : underGlow(T); if (ug) g.add(ug); }
   const out = { g, body, T };
   if (extra.taxi) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.28), carMats.taxi); s.position.set(0, T.roof[2] + 0.16, (T.roof[0] + T.roof[1]) / 2); body.add(s); }
   if (extra.cop) {
@@ -287,13 +287,12 @@ function buildUnitPools() {
 // ---------------------------------------------------------------- driving the real road graph
 const EP = { x: 0, z: 0, tx: 0, tz: 1 };
 function lanesPerDir(e) {
-  const m = MAP, R = RC[m.eCls[e]], one = m.eFlag[e] & F_ONEWAY;
-  const tot = m.eLanes[e] || (one && R.lanes > 2 && !R.hwy ? R.lanes / 2 : R.lanes);
+  const m = MAP, one = m.eFlag[e] & F_ONEWAY, tot = laneCount(m, e);
   return one ? Math.max(1, tot) : Math.max(1, Math.floor(tot / 2));
 }
 function laneOffset(e, lane) {
   const m = MAP, R = RC[m.eCls[e]], one = m.eFlag[e] & F_ONEWAY, n = lanesPerDir(e), k = Math.min(lane, n - 1);
-  const o = one ? (k - (n - 1) / 2) * R.lw : (k + 0.5) * R.lw + (n === 1 && !R.hwy ? 0.4 : 0);
+  const lw = m.eLW[e], o = one ? (k - (n - 1) / 2) * lw : (k + 0.5) * lw + (n === 1 && !R.hwy ? 0.4 : 0);
   return clamp(o, -m.eHW[e] + 1.1, m.eHW[e] - 1.1);
 }
 // (unitPlace: where that puts a car, curves and all: flow.js)

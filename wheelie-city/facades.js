@@ -19,7 +19,7 @@ const FAC = {
   glass: { bay: 3.0, flr: 3.9, kind: 1, rev: 0.12, w: 0, sill: 0, h: 0, fr: 0.03, trim: 0 },
   glass2: { bay: 1.5, flr: 3.9, kind: 1, rev: 0.16, w: 0, sill: 0, h: 0, fr: 0.025, trim: 0 },
 };
-const FACU = { lit: { value: 0 }, day: { value: 1 }, sun: { value: new THREE.Vector4(0, 1, 0, 1) }, env: { value: null }, air: { value: new THREE.Color(1, 1, 1) } };
+const FACU = { neon: { value: 0 }, lit: { value: 0 }, day: { value: 1 }, sun: { value: new THREE.Vector4(0, 1, 0, 1) }, env: { value: null }, air: { value: new THREE.Color(1, 1, 1) } };
 const facOn = () => quality !== 'low';
 // colours of their own for the tall ones (the photos they used to wear brought theirs with them)
 const FAC_COL = {
@@ -72,7 +72,7 @@ function roofPlant(W, roof, I, seed) {
 
 // ---------------------------------------------------------------- the drawing
 const FAC_HEAD = `
-uniform vec4 fcA, fcB, fcSun; uniform float fcTrim, fcLit, fcDay; uniform vec3 fcAir; uniform sampler2D fcEnv; varying vec4 vFc;
+uniform vec4 fcA, fcB, fcSun; uniform float fcTrim, fcLit, fcDay, fcNeon; uniform vec3 fcAir; uniform sampler2D fcEnv; varying vec4 vFc;
 float fcTr = 0.0, fcGl = 0.0, fcWall = 1.0, fcF0 = 0.05, fcSide = 0.0; vec3 fcEm = vec3( 0.0 ), fcTint = vec3( 1.0 ), fcNg = vec3( 0.0 ), fcNs = vec3( 0.0 );
 float fcH( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 float fcBox( vec2 p, vec2 a, vec2 b, vec2 f ) { vec2 q = clamp( ( p - a ) / f + 0.5, 0.0, 1.0 ) * clamp( ( b - p ) / f + 0.5, 0.0, 1.0 ); return q.x * q.y; }
@@ -159,6 +159,8 @@ if ( vFc.x > 1.7 ) {
   col = mix( col, wall * ( 1.0 - A ), far ); fcGl = mix( fcGl, A, far ); fcSide *= 1.0 - far; back = mix( back, fcAir * fcDay * 0.07 + vec3( 1.0, 0.76, 0.46 ) * share * fcLit * 0.42, far );
   float wv = 1.0 - smoothstep( 0.1, 0.5, fw.x ); fcNg = T * ( ( r.w - 0.5 ) * 0.009 + sin( vUv.x * 2.1 + vUv.y * 1.3 + r.z * 6.0 ) * 0.0035 * wv ) + vec3( 0.0, ( r.z - 0.5 ) * 0.008 + sin( vUv.y * 2.7 + r.x * 6.0 ) * 0.0035 * wv, 0.0 ) + N;
   float fres = fcF0 + ( 1.0 - fcF0 ) * pow( 1.0 - clamp( v.z, 0.0, 1.0 ), 5.0 ); fcEm = back * fcTint * fcGl * ( 1.0 - fres );
+  // (at night some rooms glow in colour: a screen, a club, someone's lamp)
+  { float nz = fract( r.z * 7.31 + r.w * 3.17 ); vec3 nt = nz < 0.17 ? vec3( 0.32, 1.0, 1.5 ) : nz < 0.32 ? vec3( 1.5, 0.36, 1.15 ) : nz < 0.44 ? vec3( 0.75, 0.5, 1.7 ) : vec3( 1.06, 0.97, 0.9 ); fcEm *= mix( vec3( 1.0 ), nt, fcNeon * ( 1.0 - 0.6 * far ) ); }
   diffuseColor.rgb = col * ( 1.0 - fcGl ); roughnessFactor = mix( mix( roughnessFactor, 0.5, inW ), 0.2, step( 0.3, fcGl ) );
 }`;
 // the wall itself (brick, stucco, concrete) is laid on afterwards by surface(), only where fcWall says wall
@@ -166,7 +168,7 @@ function facMaterial(style, base, o) {
   const F = FAC[style], m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: o.rough ?? 0.92, metalness: 0, envMapIntensity: o.env ?? 0.9 }); m.defines.USE_UV = '';
   const U = { fcA: { value: new THREE.Vector4(F.bay, F.flr, F.kind, F.rev) }, fcB: { value: new THREE.Vector4(F.w, F.sill, F.h, F.fr) }, fcTrim: { value: F.trim } };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, { fcSun: FACU.sun, fcLit: FACU.lit, fcDay: FACU.day, fcAir: FACU.air, fcEnv: FACU.env });
+    Object.assign(sh.uniforms, U, { fcSun: FACU.sun, fcLit: FACU.lit, fcNeon: FACU.neon, fcDay: FACU.day, fcAir: FACU.air, fcEnv: FACU.env });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aLane; varying vec4 vFc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFc = aLane;');
     const d = `#define FC_ON\n${quality === 'med' ? '#define FC_LITE\n' : ''}${style === 'house' ? '#define FC_STAY\n' : ''}`;
     // (the glass mirrors the street across from it, not only the sky: the same surroundings the cars reflect)

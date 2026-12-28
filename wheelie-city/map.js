@@ -87,9 +87,8 @@ async function decodeMap(meta, b64) {
       o++; m.px[o] = x; m.pz[o] = z; m.pc[o] = c; m.pE[o] = e;
     }
     m.eLen[e] = Math.max(0.01, c);
-    const R = RC[m.eCls[e]], one = m.eFlag[e] & F_ONEWAY, lanes = m.eLanes[e] || (one && R.lanes > 2 && !R.hwy ? R.lanes / 2 : R.lanes);
-    m.eHW[e] = lanes * R.lw / 2 + (one ? R.park * 0.5 : R.park) + R.sh;
   }
+  roadWidths(m);          // (as narrow as they get; widened below, once the buildings are in: roadwidth.js)
   lap('s1'); await yieldUI();
   // miter normals (right of a→b, scaled so offsets keep their width through bends)
   m.mx = new Float32Array(tot); m.mz = new Float32Array(tot);
@@ -111,12 +110,6 @@ async function decodeMap(meta, b64) {
   m.adjS = new Int32Array(N + 1); for (let i = 0; i < N; i++) m.adjS[i + 1] = m.adjS[i] + deg[i];
   m.adj = new Int32Array(m.adjS[N]); const fill = m.adjS.slice(0, N);
   for (let e = 0; e < nE; e++) { m.adj[fill[m.eA[e]]++] = e * 2; m.adj[fill[m.eB[e]]++] = e * 2 + 1; }
-  m.nodeHW = new Float32Array(N); m.nodeRank = new Int8Array(N).fill(-1); m.nodeDeg = new Uint8Array(N);
-  for (let n = 0; n < N; n++) {
-    let hw = 0, rk = -1, d = 0;
-    for (let k = m.adjS[n]; k < m.adjS[n + 1]; k++) { const e = m.adj[k] >> 1, R = RC[m.eCls[e]]; hw = Math.max(hw, m.eHW[e]); rk = Math.max(rk, R.rank); if (!R.path) d++; }
-    m.nodeHW[n] = hw; m.nodeRank[n] = rk; m.nodeDeg[n] = Math.min(255, d);
-  }
 
   // grid helpers
   m.GW = Math.ceil((m.gx1 - m.gx0) / CELL) + 1; m.GH = Math.ceil((m.gz1 - m.gz0) / CELL) + 1;
@@ -137,7 +130,7 @@ async function decodeMap(meta, b64) {
     for (let i = 0; i < tot - 1; i++) {
       if (m.pE[i] !== m.pE[i + 1]) continue;
       if (setCur) setCur(i);
-      const hw = m.eHW[m.pE[i]] + 3;
+      const hw = m.eHWx[m.pE[i]] + 3;
       const x0 = cellIx(Math.min(m.px[i], m.px[i + 1]) - hw), x1 = cellIx(Math.max(m.px[i], m.px[i + 1]) + hw);
       const z0 = cellIz(Math.min(m.pz[i], m.pz[i + 1]) - hw), z1 = cellIz(Math.max(m.pz[i], m.pz[i + 1]) + hw);
       for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) add(b * m.GW + a);
@@ -163,6 +156,7 @@ async function decodeMap(meta, b64) {
     m.bBox.set([x0, z0, x1, z1], b * 4);
   }
   lap('s4'); await yieldUI();
+  findHalves(m); await moveFronts(m, yieldUI); lap('setback');          // (old fronts at a narrow kerb move back: roadwidth.js)
   m.bGrid = csr(nB, (add, setCur) => {
     for (let b = 0; b < nB; b++) {
       if (setCur) setCur(b);
@@ -172,6 +166,14 @@ async function decodeMap(meta, b64) {
   });
 
   lap('s5'); await yieldUI();
+  await widenRoads(m, yieldUI);
+  m.nodeHW = new Float32Array(N); m.nodeRank = new Int8Array(N).fill(-1); m.nodeDeg = new Uint8Array(N);
+  for (let n = 0; n < N; n++) {
+    let hw = 0, rk = -1, d = 0;
+    for (let k = m.adjS[n]; k < m.adjS[n + 1]; k++) { const e = m.adj[k] >> 1, R = RC[m.eCls[e]]; hw = Math.max(hw, m.eHW[e]); rk = Math.max(rk, R.rank); if (!R.path) d++; }
+    m.nodeHW[n] = hw; m.nodeRank[n] = rk; m.nodeDeg[n] = Math.min(255, d);
+  }
+  lap('widen'); await yieldUI();
   // trees (OSM)
   const tI = sec('trees'); m.T = tI.length / 2; m.tx = new Float32Array(m.T); m.tz = new Float32Array(m.T);
   for (let i = 0; i < m.T; i++) { m.tx[i] = tI[2 * i] * u; m.tz[i] = tI[2 * i + 1] * u; }
@@ -496,7 +498,7 @@ function setupMapMaterials() {
   if (quality === 'ultra') for (const m of [MM.sigR, MM.sigY, MM.sigG]) m.color.multiplyScalar(3);      // (lamps are brighter than paint: bloom picks them up, atmos.js)
   MM.signs = C.signs.map(([t, c]) => { const tex = signTexture(t, c); return new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); });
   // neon tubes (vertex colour per building), bright enough to bloom
-  MM.neon = C.neon || DAY.dyn ? new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, color: new THREE.Color(2.2, 2.2, 2.2) }) : null;
+  MM.neon = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }); neonMaterials();          // (neon.js)
   MM.parts = low ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) : solid('trim', { vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0.05 });
   MM.landCol = Object.fromEntries(Object.entries(C.land).map(([k, v]) => [k, new THREE.Color(v)]));
   applyWetness();
@@ -539,7 +541,8 @@ function addWetRoad(mat, walk) {
   mat.customProgramCacheKey = () => walk ? 'wet-walk' : 'wet-road';
 }
 const SHEEN = { value: 0 };             // (street lamps have a faint shine on even a dry road)
-function applyWetness() { WET.value = WX.wet; SHEEN.value = 0.16 * DAY.lit; }
+// (at night the streets stay a little damp: neon needs something to shine in)
+function applyWetness() { const L = neonLit(); WET.value = Math.max(WX.wet, 0.36 * L); SHEEN.value = 0.2 * L; neonGlow(); }
 function acquireSign(key, makeTex, lit) {
   let v = signTexCache.get(key);
   if (!v) {
@@ -837,6 +840,14 @@ function* baseSteps(t) {
         for (const sd of [-1, 1]) {
           const a0 = P(lo, sd * hw), a1 = P(hi, sd * hw), b0 = P(lo, sd * w), b1 = P(hi, sd * w);
           sw.flat(a0[0], a0[1], a1[0], a1[1], b1[0], b1[1], b0[0], b0[1], CURB, colWalk, 1 / 5);
+          // where the shops stand back from it a little, the paving runs on to their doors (and falls to their floor)
+          const reach = m.eCls[e] <= 4 ? 7 : 3, np = Math.max(1, Math.round((hi - lo) / 5)), sg = 0.2;
+          const paved = (s) => { const p = P(s, sd * (w + 0.05)), d = wallDist(m, p[0], p[1], reach); return d < reach - 0.05 && d > 0.25 ? d + 0.12 : 0; };
+          for (let q = 0; q < np; q++) {
+            const g0 = lerp(lo, hi, q / np), g1 = lerp(lo, hi, (q + 1) / np), d0 = paved(g0 + sg), d1 = paved(g1 - sg); if (!d0 || !d1) continue;
+            const c0 = P(g0, sd * w), c1 = P(g1, sd * w), f0 = P(g0, sd * (w + d0)), f1 = P(g1, sd * (w + d1)), V = (p, y) => sw.v(p[0], y, p[1], 0, 1, 0, colWalk, p[0] / 5, p[1] / 5);
+            V(c0, CURB); V(c1, CURB); V(f1, 0.035); V(c0, CURB); V(f1, 0.035); V(f0, 0.035);
+          }
           const cnx = -sd * (amx + bmx) / 2, cnz = -sd * (amz + bmz) / 2;
           if (!fancy) { curb.wall(a0[0], a0[1], a1[0], a1[1], y - 0.02, CURB, cnx, cnz, colCurb); continue; }
           // the curb: a face, a stone top, and the concrete gutter beside it; painted (no stopping) near the corners
@@ -929,7 +940,7 @@ function* baseSteps(t) {
   const STY = Object.keys(FACADE_SIZE);
   const W = Object.fromEntries(STY.map((st) => [st, new GeoBuf(true, true, facOn() && st !== 'shop')])), roof = new GeoBuf(true, true), tiles = new GeoBuf(true, true);
   const signs = [], labels = [], domes = [], shopSigns = []; t.fronts = []; t.frontSigns = []; t.winUnits = null;          // (which shops stand along which walls: windows.js)
-  const neon = C.neon && MM.neon ? new GeoBuf(true) : null, kit = PARTS_MAX[quality] ? new PartKit() : null;
+  const neon = new NeonTile(), kit = PARTS_MAX[quality] ? new PartKit() : null;
   // real businesses (shop / cafe / restaurant nodes) matched to the building they're in
   const shopsIn = new Map();
   for (const si of m.tShop.get(t.key) || []) { yield;
@@ -1015,20 +1026,8 @@ function* baseSteps(t) {
     }
     if (facOn()) { const I = { b, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, runs, base: Math.max(0, band), fronts, pitched, lift, dome: fl & 2, area: absA, cx, cz, obs: lineObs, h0, crown, flatTop: !(MS && (MS.slant || MS.peak)) }; fitBuilding(t.fits || (t.fits = []), tags, I); if (I.flatTop) roofPlant(W, roof, crown ? { ...I, xs: crown.xs, zs: crown.zs } : I, seed); if (MS) { buildRelief(W, roof, I, MS, seed); buildMass(W, roof, tiles, I, MS, seed, _msC.set('#8d8f90').multiplyScalar(0.8 + hash2(b, 4) * 0.35)); } }
     if (kit) buildParts(kit, { b, fronts, ads: adB, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, pitched, lift, runs, base: Math.max(0, band), dome: fl & 2, area: absA, cx, cz, h0, crown, flatTop: !(MS && (MS.slant || MS.peak)) });          // the pieces that make a front of it (modular.js)
-    // Vegas: neon bands round the crown of the resort towers and the casino roofs, light strips up tower corners
-    if (neon && !pitched && style !== 'house' && (h >= 30 || (absA > 2500 && h >= 9))) {
-      const nc = NEON_COL[Math.floor(hash2(b, 61) * NEON_COL.length)], tall = h >= 60;
-      for (let k = 0; k < n; k++) {
-        const k2 = (k + 1) % n, L = Math.hypot(bxs[k2] - bxs[k], bzs[k2] - bzs[k]); if (L < 2) continue;
-        const nx = (bzs[k2] - bzs[k]) / L * sgn, nz = -(bxs[k2] - bxs[k]) / L * sgn, o = 0.12, cX = crown ? crown.xs : bxs, cZ = crown ? crown.zs : bzs;
-        const x0 = bxs[k] + nx * o, z0 = bzs[k] + nz * o, x1 = bxs[k2] + nx * o, z1 = bzs[k2] + nz * o;
-        const a0 = cX[k] + nx * o, b0 = cZ[k] + nz * o, a1 = cX[k2] + nx * o, b1 = cZ[k2] + nz * o;
-        neon.wall(a0, b0, a1, b1, h - 1.5, h - 0.6, nx, nz, nc);
-        if (tall) neon.wall(a0, b0, a1, b1, h - 4.2, h - 3.7, nx, nz, nc);
-        if (!tall && h < 30) neon.wall(x0, z0, x1, z1, 5.2, 5.6, nx, nz, nc);
-        if (tall && L > 6 && n <= 12) { const w = 0.7 / L; neon.wall(x0, z0, x0 + (x1 - x0) * w, z0 + (z1 - z0) * w, 6, Math.min(h0, h - 4.2), nx, nz, nc); }
-      }
-    }
+    // neon along the roof, round the tower, up its corners (neon.js)
+    neonBuilding(neon, { b, xs: bxs, zs: bzs, n, sgn, h, h0, crown, style, area: absA, pitched, lift });
     const rc = new THREE.Color(facOn() && style !== 'house' && style !== 'industrial' ? ['#8d8f90', '#b9b6ae', '#77736c', '#a39c90'][Math.floor(hash2(b, 9) * 4)] : style === 'house' ? (C.trees === 'palms' ? (hash2(b, 9) < 0.6 ? '#d0785a' : '#9a7a66') : (hash2(b, 9) < 0.5 ? '#70727a' : '#8a6a5c')) : style === 'industrial' ? '#c8ccd0' : '#a8aaac').multiplyScalar(0.8 + hash2(b, 4) * 0.35);
     if (pitched) {
       // the roof over the footprint's box along its longest wall, with eaves overhanging 40 cm all round; tiled, lit by
@@ -1123,9 +1122,8 @@ function* baseSteps(t) {
   yield; if (!roof.empty) addMesh(roof.build(), MM.roof, { cast: true });
   if (tags && !tags.empty) addMesh(tags.build(), fitTagMat()); if (adB && !adB.empty) addMesh(adB.build(), STREET.ad); if (t.fits) t.fits = streetKept(t.fits); FITS.dirty = true;
   yield; if (!tiles.empty) addMesh(tiles.build(), MM.tiles, { cast: true });
-  if (neon && !neon.empty) addMesh(neon.build(), MM.neon);
   // shop and neon signs are one draw each: only shown on the tiles near you (updateTiles), unreadable further out
-  const near = new THREE.Group(); g.add(near);
+  const near = new THREE.Group(); g.add(near); neonFronts(neon, t); neonMeshes(neon, t, g, near, disp);
   if (kit && !kit.b.empty) { const geo = kit.b.build(), me = new THREE.Mesh(geo, MM.parts); me.castShadow = me.receiveShadow = true; near.add(me); disp.push(geo); }
   if (kit && !kit.neon.empty) { const geo = kit.neon.build(); near.add(new THREE.Mesh(geo, MM.neon)); disp.push(geo); }
   for (const s of signs) { yield;
@@ -1301,7 +1299,7 @@ function* detailSteps(t) {
     const skip = (n) => m.nodeDeg[n] >= 3 ? m.nodeHW[n] + (m.nflag[n] && !R.hwy ? 4.5 : 1.5) : 0, skipA = skip(m.eA[e]), skipB = skip(m.eB[e]);
     const lo = Math.max(s0, skipA), hi = Math.min(s1, L - skipB);
     if (hi <= lo) continue;
-    const one = fl & F_ONEWAY, laneTot = m.eLanes[e] || (one && R.lanes > 2 && !R.hwy ? R.lanes / 2 : R.lanes), lw = R.lw;
+    const one = fl & F_ONEWAY, laneTot = laneCount(m, e), lw = m.eLW[e];
     const dashes = (o) => { for (let k = Math.floor(lo / 12); k * 12 < hi; k++) { const a = Math.max(lo, k * 12), b = Math.min(hi, k * 12 + 3); if (b > a) strip(i, a, b, o, 0.13, white, y); } };
     if (one) {
       for (let k = 1; k < laneTot; k++) dashes((k - laneTot / 2) * lw);
@@ -1311,7 +1309,7 @@ function* detailSteps(t) {
       if (!residential) { strip(i, lo, hi, -0.12, 0.11, yellow, y); strip(i, lo, hi, 0.12, 0.11, yellow, y); }
       // a solid white edge line in from each curb (the parking strip outside it), on anything wider than a lane each way
       const per = Math.max(1, Math.floor(laneTot / 2));
-      const ew = m.eHW[e] - (residential ? 2.0 : 2.4);
+      const ew = m.eHW[e] - Math.max(residential ? 2.0 : 2.4, m.ePark[e] - 0.1);
       if (ew > lw * per - 0.2 && ew > 2.6) { strip(i, lo, hi, ew, 0.12, white, y); strip(i, lo, hi, -ew, 0.12, white, y); }
       for (let k = 1; k < per; k++) { dashes(k * lw); dashes(-k * lw); }
     }
@@ -1354,7 +1352,7 @@ function* detailSteps(t) {
         const q = roadQuery(x, z, 6, (e2) => e2 !== e);
         if (q.e >= 0 && q.d < q.hw + 0.3) continue;
         if (buildingAt(x, z, 0.6) >= 0 || landAt(x, z) === 1) continue;
-        lamps.push([x, z, Math.atan2(nz * side, -nx * side)]);
+        lamps.push([x, z, Math.atan2(nz * side, -nx * side), lampColour(e)]);
         obs.push([x, z, 0.22, 'Hit a lamp post']);
       }
     }
@@ -1362,7 +1360,7 @@ function* detailSteps(t) {
   t.lampAt = lamps;
   if (lamps.length) {
     const pM = new THREE.InstancedMesh(facOn() ? SGEO.lamp : lampPole, MM.pole, lamps.length), hM = new THREE.InstancedMesh(facOn() ? SGEO.lens : lampHead, MM.lamp, lamps.length), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
-    lamps.forEach(([x, z, rot], k) => { q.setFromAxisAngle(Yv, rot); m4.compose(p.set(x, 0, z), q, one); pM.setMatrixAt(k, m4); hM.setMatrixAt(k, m4); });
+    lamps.forEach(([x, z, rot], k) => { q.setFromAxisAngle(Yv, rot); m4.compose(p.set(x, 0, z), q, one); pM.setMatrixAt(k, m4); hM.setMatrixAt(k, m4); hM.setColorAt(k, lamps[k][3]); });
     pM.castShadow = true; g.add(pM, hM); disp.push(pM, hM);
     if (quality !== 'low' && nightCity()) { const geo = lampPools(lamps); disp.push(geo); for (const mt of [poolMaterials().lamp, poolMaterials().haze]) { const me = new THREE.Mesh(geo, mt); me.renderOrder = 1; g.add(me); } }
   }
@@ -1605,7 +1603,8 @@ function* detailSteps(t) {
   const parked = { sedan: [], hatch: [], suv: [] }, PT = ['sedan', 'hatch', 'suv']; let lastPk = '';
   for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e], R = RC[cls];
-    if (cls < 2 || cls > 6 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL | F_ONEWAY)) || !R.park) continue;
+    if (cls < 2 || cls > 6 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL)) || !R.park) continue;
+    const oneW = m.eFlag[e] & F_ONEWAY; if (oneW && m.ePark[e] < 2.1) continue;          // (a one-way street with no room to park)
     const hw = m.eHW[e], L = m.eLen[e];
     for (const side of [-1, 1]) {
       if (hash2(e, side + 5) < 0.25) continue;                 // some blocks have no parking
@@ -1624,7 +1623,7 @@ function* detailSteps(t) {
         for (const k of [-2.3, 0, 2.3]) { const q = roadQuery(x + tx / tl * k, z + tz / tl * k, 14, drivable, RQP); if (q.e >= 0 && q.e !== e && q.in && m.eName[q.e] !== m.eName[e]) { across = true; break; } }
         if (across) continue;
         const ob = [x - tx / tl * 1.7, z - tz / tl * 1.7, x + tx / tl * 1.7, z + tz / tl * 1.7, 'Hit a parked car', 0.85];
-        const a = Math.atan2(tx / tl * side, tz / tl * side), ci = Math.floor(hash2(e, Math.round(s), 9) * C.cars.length);
+        const fwd = oneW ? 1 : side, a = Math.atan2(tx / tl * fwd, tz / tl * fwd), ci = Math.floor(hash2(e, Math.round(s), 9) * C.cars.length);
         // (the detailed ones: drawn with the traffic, cars.js; never two the same in a row)
         if (CARS.ok) { const P = parkedLook(x, z, a, hash2(e, Math.round(s), 7), hash2(e, Math.round(s), 21), lastPk); lastPk = P.look.model; parkedCars.push({ x, z, a, ci, type: P.type, look: P.look, m: P.m, ob, t }); }
         else parked[type].push([x, z, a, ci, ob]);

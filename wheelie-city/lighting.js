@@ -127,5 +127,5 @@ function balance() {
   LIGHT.exp = lerp((DAY_EXP[cityKey] || 1.3) * (1 + 0.28 * (1 - smooth(8, 32, el))), GFX.on ? 1.6 : 1.2, L) * (1 + 0.22 * dull * (1 - L)); if (camera.position.y < -400) LIGHT.exp = 0.82;      // (rooms are built far below the city, and lit for themselves)
   if (renderer) renderer.toneMappingExposure = LIGHT.exp * (low ? 0.95 : 1);
   // Low has no colour grade: the browser lifts the colours a little instead
-  const f = low && LIGHT.day > 0.05 ? `saturate(${(1 + 0.2 * LIGHT.day).toFixed(1)})` : ''; if (renderer && LIGHT.css !== f) { LIGHT.css = f; renderer.domElement.style.filter = f; }
+  const lv = low ? 0.3 * LIGHT.day + 0.4 * neonGrade() * (1 - LIGHT.day) : 0, f = lv > 0.05 ? `saturate(${(1 + lv).toFixed(1)})` : ''; if (renderer && LIGHT.css !== f) { LIGHT.css = f; renderer.domElement.style.filter = f; }
 }

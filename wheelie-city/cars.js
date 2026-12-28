@@ -221,7 +221,7 @@ function dentCar(u, dx, dz, hard) {
 }
 function buildDetailedCar(model, colour, extra) {
   const M = CARS.H.models[model], g = new THREE.Group(), body = new THREE.Group(); g.add(body); g.userData.car = carLook(model, colour, extra);
-  if (quality !== 'low' && nightCity()) g.add(headBeam(M.T));
+  if (quality !== 'low' && nightCity()) { g.add(headBeam(M.T)); const ug = extra.cop ? null : underGlow(M.T); if (ug) g.add(ug); }
   const out = { g, body, T: M.T }; if (extra.cop) out.lights = [{}, {}];          // (play.js flips these; the lamps themselves are lit in carState)
   return out;
 }

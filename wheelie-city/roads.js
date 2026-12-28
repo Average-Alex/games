@@ -10,9 +10,9 @@ const DECAL = { manhole: 0, water: 1, grate: 2, plate: 3, ahead: 4, left: 5, rig
 
 // lanes across a road: [how many, how wide]; the same sums the painted lines use
 function laneInfo(e) {
-  const m = MAP, R = RC[m.eCls[e]], one = m.eFlag[e] & F_ONEWAY, tot = m.eLanes[e] || (one && R.lanes > 2 && !R.hwy ? R.lanes / 2 : R.lanes);
+  const m = MAP, R = RC[m.eCls[e]], one = m.eFlag[e] & F_ONEWAY, tot = laneCount(m, e);
   if (R.path) return null;
-  return { one, lw: R.lw, n: one ? tot : tot < 2 ? 1 : Math.floor(tot / 2) * 2, per: Math.max(1, Math.floor(tot / 2)) };
+  return { one, lw: m.eLW[e], n: one ? tot : tot < 2 ? 1 : Math.floor(tot / 2) * 2, per: Math.max(1, Math.floor(tot / 2)) };
 }
 // packed for the shader: lanes * 10 + width (0: no lanes here)
 const lanePack = (e) => { const l = laneInfo(e); return l ? l.n * 10 + l.lw : 0; };

@@ -70,7 +70,7 @@ const CITIES = {
     wx: { clear: 0.9, cloudy: 0.06, rain: 0.04 }, brick: 0.03,
     hemi: ['#8a72c8', '#5a3a40', 1.05], dir: ['#c9c0ff', 0.32],
     land: { none: '#4a3f40', yard: '#4b4a3c', grass: '#3c5a3e', forest: '#2f4532', sand: '#6a5a4a', paved: '#4f4848', water: '#1f3250' },
-    road: '#383734', concrete: '#47454c', walk: '#5b5258', path: '#5f5650',
+    road: '#383734', concrete: '#47454c', walk: '#8a7c80', path: '#6f6660',
     walls: { house: ['#d9c3a5', '#c8b28f', '#e0d2bd', '#b9a38a'], mid: ['#e0c27a', '#c8c3d6', '#d9b7c9', '#9fa7b6'], glass: ['#7d6aa8', '#c9a14a', '#8a93a8', '#b07a9e', '#5e7fb0'] },
     trees: 'palms', streetTrees: true, backdrop: 'desert', traffic: 30, cars: ['#f2f2f2', '#121214', '#b3262e', '#d6b25e', '#5b2d8a', '#2a6cb3', '#9aa1a8'],
     cop: { body: '#f4f4f2', panel: '#141518', stripe: '#1c5e3a', text: 'POLICE' }, neon: true,
@@ -363,7 +363,8 @@ function renderScene() {
     const g = GRADE[cityKey] || GRADE.van, dull = Math.max(WX.cloud * 0.6, WX.rain, WX.fog);
     u.split.value = g.split * (1 - 0.5 * dull); u.contrast.value = 1 + (g.contrast - 1) * (1 - 0.4 * dull) + 0.03 * LIGHT.day;
     // by day: bright and vivid (dull colours lifted the most), clean whites, hardly any tint or dark corners. The night keeps its own look
-    const d = LIGHT.day; u.saturation.value = g.saturation + 0.13 * d; u.vibrance.value = 0.06 + 0.4 * d; u.split.value *= 1 - 0.75 * d; u.warmth.value = g.warmth * (1 - 0.6 * d); u.vignette.value = 0.16 - 0.1 * d; gradeFrame(u);
+    const d = LIGHT.day; u.saturation.value = g.saturation + 0.2 * d; u.vibrance.value = 0.06 + 0.52 * d; u.split.value *= 1 - 0.75 * d; u.warmth.value = g.warmth * (1 - 0.6 * d); u.vignette.value = 0.16 - 0.1 * d; gradeFrame(u);
+    { const n = neonGrade(); u.saturation.value += 0.12 * n; u.vibrance.value += 0.16 * n; u.warmth.value *= 1 - n; }          // (neon.js)
   }
   // the moving things and the camera up onto the hills for the frame (terrain.js)
   if (typeof terrainLift === 'function') terrainLift();
@@ -502,7 +503,7 @@ const skyMat = new THREE.ShaderMaterial({
     wCloud: { value: 0 }, wStorm: { value: 0 }, wMist: { value: 0 }, rotBase: { value: 0 }, dimWx: { value: 1 }, gain: { value: 1 }, has: { value: 0 },
     top: { value: new THREE.Color('#3f72ad') }, mid: { value: new THREE.Color('#a6c6dd') }, fogc: { value: new THREE.Color('#bccdd8') },
     sunDir: { value: SUN }, sunCol: { value: new THREE.Color('#fff2d8') }, sunK: { value: 1 }, haze: { value: 0 },
-    phys: { value: 0 }, skyExp: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, tB: { value: null }, vg: { value: 0 }, vgMoon: { value: new THREE.Vector3(0, 1, 0) }, wB: { value: 0 }, gB: { value: 1 }, rB: { value: 0 },
+    phys: { value: 0 }, skyExp: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, tB: { value: null }, vg: { value: 0 }, vgMoon: { value: new THREE.Vector3(0, 1, 0) }, nZen: { value: new THREE.Color() }, nMid: { value: new THREE.Color() }, nGlow: { value: new THREE.Color() }, nLow: { value: new THREE.Color() }, nCloud: { value: new THREE.Color() }, wB: { value: 0 }, gB: { value: 1 }, rB: { value: 0 },
   },
   vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: [
@@ -532,15 +533,15 @@ const skyMat = new THREE.ShaderMaterial({
     // Las Vegas at night, where the sky isn't worked out from the air (Low to High): the photograph is a grey sheet once it's
     // darkened. A desert sky instead: near black overhead, the Strip's glow piled up along the horizon and strongest over the
     // resorts, thin cloud lit from below, a few hundred stars that fade into the glow, and the moon
-    'uniform float vg; uniform vec3 vgMoon;',
+    'uniform float vg; uniform vec3 vgMoon, nZen, nMid, nGlow, nLow, nCloud;',
     'float vh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }',
     'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(vh(vec3(i, 1.0)), vh(vec3(i + vec2(1.0, 0.0), 1.0)), f.x), mix(vh(vec3(i + vec2(0.0, 1.0), 1.0)), vh(vec3(i + 1.0, 1.0)), f.x), f.y); }',
     'vec3 vegasSky(vec3 d) {',
     '  float y = max(d.y, 0.0), a = atan(d.z, d.x), st = 0.72 + 0.2 * cos(a - 1.2) + 0.1 * cos(a * 3.0 + 0.6);',
-    '  vec3 c = mix(vec3(0.0075, 0.0062, 0.021), vec3(0.018, 0.0125, 0.040), exp(-y * 2.6));',
-    '  c += vec3(0.088, 0.036, 0.066) * st * exp(-y * 5.2) + vec3(0.115, 0.058, 0.032) * st * st * exp(-y * 17.0);',
+    '  vec3 c = mix(nZen, nMid, exp(-y * 2.2)) * 0.5;',
+    '  c += nGlow * 0.15 * st * exp(-y * 4.6) + nLow * 0.24 * st * st * exp(-y * 15.0);',
     '  vec2 q = d.xz / (y + 0.22) * 1.15; float n = vn(q) * 0.52 + vn(q * 2.13 + 4.0) * 0.28 + vn(q * 4.4 + 9.0) * 0.14 + vn(q * 9.1) * 0.06, cl = smoothstep(0.50, 0.80, n);',
-    '  c = mix(c, vec3(0.050, 0.026, 0.050) * (0.7 + 0.7 * st * exp(-y * 1.8)) + c * 0.35, cl * 0.75);',
+    '  c = mix(c, nCloud * 0.32 * (0.7 + 0.7 * st * exp(-y * 1.8)) + c * 0.35, cl * 0.75);',
     '  vec3 g = d * 150.0, k = floor(g), o = fract(g) - 0.5; float h = vh(k), tw = step(0.9935, h), r = length(o - (vec3(vh(k + 3.0), vh(k + 7.0), vh(k + 11.0)) - 0.5) * 0.5);',
     '  c += mix(vec3(1.0, 0.86, 0.7), vec3(0.75, 0.85, 1.0), fract(h * 977.0)) * tw * smoothstep(0.24, 0.05, r) * (0.24 + 0.9 * pow(fract(h * 3571.0), 4.0)) * smoothstep(0.10, 0.55, y) * (1.0 - cl);',
     '  float m = dot(d, vgMoon); vec3 mx = normalize(cross(vgMoon, vec3(0.0, 1.0, 0.01))), my = cross(mx, vgMoon); vec2 mp = vec2(dot(d, mx), dot(d, my)) / 0.0125;',
@@ -689,7 +690,8 @@ function applyWeather(dt, force) {
   // the photos were all exposed for daylight: bring the night and dusk skies down to their real brightness
   u.gain.value = D ? D.ga : SKY_GAIN[cityKey] || 1;
   const next = D && SKY.img[D.b] ? D.b : ''; u.wB.value = next ? D.k : 0; if (next) { u.tB.value = SKY.img[next]; u.gB.value = D.gb; u.rB.value = skyRot(next); u.rotBase.value = skyRot(base); }
-  { const v = cityKey === 'vegas' && !GFX.on ? (D ? smooth(0.35, 1, DAY.n) : C.night ? 1 : 0) : 0; u.vg.value = v; u.vgMoon.value.copy(D ? DAY.moon : SUN); }
+  { const Y = cyber(); u.nZen.value.copy(Y.zen); u.nMid.value.copy(Y.mid); u.nGlow.value.copy(Y.glow); u.nLow.value.copy(Y.low); u.nCloud.value.copy(Y.cloud); }
+  { const v = D ? smooth(0.3, 1, DAY.n) : C.night ? 1 : 0; u.vg.value = v; u.vgMoon.value.copy(D ? DAY.moon : SUN); }
   // haze colour: the horizon of whichever skies are showing
   if (have && SKY.horizon[base]) {
     wxC.hz.copy(SKY.horizon[base]).multiplyScalar(u.gain.value);
@@ -705,8 +707,8 @@ function applyWeather(dt, force) {
   u.haze.value = clamp(WX.rain * 0.5 + WX.fog * 0.9, 0, 1) * (1 - up);
   if (D) { if (u.sunDir.value === SUN) u.sunDir.value = DAY.sun; u.sunCol.value.copy(DAY.disc); if (cityKey === 'vegas') u.tint.value.setRGB(1, 1, 1); else u.tint.value.setRGB(lerp(1, 0.42, DAY.n), lerp(1, 0.56, DAY.n), lerp(1, 1.0, DAY.n));
     // (the photographed day skies are a little pale: bluer while the sun is up and it's clear)
-    if (!GFX.on) { const b = (1 - DAY.n) * (1 - DAY.low) * (1 - wCloud) * (1 - wStorm) * (1 - wMist); u.tint.value.multiply(wxC.tmp.setRGB(1 - 0.2 * b, 1 - 0.04 * b, 1 + 0.16 * b)); }
-    wxC.fog.multiply(u.tint.value); if (u.vg.value) wxC.fog.lerp(wxC.tmp.setRGB(0.118, 0.062, 0.076).multiplyScalar(1 + WX.fog), u.vg.value * (1 - wCloud * 0.5)); u.fogc.value.copy(wxC.fog); } else { u.tint.value.setRGB(1, 1, 1); u.sunDir.value = SUN; u.sunCol.value.set(C.sun || '#ffffff'); }
+    if (!GFX.on) { const b = (1 - DAY.n) * (1 - DAY.low) * (1 - wCloud) * (1 - wStorm) * (1 - wMist); u.tint.value.multiply(wxC.tmp.setRGB(1 - 0.2 * b, 1 - 0.04 * b, 1 + 0.16 * b)); const w = DAY.low * (1 - DAY.n * 0.7); u.tint.value.multiply(wxC.tmp.setRGB(1 + 0.1 * w, 1 - 0.34 * w, 1 - 0.04 * w)); }          // (and pink as it sets)
+    wxC.fog.multiply(u.tint.value); if (u.vg.value) { const Y = cyber(); wxC.fog.lerp(wxC.tmp.copy(Y.mid).multiplyScalar(0.4).add(wxC.top.copy(Y.glow).multiplyScalar(0.1)).multiplyScalar(1 + WX.fog), u.vg.value * (1 - wCloud * 0.35)); } u.fogc.value.copy(wxC.fog); } else { u.tint.value.setRGB(1, 1, 1); u.sunDir.value = SUN; u.sunCol.value.set(C.sun || '#ffffff'); }
   u.sunK.value = (D ? smooth(-1.2, 0.8, DAY.el) : C.sun && !C.night) ? clamp(1 - (WX.cloud * 1.2 + WX.fog * 1.4) * (1 - up), 0, 1) * (D ? smooth(-1.2, 0.8, DAY.el) : 1) : 0;
   if (refreshEnv) updateEnv();
   scene.fog.color.copy(wxC.fog);

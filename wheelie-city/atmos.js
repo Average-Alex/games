@@ -70,7 +70,7 @@ function volFrame(inRoom) {
   const h = headlight.intensity * smooth(0.3, 2, headlight.intensity); headlight.getWorldPosition(_vv); headlight.target.getWorldPosition(_vq); U.vHP.value.copy(_vv); U.vHD.value.copy(_vq).sub(_vv).normalize();
   U.vHC.value.copy(headlight.color).multiplyScalar(typeof FOOT !== 'undefined' && FOOT.on && !FOOT.car ? 0 : h * 1.5);
   // the street lamps nearest the camera (picked again twice a second)
-  const L = DAY.dyn ? DAY.lit : C.night || C.dusk ? 1 : 0; U.vLC.value.setRGB(26 * L, 17.5 * L, 9 * L); if (L < 0.02) return;
+  const L = DAY.dyn ? DAY.lit : C.night || C.dusk ? 1 : 0; U.vLC.value.copy(cyber().lamps[1]).lerp(cyber().lamps[0], 0.35).multiplyScalar(21 * L); if (L < 0.02) return;
   const c = camera.position; pickLamps();
   for (let i = 0; i < NLAMP; i++) { const l = VOL.lamps[i], v = U.vLP.value[i]; if (!l) { v.w = 0; continue; } v.set(l[0], l[1], l[2], 1 - smooth(55, 92, Math.hypot(l[0] - c.x, l[2] - c.z))); }
 }
@@ -127,6 +127,6 @@ function gradeFrame(u) {
   const el = DAY.dyn ? DAY.el : C.night ? -30 : C.dusk ? 2 : 45, day = (1 - (DAY.dyn ? DAY.lit : C.night ? 1 : 0)) * smooth(-6, 1, el) * (camera.position.y < -400 ? 0 : 1), low = 1 - smooth(9, 28, el), am = DAY.dyn && DAY.h < 12 ? 1 : 0, dull = clamp(Math.max(WX.cloud * 0.7, WX.rain, WX.fog), 0, 1), city = CITY_LOOK[cityKey] || CITY_LOOK.van;
   for (const [k, id, unit] of [['lift', 'gLift', 0], ['gamma', 'gGamma', 1], ['gain', 'gGain', 1]]) for (let i = 0; i < 3; i++) {
     let v = lerp(lerp(LOOKS.noon[k][i], lerp(LOOKS.gold[k][i], LOOKS.dawn[k][i], am), low), LOOKS.dull[k][i], dull * 0.85); if (k === 'gain') v *= city[i];
-    u[id].value.setComponent(i, lerp(unit, v, day));
+    u[id].value.setComponent(i, lerp(lerp(unit, v, day), NEON_LOOK[k][i], neonGrade() * (1 - day)));
   }
 }
