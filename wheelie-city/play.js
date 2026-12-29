@@ -613,7 +613,7 @@ function crash(reason, kind = 'wall', other = null, relSpeed) {
   pedsReact(S.x, S.z);
   const B = BIKES[bikeKey], v = relSpeed ?? S.v, fx = Math.sin(S.psi), fz = Math.cos(S.psi), rx = -fz, rz = fx;
   const sev = clamp(v / 18, 0.25, 1.5), side = Math.random() < 0.5 ? -1 : 1;
-  S.crashed = true; S.crashT = 0; S.crashReason = reason; S.cpsi = S.psi;
+  S.crashed = true; S.crashT = 0; S.crashReason = reason; S.cpsi = S.psi; bikeScuff(sev);
   const bvx = fx * S.v, bvz = fz * S.v;
   // bike body
   const cb = { x: S.x, y: S.y + B.R, z: S.z, vx: bvx, vy: 0, vz: bvz, rx: -S.theta, ry: S.psi, rz: S.roll, ax: 0, ay: 0, az: 0, contact: 0 };
@@ -1148,7 +1148,7 @@ function placeRig(dt) {
     // the body rides on its springs: the wheels stay on the road while it sinks and rises
     const hv = S.hv ? S.hv.p : 0; rig.body.position.y = hv + (S.theta > 0.05 ? 0 : -Math.abs(S.susp) * 0.3);
     // (the bars turn a little with your steering; at walking pace a lot more)
-    if (rig.detailed) { const want = bikeAirborne() ? 0 : clamp(-(S.roll || 0) * (S.v < 6 ? 0.9 : 0.28), -0.5, 0.5); rig.turn = (rig.turn || 0) + (want - (rig.turn || 0)) * Math.min(1, dt * 7); rig.detailed.pose(hv, rig.turn); bikeLamps(rig, keys.has('KeyS') || PAD.mode === 'bike' && PAD.brk > 0.05); }
+    if (rig.detailed) { const want = bikeAirborne() ? 0 : clamp(-(S.roll || 0) * (S.v < 6 ? 0.9 : 0.28), -0.5, 0.5); rig.turn = (rig.turn || 0) + (want - (rig.turn || 0)) * Math.min(1, dt * 7); rig.detailed.pose(hv, rig.turn); bikeLamps(rig, keys.has('KeyS') || PAD.mode === 'bike' && PAD.brk > 0.05, dt); }
     else rig.wheels.forEach((w) => { if (w.userData.homeY === undefined) w.userData.homeY = w.position.y; w.position.y = w.userData.homeY - hv; });
     rig.body.rotation.x = S.theta > 0.05 ? 0 : clamp(S.susp, -0.04, 0.04);
     if (rig.model) riderPose(rig, dt); else {

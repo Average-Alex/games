@@ -56,6 +56,9 @@ People and most movements: [Microsoft Rocketbox](https://github.com/microsoft/Mi
 
 **Stage 6, bikes** (`bikemodels.js`, plus `bike.js`, `play.js`, `drive.js`)
 - Every bike you can ride is a real model with working forks, swingarm, wheels, steering and lamps. `BIKE_MODELS` says which model each bike uses; `modelBike()` puts it together and tells the rider where the grips, seat and pegs are.
+- `bikedetail.js` (loaded before `bikemodels.js`) is what you see up close: shade in the gaps (worked out once per model, `bikeShade`), tyre lettering and scuffed treads, different metals (cast, brushed, brake discs, heat-stained exhausts, chain), race graphics (`bikeArt`, all made up for this game), and the chains, brake hoses and cables some models came without (`BIKE_CHAIN`, `BIKE_HOSE`).
+- Bikes get dirty and scratched while you play: grass and sand cover them in mud or dust, rain washes it off, crashes leave scratches (`bikeWear`, `bikeScuff`). It is kept per bike until you reload the page, and doesn't change how the bike rides.
+- Spokes turn into a soft disc at speed. Low has only the shade in the gaps; Medium has everything except the raised details.
 - The dirt helmet is a model too. The street helmet (`fullFaceHelmet`) is made in code.
 - If a model can't load, the old simple bike comes back.
 - Rebuild from the downloaded `.glb` files: `node tools/build_bikes.mjs <glb folder> <meshoptimizer folder> [model…]`. Files are in `wheelie-city/assets/bikes/`.
