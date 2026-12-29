@@ -128,7 +128,7 @@ function driveStep(d) {
   if (stepUp || carBlocked(u, nx, nz, nyaw, upH)) {
     // a wall: crunch and bounce back
     const hit = Math.abs(D.v);
-    if (hit > 3) { dentCar(u, Math.sin(nyaw) * Math.sign(D.v), Math.cos(nyaw) * Math.sign(D.v), hit * 0.8); sfx.metal(Math.min(1, hit / 20)); S.shake = Math.max(S.shake, Math.min(0.5, hit * 0.03)); D.hp -= hit * 1.6; if (hit > 10) spawnSparks(nx, 0.6, nz, 0, 0, 10); }
+    if (hit > 3) { dentCar(u, Math.sin(nyaw) * Math.sign(D.v), Math.cos(nyaw) * Math.sign(D.v), hit * 0.8); sfx.metal(Math.min(1, hit / 20)); S.shake = Math.max(S.shake, Math.min(0.5, hit * 0.03)); D.hp -= hit * 1.6; hydrantHit(nx + Math.sin(nyaw) * 2 * Math.sign(D.v), nz + Math.cos(nyaw) * 2 * Math.sign(D.v), Math.sin(nyaw) * Math.sign(D.v), Math.cos(nyaw) * Math.sign(D.v), hit); if (hit > 10) spawnSparks(nx, 0.6, nz, 0, 0, 10); }
     D.v = -D.v * 0.2;
   } else { u.x = nx; u.z = nz; D.yaw = nyaw; }
   u.yaw = D.yaw; u.v = Math.abs(D.v);

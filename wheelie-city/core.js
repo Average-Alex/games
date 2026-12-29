@@ -722,7 +722,6 @@ function applyWeather(dt, force) {
   dirL.intensity = (D ? DAY.dirI : C.dir[1]) * (C.night ? 1.3 : D ? lerp(LIGHT.sun, 2.5, DAY.lit) : LIGHT.sun) * sunK;
   if (D) { hemi.color.copy(DAY.hemi); hemi.groundColor.copy(DAY.gnd); dirL.color.copy(DAY.dir); }
   headlight.intensity = !(typeof FOOT !== 'undefined' && FOOT.on && FOOT.car) ? 0 : D ? Math.max(4.5 * DAY.lit, 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4)) : C.night || C.dusk ? 2.2 : 1.1 * Math.max(WX.rain, WX.fog, WX.cloud * 0.4);
-  if (rain) { rain.visible = WX.rain > 0.03; rain.material.opacity = 0.42 * WX.rain; }
   if (typeof MM !== 'undefined' && MM.road) applyWetness();
   if (typeof updateTerrainLook === 'function') updateTerrainLook();
 }
@@ -735,18 +734,7 @@ function setupSky() {
   setupRain(); setupWeather();
 }
 function buildBackdrop() { /* replaced by the real terrain in world.js */ }
-function setupRain() {
-  if (rain) { scene.remove(rain); rain.geometry.dispose(); rain.material.dispose(); rain = null; }
-  const N = 1400, pos = new Float32Array(N * 6), r = mulberry(5);
-  for (let i = 0; i < N; i++) {
-    const x = (r() - 0.5) * 60, y = r() * 30, z = (r() - 0.5) * 60;
-    pos.set([x, y, z, x + 0.05, y + 0.8, z - 0.15], i * 6);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#c9d6de', transparent: true, opacity: 0.38 }));
-  rain.frustumCulled = false;
-  scene.add(rain);
-}
+// (setupRain: rainfall.js)
 
 // ---------------------------------------------------------------- canvas textures
 function noiseTexture(base, amount, size = 256, seed = 1, speckle = 0) {

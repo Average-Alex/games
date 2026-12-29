@@ -532,12 +532,14 @@ function addWetRoad(mat, walk) {
       : '#ifdef USE_COLOR\ndiffuseColor.rgb *= 1.0 - 0.62 * smoothstep(0.09, 0.2, vColor.r) * srDay;\n#endif'].join('\n');
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.wearMap = srfTex('wear_w'); sh.uniforms.grimeMap = srfTex('grime_w'); sh.uniforms.srDay = SRF.day;
-    sh.uniforms.wetK = WET; sh.uniforms.ssrOn = GU.ssrK; sh.uniforms.sheen = SHEEN; sh.uniforms.detailMap = { value: detailTex };
+    sh.uniforms.rainT = GU.rainT; sh.uniforms.rainK = GU.rainK; sh.uniforms.wetK = WET; sh.uniforms.ssrOn = GU.ssrK; sh.uniforms.sheen = SHEEN; sh.uniforms.detailMap = { value: detailTex };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWetUV; attribute vec4 aLane; varying vec4 vLane;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = aLane; vWetUV = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLane; uniform float wetK, ssrOn, sheen, srDay; uniform sampler2D detailMap, wearMap, grimeMap; varying vec2 vWetUV;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float rainT, rainK;' + RIPPLES + '\nvarying vec4 vLane; uniform float wetK, ssrOn, sheen, srDay; uniform sampler2D detailMap, wearMap, grimeMap; varying vec2 vWetUV;')
       .replace('#include <map_fragment>', slab ? SLAB_PHOTO : walk || !TEX.asphalt_c ? '#include <map_fragment>\nfloat grainR = 1.0;' : ROAD_PHOTO)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + wear + '\nroughnessFactor *= 1.0 - 0.45 * oil * (1.0 - wetK);\nfloat puddle = smoothstep(0.52, 0.6, texture2D(detailMap, vWetUV * 0.035).g) * wetK;\nroughnessFactor = mix(0.55 + 0.45 * roughnessFactor, mix(0.32, 0.04, puddle), wetK);\ndiffuseColor.rgb *= 1.0 - 0.38 * wetK - 0.2 * puddle;')
+      // rain: rings in the standing water, a shiver on the rest (rainfall.js)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( rainK > 0.02 ) { float rd = length( vViewPosition ); if ( rd < 26.0 ) { vec2 rp = ripples( vWetUV, rainT ) * rainK * ( 0.12 + 0.75 * puddle ) * smoothstep( 26.0, 8.0, rd ); normal = normalize( normal + ( viewMatrix * vec4( rp.x, 0.0, rp.y, 0.0 ) ).xyz ); } }')
       // dry asphalt and concrete barely mirror the sky; wet ones do
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= mix(0.22, 0.6, wetK) + 0.4 * puddle;\n#endif')
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n#ifdef USE_ROUGHNESSMAP\nreflectedLight.indirectDiffuse *= 0.25 + 0.75 * texelRoughness.r;\n#endif')

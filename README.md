@@ -377,3 +377,10 @@ The roof machines and fire escapes are Poly Haven models (CC0: `modular_fire_esc
 Street clutter (`clutter.js`, with `street.js`; Medium and up): parking meters, mailboxes, newspaper boxes, bicycles on racks, wheelie bins, payphones, shop A-boards, dumpsters behind shops, crowd barriers, bollards, ice cream carts by parks, roadworks in the parking lane, scaffolding over the pavement (mostly New York), earth round pavement trees, and road signs (stop, speed limit, parking, one way, no entry, crossings; km/h in Vancouver). Most of it gets knocked over; mailboxes, phones, dumpsters, bollards, racks, carts and posts are solid. Things stand by the kerb or the wall, leaving the strip people walk on clear. Traffic doesn't obey the signs.
 
 The models are by the people in [CREDITS.md](wheelie-city/assets/street/CREDITS.md) (CC-BY 4.0: keep that list with the files). `tools/clutter.json` says which model each piece is and how big; `tools/clutter.py` lists the steps to rebuild them. Signs, scaffolding and tree pits are made in code.
+
+Effects, second pass (`rainfall.js`, `impacts.js`, with `gfx.js`; all code, nothing to download):
+
+- **Rain (`rainfall.js`):** each drop is a streak as long as it travels while the shutter is open, lit by the sky and the street lamps. Drops splash on roads, pavements and car roofs, and rings spread in puddles and in the neon reflections (`RIPPLES`). `surfY(x, z)` is the height the road or pavement is drawn at: use it for anything that rests on the ground.
+- **What a hit leaves (`impacts.js`):** broken glass and torn bodywork that stay where they land, papers and rubbish out of knocked-over boxes and bins, coins out of meters, a paper blowing down the street now and then, scorched road after an explosion. A hydrant hit at more than about 20 km/h comes off and shoots water for half a minute. Roadwork lamps blink after dark.
+- **Explosions, sparks, splashes:** a hotter, torn fireball with black smoke and burning pieces; thinner sparks that cool from yellow to red; splashes made of drops instead of squares.
+- **Fixed:** thin horizontal lines across wet roads at night on Ultra.

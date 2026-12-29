@@ -74,7 +74,7 @@ function buildStreet(t, g, disp, segs, obs) {
     const each = (step, ph, f) => { for (let s = Math.ceil((s0 - ph) / step) * step + ph; s < s1; s += step) if (s > a && s < z) f(s, Math.round(s)); };
     if (R.walk) {
       const w = streetClass(e), busy = cls <= 4;
-      each(92, 21, (s, n) => { const p = streetPoint(e, s, hash2(e, 501) < 0.5 ? 1 : -1, 0.5); if (!streetFree(p, e, 0.3) || !clear(p.x, p.z, 0.7)) return; put(w === 0 || hash2(e, n, 502) < 0.25 ? 'hydrant_old' : 'hydrant', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz), 1.05); obs.push([p.x, p.z, 0.2, 'Hit a hydrant']); });
+      each(92, 21, (s, n) => { const p = streetPoint(e, s, hash2(e, 501) < 0.5 ? 1 : -1, 0.5); if (!streetFree(p, e, 0.3) || !clear(p.x, p.z, 0.7)) return; put(w === 0 || hash2(e, n, 502) < 0.25 ? 'hydrant_old' : 'hydrant', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz), 1.05); if (!STREET.gone.has(_sKey(w === 0 || hash2(e, n, 502) < 0.25 ? 'hydrant_old' : 'hydrant', p.x, p.z))) obs.push([p.x, p.z, 0.2, 'Hit a hydrant']); });
       for (const side of [-1, 1]) {
         each(34, side > 0 ? 3.2 : 20.2, (s, n) => {
           if (hash2(e, n, side + 510) > (busy ? 0.66 : 0.13) + (w === 0 ? 0.12 : 0)) return; const p = streetPoint(e, s, side, 0.5); if (!streetFree(p, e, 0.35) || !clear(p.x, p.z, 0.5)) return;
@@ -235,10 +235,17 @@ function streetFrame(d) {
   const sx = Math.sin(psi), sz = Math.cos(psi), hl = car ? 2.2 : 0.8, hw = car ? 0.95 : 0.24;
   for (let i = STREET.near.length - 1; i >= 0; i--) {
     const [f, L] = STREET.near[i], [r, w] = STREET_LOOSE[f[0]], dx = f[1] - x, dz = f[3] - z, al = dx * sx + dz * sz, sd = dx * sz - dz * sx; if (Math.abs(al) > hl + r || Math.abs(sd) > hw + r) continue;
-    STREET.near.splice(i, 1); const at = L.indexOf(f), G = FITS.got[f[0]]; if (at >= 0) L.splice(at, 1); STREET.gone.add(_sKey(f[0], f[1], f[3])); FITS.dirty = true; if (!G) continue;
+    STREET.near.splice(i, 1); flingPiece(f, L, v, sx, sz, sd, w);
+  }
+}
+// one thing off the street and into the air. v: how fast it was hit, (sx, sz): which way, sd: how far off centre, w: its weight
+function flingPiece(f, L, v, sx, sz, sd, w) {
+  {
+    const at = L.indexOf(f), G = FITS.got[f[0]]; if (at >= 0) L.splice(at, 1); STREET.gone.add(_sKey(f[0], f[1], f[3])); FITS.dirty = true; if (!G) return;
     if (STREET.fly.length > 26) scene.remove(STREET.fly.shift().g); const h = G.size[1] * (Array.isArray(f[5]) ? 1 : f[5]), g = new THREE.Group(), me = new THREE.Mesh(G.geo, G.mat); me.position.y = -h / 2; me.scale.setScalar(h / G.size[1]); me.castShadow = me.receiveShadow = true; g.add(me); g.position.set(f[1], f[2] + GH(f[1], f[3]) + h / 2, f[3]); g.rotation.y = f[4]; g.userData.baked = true; scene.add(g);
     const q = v * (0.95 / (0.7 + w * 0.5)), sg = Math.sign(sd) || 1, out = (1 + Math.abs(v) * 0.16) * sg; _sV.set(sz, 0, -sx).multiplyScalar(Math.sign(v)).addScaledVector(new THREE.Vector3(sx, 0, sz), sg * 0.4).normalize();
     STREET.fly.push({ g, vx: sx * q + sz * out, vz: sz * q - sx * out, vy: 1.2 + Math.min(5, Math.abs(v) * 0.17) / w, ax: _sV.clone(), w: 2 + Math.abs(v) * 0.45, r: Math.min(h, G.size[0]) * 0.42, t: 0, loud: LOUD.test(f[0]) });
+    knockBits(f[0], f[1], f[2], f[3], sx * q, sz * q);
     if (LOUD.test(f[0])) sfx.metal(Math.min(0.45, 0.12 + Math.abs(v) / 50)); else sfx.thump(Math.min(0.35, 0.1 + Math.abs(v) / 60));
   }
 }

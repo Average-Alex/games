@@ -257,7 +257,7 @@ const sfx = (() => {
     windF.frequency.setTargetAtTime(220 + v * 13 + 60 * Math.sin(t * 0.9), t, 0.3);
     buffG.gain.setTargetAtTime(live ? Math.min(0.5, Math.max(0, v - 14) * 0.03) * (0.6 + 0.4 * Math.random()) : 0, t, 0.05);
     cityG.gain.setTargetAtTime(play && !inRoom ? 0.035 : 0, t, 0.5);
-    rainG.gain.setTargetAtTime(play && !inRoom ? 0.07 * WX.rain : 0, t, 0.3);
+    rainG.gain.setTargetAtTime(play && !inRoom ? 0.07 * WX.rain + 0.09 * JETS.near : 0, t, 0.3);
     scrapeG.gain.setTargetAtTime(S.scrape || 0, t, 0.04); if (S.scrape && Math.random() < 0.25) scrapeF.frequency.setTargetAtTime(800 + Math.random() * 700, t, 0.1);
     slideG.gain.setTargetAtTime(S.bodySlide || 0, t, 0.05);
     skidG.gain.setTargetAtTime((S.skid || (FOOT.on && FOOT.car && DRIVE.slip) || 0) * 0.8, t, 0.06); skidTone.frequency.setTargetAtTime(720 + Math.random() * 90, t, 0.03);

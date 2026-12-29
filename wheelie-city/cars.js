@@ -230,7 +230,7 @@ function carLook(model, colour, o = {}) {
 function dentCar(u, dx, dz, hard) {
   const c = u && u.g && u.g.userData.car; if (!c || !(hard > 1.5)) return;
   const yaw = u.player ? DRIVE.yaw : u.yaw, z = dx * Math.sin(yaw) + dz * Math.cos(yaw), x = dx * Math.cos(yaw) - dz * Math.sin(yaw), k = Math.min(0.75, (hard - 1.5) * 0.034), D = c.dmg;
-  const i = Math.abs(z) * c.M.W > Math.abs(x) * c.M.L ? (z > 0 ? 0 : 1) : x > 0 ? 2 : 3; D[i] = Math.min(1, D[i] + k * (1 - D[i] * 0.5));
+  const i = Math.abs(z) * c.M.W > Math.abs(x) * c.M.L ? (z > 0 ? 0 : 1) : x > 0 ? 2 : 3; D[i] = Math.min(1, D[i] + k * (1 - D[i] * 0.5)); carBits(u, i, hard);
 }
 function buildDetailedCar(model, colour, extra) {
   const M = CARS.H.models[model], g = new THREE.Group(), body = new THREE.Group(); g.add(body); g.userData.car = carLook(model, colour, extra);

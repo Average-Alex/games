@@ -63,6 +63,7 @@ const GU = {
   sunDir: { value: SUN }, sunCol: { value: new THREE.Color() }, sunK: { value: 1 }, nightK: { value: 0 }, glowCol: { value: new THREE.Color() },
   cBase: { value: 0 }, cTop: { value: 1 }, cover: { value: 0.4 }, dense: { value: 1 }, wind: { value: new THREE.Vector2() },
   haze: { value: 1e-5 }, blueK: { value: 1e-5 }, hazeH: { value: 1000 }, groundY: { value: 0 }, shadowK: { value: 0.4 },
+  rainT: { value: 0 }, rainK: { value: 0 },
   pl: { value: new THREE.Vector4() }, plFloor: { value: 0 }, plMove: { value: new THREE.Vector3() }, prevVP: { value: new THREE.Matrix4() }, blurK: { value: 0 },
 };
 const GLSL_VIEW = [
@@ -173,7 +174,7 @@ const rayMat = fsMat(GU, [
 
 // ---------------------------------------------------------------- the air: haze that scatters the sky's own light, cloud shadows, clouds
 const airMatPost = fsMat(GU, [
-  GLSL_VIEW, GLSL_CLOUD,
+  GLSL_VIEW, GLSL_CLOUD, RIPPLES, 'uniform float rainT, rainK;',
   'uniform sampler2D tRays, tVol; uniform float volK; uniform vec3 sunUV, rayCol; uniform sampler2D tGI; uniform float giK, ssrK, time; uniform mat4 curVP;',
   'uniform sampler2D tColor, tCloud; uniform vec3 sunDir; uniform vec2 texel; uniform float haze, blueK, hazeH, groundY, shadowK, plFloor; uniform vec4 pl;',
   // how much air of scale height H lies along the ray
@@ -188,9 +189,9 @@ const airMatPost = fsMat(GU, [
   // a wet (or, at night, faintly polished) street: follow the mirrored line of sight through the picture until it goes behind something
   '  float rf = (1.0 - c0.a) * ssrK;',
   '  if (rf > 0.015 && z < 160.0) {',
-  '    vec3 p = camPos + ray * z; vec2 e = texel * 1.5; vec3 px = camPos + viewRay(vUv + vec2(e.x, 0.0)) * viewZ(vUv + vec2(e.x, 0.0)) - p, py = camPos + viewRay(vUv + vec2(0.0, e.y)) * viewZ(vUv + vec2(0.0, e.y)) - p;',
+  '    vec3 p = camPos + ray * z; vec2 e = 2.0 / vec2(textureSize(tDepth, 0)); vec3 px = camPos + viewRay(vUv + vec2(e.x, 0.0)) * viewZ(vUv + vec2(e.x, 0.0)) - p, py = camPos + viewRay(vUv + vec2(0.0, e.y)) * viewZ(vUv + vec2(0.0, e.y)) - p;',
   '    vec3 n = normalize(cross(px, py)); if (n.y < 0.0) n = -n; if (n.y < 0.75) n = vec3(0.0, 1.0, 0.0);',
-  '    vec2 wv = texture(tNoise, vec3(p.xz * 0.21, time * 0.05)).rg - texture(tNoise, vec3(p.zx * 0.33 + 0.4, time * 0.04)).rg; n = normalize(n + vec3(wv.x, 0.0, wv.y) * mix(0.05, 0.012, rf));',
+  '    vec2 wv = texture(tNoise, vec3(p.xz * 0.21, time * 0.05)).rg - texture(tNoise, vec3(p.zx * 0.33 + 0.4, time * 0.04)).rg; n = normalize(n + vec3(wv.x, 0.0, wv.y) * mix(0.05, 0.012, rf)); if (rainK > 0.02 && z < 26.0) { vec2 rp = ripples(p.xz, rainT); n = normalize(n + vec3(rp.x, 0.0, rp.y) * rainK * 0.16 * smoothstep(26.0, 8.0, z)); }',
   '    vec3 r = reflect(rd, n); float F = 0.05 + 0.95 * pow(1.0 - clamp(dot(-rd, n), 0.0, 1.0), 4.0), t = 0.25, pt = 0.0, hit = 0.0; vec2 huv = vec2(0.0);',
   '    float jt = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));',
   '    if (r.y > 0.0) for (int i = 0; i < 34; i++) {',
@@ -344,7 +345,7 @@ function cinemaFrame() {
   if (MAP && GFX.groundKey !== MAP.key) { GFX.groundKey = MAP.key; const p = typeof spawnPoint === 'function' ? spawnPoint() : [0, 0]; GFX.groundY = GH(p[0], p[1]); GFX.hasPrev = false; }
   const y = camera.position.y + LIFT.cam * 0 - GFX.groundY;                      // (after the lift: the camera's real height)
   GFX.above = GFX.on ? smooth(CLOUD_BASE + 250, CLOUD_TOP, y) : 0;
-  if (rain && GFX.above > 0.05) rain.visible = false;
+  rainDraw();          // (rainfall.js)
 }
 
 // ---------------------------------------------------------------- GPU particles
@@ -378,14 +379,15 @@ const PART = { N: 14000, next: 0, t: 0, lo: 1e9, hi: -1, scene: new THREE.Scene(
       '    }',
       '    float o = 1.0 - k, s = mix(aS.y, aS.z, 1.0 - o * o); if (aS.x > 2.2 && aS.x < 2.7) s = aS.y;',
       // dust hangs and settles, spray falls out of the air; both stay off the ground as they grow
-      '    if (aS.x > 4.9) { p.xz += uWind * age * 0.8; p.y += s * 0.4 + (aS.x < 6.0 ? 0.16 * age : -0.55 * age * age * o); }',
+      '    if (aS.x > 4.9 && aS.x < 6.95) { p.xz += uWind * age * 0.8; p.y += s * 0.4 + (aS.x < 6.0 ? 0.16 * age : -0.55 * age * age * o); }',
       // lit by your headlight and the nearest street lamps
       '    if (aS.x < 1.5 || aS.x > 3.5) { vec3 h = p - hP; float hd = length(h); vL = hC * smoothstep(0.86, 0.97, dot(h / max(hd, 0.01), hD)) / (1.0 + hd * hd * 0.02); for (int i = 0; i < 6; i++) { vec3 l = lP[i].xyz - p; vL += lC * lP[i].w / (dot(l, l) + 9.0); } }',
-      '    vec4 mv = viewMatrix * vec4(p, 1.0); vec2 q = position.xy;',
+      '    vec2 q = position.xy; if (aS.x > 6.95 && aS.x < 7.95) p.xz += q * s; vec4 mv = viewMatrix * vec4(p, 1.0);',
       '    if ((aS.x > 1.5 && aS.x < 2.7) || (aS.x > 3.5 && aS.x < 4.5)) {',                                                                                      // sparks stretch along their flight
-      '      vec3 vv = (viewMatrix * vec4(v, 0.0)).xyz; vec2 d = normalize(vv.xy + vec2(1e-4, 0.0)); float sp = length(vv.xy) * (aS.x > 3.5 ? 0.007 : 0.022);',
+      '      vec3 vv = (viewMatrix * vec4(v, 0.0)).xyz; vec2 d = normalize(vv.xy + vec2(1e-4, 0.0)); float sp = length(vv.xy) * (aS.x > 3.5 ? 0.007 : 0.017);',
       '      mv.xy += (d * q.x * (s + sp) + vec2(-d.y, d.x) * q.y * max(s, -mv.z * 0.0009));',
-      '    } else { float a = aS.w * 6.283 + (aS.w - 0.5) * age * 0.9, c = cos(a), n = sin(a); mv.xy += mat2(c, n, -n, c) * q * s; vQ = mat2(c, n, -n, c) * q; }',
+      '    } else if (aS.x > 6.95) { if (aS.x > 7.95) mv.xy += vec2(q.x, q.y + 0.9) * s; }',
+      '    else { float a = aS.w * 6.283 + (aS.w - 0.5) * age * 0.9, c = cos(a), n = sin(a); mv.xy += mat2(c, n, -n, c) * q * s; vQ = mat2(c, n, -n, c) * q; }',
       '    vZ = -mv.z; vK.w = s; gl_Position = projectionMatrix * mv;',
       '  }',
       '#include <logdepthbuf_vertex>', '}'].join('\n'),
@@ -397,13 +399,19 @@ const PART = { N: 14000, next: 0, t: 0, lo: 1e9, hi: -1, scene: new THREE.Scene(
       '#ifdef SOFT',
       // (drawn after the clouds and haze: tested against the scene by hand, fading out where it meets a surface)
       '  float sd = texture2D(tDepth, gl_FragCoord.xy / vec2(textureSize(tDepth, 0))).r; float sz = sd >= 0.9999999 ? 1.0e6 : exp2(sd * logK) - 1.0;',
-      '  soft *= (vK.y > 1.5 && vK.y < 2.7) || (vK.y > 3.5 && vK.y < 4.5) ? step(vZ, sz) : clamp((sz - vZ) / (0.15 + vK.w * 0.45), 0.0, 1.0);',
+      '  soft *= (vK.y > 1.5 && vK.y < 2.7) || (vK.y > 3.5 && vK.y < 4.5) ? step(vZ, sz) : vK.y > 6.95 ? step(vZ, sz * 1.006 + 0.03) : clamp((sz - vZ) / (0.15 + vK.w * 0.45), 0.0, 1.0);',
       '#endif',
       '  if (soft <= 0.0) discard;',
       '  float r = length(vQ), a = 0.0, keep = 1.0; vec3 c = vC;',
       '  if (vK.y > 2.8 && vK.y < 3.5) { float g = max(0.0, 1.0 - r); a = g * g * (1.0 - k); keep = 0.0; }',
       '  else if (vK.y > 3.5 && vK.y < 4.5) { float q = 1.0 - dot(vQ, vQ); if (q <= 0.0) discard; a = min(1.0, q * 3.0); c = vC * (ambC * (0.8 + 0.4 * vQ.y) + sunC * 0.7 + vL); }',
-      '  else if (vK.y > 1.5 && vK.y < 2.8) { a = (1.0 - vQ.x * vQ.x) * (1.0 - vQ.y * vQ.y) * min(1.0, (1.0 - k) * 2.0); keep = 0.0; }',
+      '  else if (vK.y > 6.95) {',
+      // a ring spreading on wet ground; the little crown a drop throws up
+      '    float e = 1.0 - k; if (vK.y < 7.95) { float w = (r - 0.8) / 0.13; a = exp(-w * w) * e * e * fract(vK.y); } else { float y = vQ.y * 0.5 + 0.5, w = (abs(vQ.x) - 0.12 - (0.3 + 0.5 * k) * y) / 0.2, m = vQ.x * 2.2; a = (exp(-w * w) * (0.55 - y * 0.35) + exp(-m * m - y * y * 7.0) * 0.8) * smoothstep(0.0, 0.1, y) * smoothstep(1.0, 0.8, y) * e * fract(vK.y); }',
+      '    c = vC * (hazeC * 1.05 + ambC * 0.4 + sunC * 0.25 + vL * 1.5);',
+      '  }',
+      // (a spark is brightest at its head and goes from yellow to red as it cools)
+      '  else if (vK.y > 1.5 && vK.y < 2.8) { a = (1.0 - vQ.x * vQ.x) * (1.0 - vQ.y * vQ.y) * (0.45 + 0.55 * vQ.x) * min(1.0, (1.0 - k) * 2.0); c = vC * mix(vec3(1.0, 1.15, 1.6), vec3(0.8, 0.42, 0.16), smoothstep(0.0, 0.9, k)); keep = 0.0; }',
       '  else {',
       '    vec2 nu = vQ * 0.24 + vK.z * vec2(7.3, 3.1); float n = texture2D(uNoise, nu + k * 0.03).g * 0.55 + texture2D(uNoise, nu * 0.32 - k * 0.012).r * 0.45;',
       '    if (vK.y > 4.9) { float n2 = texture2D(uNoise, nu * 2.6 + vK.z * 5.0 - k * 0.05).g; n = clamp(0.5 + (n * 0.6 + n2 * 0.4 - 0.5) * 1.9, 0.0, 1.0); soft *= mix(0.12, 1.0, smoothstep(1.0, 6.0, vZ)); }',          // (torn into wisps; thin right in front of the lens)
@@ -413,9 +421,10 @@ const PART = { N: 14000, next: 0, t: 0, lo: 1e9, hi: -1, scene: new THREE.Scene(
       '    if (vK.y > 4.9) { float dn = fract(vK.y), th = vK.y > 5.99 ? 1.0 : 0.5, fw = clamp(-sunV.z, 0.0, 1.0); fw *= fw; fw *= fw; a *= dn * min(1.0, k * 9.0) * (1.0 - k) * (1.0 - 0.3 * k); c = vC * (0.5 + 0.9 * n) * (ambC * 1.15 + sunC * (l * 0.72 + th * fw * 1.5) + vL); }',
       '    else if (vK.y < 0.5) { a *= min(1.0, k * 14.0) * (1.0 - k) * (1.0 - k * 0.4) * (vK.y > 0.1 ? 0.3 : 1.0); c = smoke; }',
       '    else {',
-      // burning: white-yellow, orange, red, then only smoke is left
-      '      float h = clamp(1.05 - k * 2.0 + (n - 0.5) * 2.2 - r * 0.25, 0.0, 1.0); vec3 fire = vC * vec3(1.9 * smoothstep(0.0, 0.4, h), 0.95 * smoothstep(0.1, 0.95, h) + 0.9 * smoothstep(0.86, 1.0, h), 0.30 * smoothstep(0.4, 1.0, h) + 1.3 * smoothstep(0.86, 1.0, h));',
-      '      c = smoke * (1.0 - h) + fire; keep = mix(0.95, 0.45, h); a *= smoothstep(0.0, 0.05, k) * smoothstep(1.0, 0.45, k);',
+      // burning: white-hot inside, orange, deep red where it cools, then only black smoke is left. Torn at two sizes
+      '      vec2 fu = nu * 2.3 + vec2(vK.z * 3.0, -k * 0.16); float f2 = texture2D(uNoise, fu).g, f3 = texture2D(uNoise, fu * 2.7 + f2 * 0.12).g, f = clamp(0.5 + (n * 0.42 + f2 * 0.36 + f3 * 0.22 - 0.5) * 2.4, 0.0, 1.0);',
+      '      float h = clamp(1.32 - k * 2.1 - r * 0.62 + (f - 0.5) * 1.35, 0.0, 1.0); vec3 fire = vC * (vec3(0.5, 0.05, 0.006) * smoothstep(0.05, 0.3, h) + vec3(1.35, 0.36, 0.035) * smoothstep(0.25, 0.6, h) + vec3(0.95, 0.85, 0.2) * smoothstep(0.55, 0.85, h) + vec3(0.6, 0.95, 0.85) * smoothstep(0.82, 1.0, h));',
+      '      a = smoothstep(1.0, 0.42, r + (f - 0.5) * 1.05) * smoothstep(1.0, 0.85, r); smoke *= 0.55 + 0.9 * f; c = smoke * (1.0 - smoothstep(0.05, 0.4, h)) + fire; keep = mix(0.97, 0.55, h); a *= smoothstep(0.0, 0.05, k) * smoothstep(1.0, 0.5, k);',
       '    }',
       '  }',
       '  a *= soft; float T = exp(-vZ * hazeK); if (keep > 0.5) c = mix(hazeC, c, T); else a *= T;',
@@ -427,7 +436,7 @@ const PART = { N: 14000, next: 0, t: 0, lo: 1e9, hi: -1, scene: new THREE.Scene(
 // on Ultra they're drawn after the air and the clouds; otherwise with the rest of the scene
 function partHome() {
   const home = GFX.on ? PART.scene : scene; if (PART.home === home) return;
-  PART.home = home; home.add(PART.mesh); PART.mat.defines = GFX.on ? { SOFT: 1 } : {}; PART.mat.needsUpdate = true;
+  PART.home = home; rainHome(); home.add(PART.mesh); PART.mat.defines = GFX.on ? { SOFT: 1 } : {}; PART.mat.needsUpdate = true;
 }
 // (x, y, z) as the game has it: y is height above the local ground
 function emit(kind, x, y, z, vx, vy, vz, life, s0, s1, r, g, b, drag = 1, ago = 0) {
@@ -458,19 +467,10 @@ function gpuSmoke(x, y, z, vx, vz, shade) {
   emit(0.2, x + rnd(0.15), y, z + rnd(0.15), vx * k + rnd(0.6), 0.5 + Math.random() * 0.8, vz * k + rnd(0.6), 1.3 + Math.random() * 0.9, 0.16, 0.7 + Math.random() * 0.5, s, s, s * 1.02, 1.5);
 }
 function gpuSparks(x, y, z, vx, vz, n) {
-  for (let k = 0; k < n; k++) { const h = 0.6 + Math.random() * 0.4; const low = y < 0.5; emit(low ? 2.5 : 2, x + rnd(0.12), y, z + rnd(0.12), vx * (0.5 + Math.random() * 0.8) + rnd(3), 0.4 + Math.random() ** 2 * 4.6, vz * (0.5 + Math.random() * 0.8) + rnd(3), 0.3 + Math.random() ** 2 * 1.1, 0.0065 + Math.random() * 0.006, low ? Math.max(0.01, y) : 0.004, 3.2 * h, 1.7 * h * h, 0.5 * h, 0.4); }
-  if (n > 8) emit(3, x, y + 0.15, z, 0, 0, 0, 0.12, 0.5, 0.9, 1.1, 0.68, 0.3, 1);
+  const f = y < 0.5 ? surfY(x, z) : 0; y = Math.max(y, f + 0.03); n = Math.round(n * 1.7); for (let k = 0; k < n; k++) { const h = 0.6 + Math.random() * 0.4; const low = y < 0.5; emit(low ? 2.5 : 2, x + rnd(0.12), y, z + rnd(0.12), vx * (0.5 + Math.random() * 0.8) + rnd(3), 0.4 + Math.random() ** 2 * 4.6, vz * (0.5 + Math.random() * 0.8) + rnd(3), 0.3 + Math.random() ** 2 * 1.1, 0.0024 + Math.random() ** 2 * 0.0042, low ? Math.max(0.01, y - f) : 0.004, 3.2 * h, 1.7 * h * h, 0.5 * h, 0.4); }
+  if (n > 13) emit(3, x, y + 0.12, z, 0, 0, 0, 0.09, 0.3, 0.55, 0.9, 0.55, 0.24, 1);
 }
-// an explosion: a flash, a fireball that burns down to black smoke, a shower of sparks. s = 1 is about 12 m across
-function gpuBlast(x, y, z, s = 1, vx = 0, vy = 0, vz = 0) {
-  emit(3, x, y, z, vx, vy, vz, 0.22, 20 * s, 34 * s, 3.4, 2.2, 1.2, 1);
-  for (let k = 0; k < 46; k++) {
-    const a = Math.random() * TAU, e = Math.acos(rnd(1)), v = (6 + Math.random() * 20) * s, sx = Math.sin(e) * Math.cos(a), sy = Math.cos(e), sz = Math.sin(e) * Math.sin(a);
-    emit(1, x + sx * 1.5 * s, y + sy * 1.5 * s, z + sz * 1.5 * s, vx + sx * v, vy + sy * v + 2 * s, vz + sz * v, 1.1 + Math.random() * 1.5, (1.4 + Math.random()) * s, (3.8 + Math.random() * 3.5) * s, 1, 0.62 + Math.random() * 0.2, 0.42, 2.4, -Math.random() * 0.08);
-  }
-  for (let k = 0; k < 22; k++) { const c = 0.05 + Math.random() * 0.09; emit(0, x + rnd(3 * s), y + rnd(2 * s), z + rnd(3 * s), vx * 0.7 + rnd(7 * s), vy * 0.7 + 2 + Math.random() * 5 * s, vz * 0.7 + rnd(7 * s), 4 + Math.random() * 4, 2 * s, (7 + Math.random() * 6) * s, c, c, c, 1.1, -0.25 - Math.random() * 0.4); }
-  for (let k = 0; k < 110; k++) { const v = (18 + Math.random() * 60) * Math.sqrt(s); const a = Math.random() * TAU, u = rnd(1), q = Math.sqrt(1 - u * u); emit(2, x, y, z, vx + q * Math.cos(a) * v, vy + u * v + 5, vz + q * Math.sin(a) * v, 0.6 + Math.random() * 1.5, 0.09 * s, 0.03 * s, 4, 1.9, 0.5, 0.9); }
-}
+// (explosions: impacts.js)
 
 // ---------------------------------------------------------------- 1. procedural forests
 // The streets plant real trees up close (map.js). Beyond them, every wood in the city and every green mountainside

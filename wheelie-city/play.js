@@ -647,11 +647,11 @@ function crash(reason, kind = 'wall', other = null, relSpeed) {
   const at = [S.x + fx * B.L * 0.7, S.y + 0.6, S.z + fz * B.L * 0.7];
   if (kind !== 'water') spawnDebris(at, [bvx * 0.4, bvz * 0.4], Math.round(6 + sev * 16), [rig.paint, rig.accent, carMats.copBlack]);
   if (kind === 'car' && other) {
-    spawnDebris([at[0], 1.0, at[2]], [bvx * 0.3, bvz * 0.3], Math.round(10 + sev * 14), [FX.glassMat], true);
     dentCar(other, S.x - other.x, S.z - other.z, 4 + sev * 12); other.hitT = 4; other.v = 0; other.rock = 0.06 + 0.06 * sev; { const mb = B.mass + 75, k = 1.1 * mb / (mb + unitMass(other)); shove(other, (bvx - Math.sin(other.yaw) * 0) * k, bvz * k, 0, side * sev * 0.4); } other.mode === 'free' || (other.next = null);
   }
   if (kind === 'water') { spawnSplash(S.x, S.z, 120); sfx.splash(); }
   else sfx.crash(kind, sev);
+  if (/hydrant/.test(reason)) hydrantHit(S.x + fx * B.L, S.z + fz * B.L, fx, fz, S.v);
   if (kind !== 'water' && kind !== 'loop') spawnSparks(at[0], 0.2, at[2], bvx * 0.5, bvz * 0.5, Math.round(20 + sev * 30));
   S.hitStop = reduceMotion ? 0 : 0.05 + 0.05 * sev;
   S.shake = reduceMotion ? 0 : 0.25 + 0.35 * sev;
@@ -753,18 +753,7 @@ function respawn() {
 
 // ---- effects: debris, sparks, splash, skid marks, screen flash
 const FX = {
-  debris: [], glassMat: new THREE.MeshStandardMaterial({ color: '#bfe8ff', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.7 }),
-  debrisGeo: [new THREE.BoxGeometry(0.12, 0.04, 0.09), new THREE.BoxGeometry(0.2, 0.03, 0.06), new THREE.TetrahedronGeometry(0.07), new THREE.BoxGeometry(0.06, 0.06, 0.06)],
 };
-for (let i = 0; i < 90; i++) { const m = new THREE.Mesh(FX.debrisGeo[i % 4], FX.glassMat); m.visible = false; m.castShadow = true; scene.add(m); FX.debris.push({ m, life: 0, v: [0, 0, 0], av: [0, 0, 0] }); }
-function makePoints(n, size, color) {
-  const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const p = new THREE.Points(g, new THREE.PointsMaterial({ size, vertexColors: true, transparent: true, depthWrite: false, blending: color === 'add' ? THREE.AdditiveBlending : THREE.NormalBlending }));
-  p.frustumCulled = false; scene.add(p);
-  return { p, pos, col, vel: new Float32Array(n * 3), life: new Float32Array(n), n, next: 0 };
-}
-FX.splash = makePoints(300, 0.16, 'normal');
 // (blood: blood.js)
 // your own wounds: the screen edges go red when you're hit, and stay tinted while you're badly hurt
 const hurtVeil = document.createElement('div'); hurtVeil.id = 'hurtVeil';
@@ -784,26 +773,8 @@ FX.skids = (() => {
 })();
 // Smoke and sparks live on the graphics card (gfx.js)
 function spawnSmoke(x, y, z, vx, vz, shade) { gpuSmoke(x, y, z, vx, vz, shade); }
-function spawnDebris(at, vel, n, mats, glass) {
-  for (let k = 0; k < n; k++) {
-    const p = FX.debris.find((x) => x.life <= 0) || FX.debris[Math.floor(Math.random() * FX.debris.length)];
-    p.m.material = mats[k % mats.length]; p.m.visible = true; p.m.scale.setScalar(glass ? 0.6 + Math.random() * 0.6 : 0.7 + Math.random());
-    p.m.position.set(at[0] + (Math.random() - 0.5) * 0.6, at[1] + Math.random() * 0.4, at[2] + (Math.random() - 0.5) * 0.6);
-    p.v = [vel[0] + (Math.random() - 0.5) * 7, 1.5 + Math.random() * (glass ? 4 : 5), vel[1] + (Math.random() - 0.5) * 7];
-    p.av = [(Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30];
-    p.life = 6 + Math.random() * 3;
-  }
-}
+// (debris, glass, splashes: impacts.js)
 function spawnSparks(x, y, z, vx, vz, n) { gpuSparks(x, y, z, vx, vz, n); }
-function spawnSplash(x, z, n) {
-  const F = FX.splash;
-  for (let k = 0; k < n; k++) {
-    const i = F.next = (F.next + 1) % F.n, a = Math.random() * TAU, r = Math.random() * 2.5;
-    F.pos.set([x + Math.cos(a) * r * 0.3, 0.1, z + Math.sin(a) * r * 0.3], i * 3);
-    F.vel.set([Math.cos(a) * r * 1.5, 3 + Math.random() * 6, Math.sin(a) * r * 1.5], i * 3);
-    F.life[i] = 0.8 + Math.random() * 0.8;
-  }
-}
 // (len: how far the tyre slid since the last one; w: how much wider than a bike's tyre)
 function addSkid(x, z, psi, y, len = 0.42, w = 1) {
   const F = FX.skids, m4 = new THREE.Matrix4(), e = 0.3, up = new THREE.Vector3(GH(x - e, z) - GH(x + e, z), 2 * e, GH(x, z - e) - GH(x, z + e)).normalize(),
@@ -813,44 +784,12 @@ function addSkid(x, z, psi, y, len = 0.42, w = 1) {
 }
 function updateFX(d) {
   updateParticles(d);
-  for (const p of FX.debris) {
-    if (p.life <= 0) continue;
-    p.life -= d;
-    p.v[1] -= G * d;
-    p.m.position.x += p.v[0] * d; p.m.position.y += p.v[1] * d; p.m.position.z += p.v[2] * d;
-    if (p.m.position.y < 0.08) { p.m.position.y = 0.08; p.v[1] = Math.abs(p.v[1]) * 0.3; p.v[0] *= 0.6; p.v[2] *= 0.6; p.av = p.av.map((a) => a * 0.5); }
-    p.m.rotation.x += p.av[0] * d; p.m.rotation.y += p.av[1] * d; p.m.rotation.z += p.av[2] * d;
-    if (p.life < 1) p.m.scale.multiplyScalar(Math.max(0.01, 1 - d * 2));
-    if (p.life <= 0) p.m.visible = false;
-  }
+  impactsFrame(d);
   updateHurtVeil(d); bloodFrame(d);
-  for (const [F, grav, hot] of [[FX.splash, 9, false]]) {
-    let any = false;
-    for (let i = 0; i < F.n; i++) {
-      if (F.life[i] <= 0) { if (F.pos[i * 3 + 1] > -50) { F.pos[i * 3 + 1] = -100; any = true; } continue; }
-      any = true;
-      F.life[i] -= d; F.vel[i * 3 + 1] -= grav * d;
-      F.pos[i * 3] += F.vel[i * 3] * d; F.pos[i * 3 + 1] += F.vel[i * 3 + 1] * d; F.pos[i * 3 + 2] += F.vel[i * 3 + 2] * d;
-      const fl = hot === 'blood' ? F.floor[i] : 0.02;
-      if (F.pos[i * 3 + 1] < fl) {
-        F.pos[i * 3 + 1] = fl;
-        if (hot === 'blood') {
-          // blood doesn't bounce: it lands, leaves a splat and stops
-          if (!F.landed[i]) { F.landed[i] = 1; if (Math.random() < 0.45) bloodSplat(F.pos[i * 3], fl, F.pos[i * 3 + 2], 0.05 + Math.random() * 0.13); }
-          F.vel[i * 3] = 0; F.vel[i * 3 + 1] = 0; F.vel[i * 3 + 2] = 0; F.life[i] = Math.min(F.life[i], 0.15);
-        } else { F.vel[i * 3 + 1] *= -0.3; F.vel[i * 3] *= 0.7; F.vel[i * 3 + 2] *= 0.7; }
-      }
-      const l = clamp(F.life[i] * 2, 0, 1);
-      if (hot === 'blood') F.col.set([0.35 + 0.15 * l, 0.01, 0.02], i * 3);
-      else F.col.set([0.85 * l + 0.1, 0.92 * l + 0.05, 1 * l], i * 3);
-    }
-    if (any) { F.p.geometry.attributes.position.needsUpdate = true; F.p.geometry.attributes.color.needsUpdate = true; }
-  }
 }
 function clearFX() {
-  for (const p of FX.debris) { p.life = 0; p.m.visible = false; }
+  impactsClear();
   bloodClear(); hurtV = 0;
-  for (const F of [FX.splash]) { F.life.fill(0); for (let i = 0; i < F.n; i++) F.pos[i * 3 + 1] = -100; F.p.geometry.attributes.position.needsUpdate = true; }
   FX.skids.im.count = 0; FX.skids.next = 0;
 }
 let flashV = 0;
@@ -1278,12 +1217,7 @@ function updateCamera(dt) {
   updateWorld();
   BEAM_YOU.value.set(S.x, S.z, FOOT.on ? 0 : 1);
   headlight.position.set(S.x + fx * 0.9, 1.0 + (S.y || 0), S.z + fz * 0.9); headlight.target.position.set(S.x + fx * 25, 0, S.z + fz * 25);
-  if (rain) {
-    rain.position.set(camera.position.x, 0, camera.position.z);
-    const pa = rain.geometry.attributes.position, arr = pa.array, fall = dt * 22;
-    for (let i = 0; i < arr.length; i += 6) { arr[i + 1] -= fall; arr[i + 4] -= fall; if (arr[i + 1] < 0) { arr[i + 1] += 30; arr[i + 4] += 30; } }
-    pa.needsUpdate = true;
-  }
+  rainFrame(dt);          // (rainfall.js)
   if (heli) copHeliLight();
   // flashing light from the nearest chasing cop, at night or dusk
   let near = null, nd = 60;
