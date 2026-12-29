@@ -303,11 +303,11 @@ function buildSkyline() {
     // flat roof
     try {
       const v2 = xs.map((x, i) => new THREE.Vector2(x, zs[i])), faces = THREE.ShapeUtils.triangulateShape(v2, []);
-      for (const f of faces) for (const i of f) gb.roof.push(xs[i], h, zs[i], cx, cz);
+      const rc = fac && style !== 'house' ? roofColour(b, new THREE.Color()) : { r: 0.32, g: 0.33, b: 0.34 }, ax = roofAxes(xs, zs, xs.length); for (const f of faces) for (const i of f) gb.roof.push(xs[i], h, zs[i], cx, cz, rc.r, rc.g, rc.b, ...roofUV(ax, xs[i], zs[i]));
     } catch { /* skip odd outlines */ }
   }
   for (const ch of chunks.values()) {
-   // (all the block's roofs together: they're all the same gravel)
+   // (all the block's roofs together, each in its own colour)
    const L = Object.entries(ch), last = L[L.length - 1][1]; let all = []; for (const [, gb] of L) all = all.concat(gb.roof), gb.roof = []; last.roof = all;
    for (const [style, gb] of L) {
     if (!gb.p.length && !gb.roof.length) continue;
@@ -324,7 +324,7 @@ function buildSkyline() {
     if (gb.roof.length) {
       if (!mats._roof) mats._roof = lodMaterial(MM.roof);
       const rp = [], rn = [], rc = [], rcol = [], ruv = [];
-      for (let i = 0; i < gb.roof.length; i += 5) { rp.push(gb.roof[i], gb.roof[i + 1], gb.roof[i + 2]); rn.push(0, 1, 0); rc.push(gb.roof[i + 3], gb.roof[i + 4]); rcol.push(0.32, 0.33, 0.34); ruv.push(gb.roof[i] / 6, gb.roof[i + 2] / 6); }
+      for (let i = 0; i < gb.roof.length; i += 10) { rp.push(gb.roof[i], gb.roof[i + 1], gb.roof[i + 2]); rn.push(0, 1, 0); rc.push(gb.roof[i + 3], gb.roof[i + 4]); rcol.push(gb.roof[i + 5], gb.roof[i + 6], gb.roof[i + 7]); ruv.push(gb.roof[i + 8], gb.roof[i + 9]); }
       const rg = new THREE.BufferGeometry();
       rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('normal', new THREE.Float32BufferAttribute(rn, 3));
       rg.setAttribute('aCtr', new THREE.Float32BufferAttribute(rc, 2)); rg.setAttribute('color', new THREE.Float32BufferAttribute(rcol, 3));

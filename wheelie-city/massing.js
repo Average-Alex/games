@@ -42,7 +42,7 @@ function massing(I) {
 }
 // everything above the first terrace, and the crown. W: the wall buffers, roof: the roof buffer, tiles: roof tiles
 function buildMass(W, roof, tiles, I, M, seed, rc) {
-  const { sgn, h, style, col, base, n } = I, T = M.tiers, par = col.clone().multiplyScalar(0.78), v2 = [], lid = (xs, zs, yAt, c, buf = roof, nr = null) => { v2.length = 0; for (let k = 0; k < n; k++) v2.push(new THREE.Vector2(xs[k], zs[k])); try { for (const f of THREE.ShapeUtils.triangulateShape(v2, [])) for (const k of f) buf.v(v2[k].x, yAt(v2[k].x, v2[k].y), v2[k].y, nr ? nr[0] : 0, nr ? nr[1] : 1, nr ? nr[2] : 0, c, v2[k].x / 6, v2[k].y / 6); } catch { /* an odd outline goes without */ } };
+  const { sgn, h, style, col, base, n } = I, T = M.tiers, par = col.clone().multiplyScalar(0.78), v2 = [], AX = roofAxes(I.xs, I.zs, n), lid = (xs, zs, yAt, c, buf = roof, nr = null) => { v2.length = 0; for (let k = 0; k < n; k++) v2.push(new THREE.Vector2(xs[k], zs[k])); try { for (const f of THREE.ShapeUtils.triangulateShape(v2, [])) for (const k of f) buf.v(v2[k].x, yAt(v2[k].x, v2[k].y), v2[k].y, nr ? nr[0] : 0, nr ? nr[1] : 1, nr ? nr[2] : 0, c, ...roofUV(AX, v2[k].x, v2[k].y)); } catch { /* an odd outline goes without */ } };
   const top = T[T.length - 1], a0 = hash2(I.b, 12, 5) * TAU, dx = Math.cos(a0), dz = Math.sin(a0); let lo = 1e9, hi = -1e9; if (M.slant) for (let k = 0; k < n; k++) { const t = top.xs[k] * dx + top.zs[k] * dz; lo = Math.min(lo, t); hi = Math.max(hi, t); }
   const crown = (x, z) => (M.slant ? h + M.slant * clamp((x * dx + z * dz - lo) / Math.max(1, hi - lo), 0, 1) : h);
   for (let i = 1; i < T.length; i++) {

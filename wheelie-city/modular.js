@@ -69,7 +69,8 @@ function buildParts(K, I) {
     if (escape_ && !escaped && L > 6.5 && clearOf(1.8)) {
       // an iron fire escape: a landing at each floor, stairs zigzagging between them, the last ladder stopping short of the street
       escaped = true; const i = Math.max(0, Math.round(L / 2 / bay) - 1), s0 = clamp(Math.ceil(p0 / bay) * bay - p0 + i * bay + 0.2, 0.3, L - 5.4), s1 = s0 + 4.8, top = Math.min(h - 2.4, base + flr * 10);
-      for (let y = base ? base : flr, f = 0; y < top; y += flr, f++) {
+      if (I.fits) { const ys = []; for (let y = base ? base : flr; y < top; y += flr) ys.push(y + 0.12); if (ys.length) fireEscape((kk, x, y, z, yaw, s = 1) => I.fits.push([kk, x, y, z, yaw, s, null]), F, s0, ys, flr); }          // (rooftops.js)
+      else for (let y = base ? base : flr, f = 0; y < top; y += flr, f++) {
         const Y = y + 0.1, P = (s, o, yy) => { const [x, z] = F(s, o); return [x, yy, z]; }, I0 = PART_COL.iron;
         K.box(F, s0, s1, 0, 1.15, Y, Y + 0.07, I0);
         for (const r of [0.5, 0.98]) K.box(F, s0, s1, 1.11, 1.15, Y + r, Y + r + 0.04, I0, false);

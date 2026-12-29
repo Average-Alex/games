@@ -456,8 +456,8 @@ function setupMapMaterials() {
   MM.tiles = low ? new THREE.MeshLambertMaterial({ map: TEX.rooftiles_c || null, vertexColors: true, side: THREE.DoubleSide })
     : surface(new THREE.MeshStandardMaterial({ map: TEX.rooftiles_c || null, normalMap: TEX.rooftiles_n || null, vertexColors: true, side: THREE.DoubleSide, roughness: 0.95, metalness: 0, envMapIntensity: 0.5 }), 'concrete', { t: 'rooftiles', uv: [2.2, 2.2], s: 2.2, flat: 1, n: 0, r: 0.6, v: 0.8, gum: 0.4, day: [1, 1.6] });
   // (flat roofs: pale gravel and old roofing felt, stained where the rain stands; much paler by day than by night)
-  MM.roof = low ? new THREE.MeshLambertMaterial({ map: TEX.roofgravel_c || null, color: '#a0a0a0', vertexColors: true, side: THREE.DoubleSide })
-    : solid('concrete', { vertexColors: true, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.5 }, { t: 'roofgravel', top: 1, s: 4, c: 0.9, v: 0.9, drip: 0.8, gum: 0.6, day: [0.12, 0.62] });
+  MM.roof = low ? new THREE.MeshLambertMaterial({ map: TEX.roofgravel_c || null, color: TEX.roofgravel_c ? new THREE.Color(3.4, 3.3, 3.1) : '#a0a0a0', vertexColors: true, side: THREE.DoubleSide })
+    : solid('concrete', { vertexColors: true, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.5 }, { t: 'roofgravel', top: 1, s: 4, c: 0.9, v: 0.9, drip: 0.8, gum: 0.6, day: [0.14, 1.25] }); roofMaterial(MM.roof);
   // facades: real photographed towers, and composed photo walls with windows for everything lower (world.js)
   const fm = facadeMaterials();
   MM.walls = fm.mats;
@@ -984,7 +984,7 @@ function* baseSteps(t) {
       for (let q = 1.5; q < L; q += 3) { const bi = buildingAt(ax + (bx - ax) * q / L, az + (bz - az) * q / L, 0); if (bi >= 0) overRoad.add(bi); }
     }
   }
-  const drawn = [], tags = facOn() ? new GeoBuf(true, true) : null, adB = facOn() ? new GeoBuf(false, true) : null; t.fits = null; if (adB) streetMats();
+  const drawn = [], tags = facOn() ? new GeoBuf(true, true) : null, adB = facOn() ? new GeoBuf(false, true) : null, skyB = facOn() ? new GeoBuf(false, true) : null; t.fits = null; if (adB) streetMats();
   for (const b of m.tBld.get(t.key) || []) { yield;
     if (m.bHide && m.bHide[b]) continue;      // replaced by a hand-built landmark (landmarks.js)
     if (overRoad.has(b) && m.bH[b] < 2.9) continue;                // (a booth or a low shelter in the road: not drawn)
@@ -1042,11 +1042,11 @@ function* baseSteps(t) {
       const uc = colDark.clone().multiplyScalar(0.6);
       for (const tri of under) for (const k of [tri[0], tri[2], tri[1]]) roof.v(v2[k].x, lift, v2[k].y, 0, -1, 0, uc, v2[k].x / 6, v2[k].y / 6);
     }
-    if (facOn()) { const I = { b, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, runs, base: Math.max(0, band), fronts, pitched, lift, dome: fl & 2, area: absA, cx, cz, obs: lineObs, h0, crown, flatTop: !(MS && (MS.slant || MS.peak)) }; fitBuilding(t.fits || (t.fits = []), tags, I); if (I.flatTop) roofPlant(W, roof, crown ? { ...I, xs: crown.xs, zs: crown.zs } : I, seed); if (MS) { buildRelief(W, roof, I, MS, seed); buildMass(W, roof, tiles, I, MS, seed, _msC.set('#8d8f90').multiplyScalar(0.8 + hash2(b, 4) * 0.35)); } }
-    if (kit) buildParts(kit, { b, fronts, ads: adB, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, pitched, lift, runs, base: Math.max(0, band), dome: fl & 2, area: absA, cx, cz, h0, crown, flatTop: !(MS && (MS.slant || MS.peak)) });          // the pieces that make a front of it (modular.js)
+    if (facOn()) { const I = { b, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, runs, base: Math.max(0, band), fronts, pitched, lift, dome: fl & 2, area: absA, cx, cz, obs: lineObs, h0, crown, flatTop: !(MS && (MS.slant || MS.peak)) }; fitBuilding(t.fits || (t.fits = []), tags, I); dressRoof((k, x, y, z, yaw, s = 1) => t.fits.push([k, x, y, z, yaw, s, null]), roof, skyB, W, I); if (I.flatTop) roofPlant(W, roof, crown ? { ...I, xs: crown.xs, zs: crown.zs } : I, seed); if (MS) { buildRelief(W, roof, I, MS, seed); buildMass(W, roof, tiles, I, MS, seed, roofColour(b, _msC)); } }
+    if (kit) buildParts(kit, { b, fronts, fits: t.fits, ads: adB, xs: bxs, zs: bzs, n, sgn, h, style, shop, col, pitched, lift, runs, base: Math.max(0, band), dome: fl & 2, area: absA, cx, cz, h0, crown, flatTop: !(MS && (MS.slant || MS.peak)) });          // the pieces that make a front of it (modular.js)
     // neon along the roof, round the tower, up its corners (neon.js)
     neonBuilding(neon, { b, xs: bxs, zs: bzs, n, sgn, h, h0, crown, style, area: absA, pitched, lift });
-    const rc = new THREE.Color(facOn() && style !== 'house' && style !== 'industrial' ? ['#8d8f90', '#b9b6ae', '#77736c', '#a39c90'][Math.floor(hash2(b, 9) * 4)] : style === 'house' ? (C.trees === 'palms' ? (hash2(b, 9) < 0.6 ? '#d0785a' : '#9a7a66') : (hash2(b, 9) < 0.5 ? '#70727a' : '#8a6a5c')) : style === 'industrial' ? '#c8ccd0' : '#a8aaac').multiplyScalar(0.8 + hash2(b, 4) * 0.35);
+    const rc = facOn() && style !== 'house' ? roofColour(b, new THREE.Color()) : new THREE.Color(style === 'house' ? (C.trees === 'palms' ? (hash2(b, 9) < 0.6 ? '#d0785a' : '#9a7a66') : (hash2(b, 9) < 0.5 ? '#70727a' : '#8a6a5c')) : style === 'industrial' ? '#c8ccd0' : '#a8aaac').multiplyScalar(0.8 + hash2(b, 4) * 0.35);
     if (pitched) {
       // the roof over the footprint's box along its longest wall, with eaves overhanging 40 cm all round; tiled, lit by
       // its real slope (so the sunny side is brighter than the shady one)
@@ -1080,12 +1080,12 @@ function* baseSteps(t) {
       // fascia boards under the eaves along the long sides
       for (const vv of [v0, v1]) { const a = P(u0, vv, yE), c = P(u1, vv, yE); roof.wall(a[0], a[2], c[0], c[2], yE - 0.18, yE, vx * (vv > vm ? 1 : -1), vz * (vv > vm ? 1 : -1), rc.clone().multiplyScalar(0.5), 0, 0.01, 0, 0.01); }
     } else {
-      v2.length = 0;
+      v2.length = 0; const AX = roofAxes(bxs, bzs, n);
       for (let k = 0; k < n; k++) v2.push(new THREE.Vector2(bxs[k], bzs[k]));
       let faces;
       try { faces = THREE.ShapeUtils.triangulateShape(v2, []); } catch { faces = []; }
-      if (!(MS && MS.tiers.length === 1 && (MS.slant || MS.peak))) for (const f of faces) for (const k of f) roof.v(v2[k].x, MS ? h0 : h, v2[k].y, 0, 1, 0, rc, v2[k].x / 6, v2[k].y / 6);
-      if (MS && MS.tiers.length > 1 && !MS.slant && !MS.peak) { v2.length = 0; for (let k = 0; k < n; k++) v2.push(new THREE.Vector2(crown.xs[k], crown.zs[k])); try { for (const f of THREE.ShapeUtils.triangulateShape(v2, [])) for (const k of f) roof.v(v2[k].x, h, v2[k].y, 0, 1, 0, rc, v2[k].x / 6, v2[k].y / 6); } catch { /* an odd outline goes without a lid */ } }
+      if (!(MS && MS.tiers.length === 1 && (MS.slant || MS.peak))) for (const f of faces) for (const k of f) roof.v(v2[k].x, MS ? h0 : h, v2[k].y, 0, 1, 0, rc, ...roofUV(AX, v2[k].x, v2[k].y));
+      if (MS && MS.tiers.length > 1 && !MS.slant && !MS.peak) { v2.length = 0; for (let k = 0; k < n; k++) v2.push(new THREE.Vector2(crown.xs[k], crown.zs[k])); try { for (const f of THREE.ShapeUtils.triangulateShape(v2, [])) for (const k of f) roof.v(v2[k].x, h, v2[k].y, 0, 1, 0, rc, ...roofUV(AX, v2[k].x, v2[k].y)); } catch { /* an odd outline goes without a lid */ } }
       // rooftop plant on bigger flat roofs: lift housing, AC units
       if (absA > 250 && style !== 'house' && !(fl & 2) && insideBuilding(b, cx, cz, 0) && !(facOn() && h > 45) && !(MS && (MS.peak || MS.slant || (MS.tiers.length > 1 && !inOutline(crown.xs, crown.zs, cx, cz))))) {
         const ang = Math.atan2(bzs[1] - bzs[0], bxs[1] - bxs[0]), rcol = facOn() ? col.clone().multiplyScalar(0.8) : new THREE.Color('#9a9c9e'), hd = 3 + hash2(b, 52) * 3, hw = 4 + hash2(b, 51) * 3;
@@ -1138,7 +1138,7 @@ function* baseSteps(t) {
   }
   for (const st of STY) if (!W[st].empty) addMesh(W[st].build(), MM.walls[st], { cast: true });
   yield; if (!roof.empty) addMesh(roof.build(), MM.roof, { cast: true });
-  if (tags && !tags.empty) addMesh(tags.build(), fitTagMat()); if (adB && !adB.empty) addMesh(adB.build(), STREET.ad); if (t.fits) t.fits = streetKept(t.fits); FITS.dirty = true;
+  if (tags && !tags.empty) addMesh(tags.build(), fitTagMat()); if (adB && !adB.empty) addMesh(adB.build(), STREET.ad); if (skyB && !skyB.empty) addMesh(skyB.build(), roofGlassMat()); if (t.fits) t.fits = streetKept(t.fits); FITS.dirty = true;
   yield; if (!tiles.empty) addMesh(tiles.build(), MM.tiles, { cast: true });
   // shop and neon signs are one draw each: only shown on the tiles near you (updateTiles), unreadable further out
   const near = new THREE.Group(); g.add(near); neonFronts(neon, t); neonMeshes(neon, t, g, near, disp);
