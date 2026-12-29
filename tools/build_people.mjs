@@ -120,10 +120,15 @@ for (const [file, sex, role] of WHO) {
 // name in the game: [file after m_ or f_, seconds to keep (0 all), frames a second, speed it should match (m/s, 0 stands still)]
 const G = 1.3, MOVES = {
   Idle_Loop: [['idle_neutral_01', 0, 12], ['idle_neutral_02', 0, 12], ['idle_neutral_03', 14, 12], ['idle_look_around_01', 0, 15], ['idle_breathe_01', 0, 15]],
-  Walk_Loop: [['walk_neutral', 0, 30, G], ['walk_neutral_01', 0, 30, G], ['walk_neutral_02', 0, 30, G]],
+  Walk_Loop: [['walk_neutral', 0, 30, G], ['walk_neutral_01', 0, 30, G], ['walk_neutral_02', 0, 30, G], ['walk_neutral_03', 0, 30, G], ['walk_stroll_01', 0, 30, G], [['walk_cool_01', 'walk_self-assured'], 0, 30, G], [['walk_cool_02', 'walk_neutral_04'], 0, 30, G]],
   Walk_Formal_Loop: [['walk_slow_01', 0, 30, G]], Jog_Fwd_Loop: [['run_slow_01', 0, 30, 3.2], ['run_neutral_01', 0, 30, 3.2]], Sprint_Loop: [['run_fast_01', 0, 30, 6.2]],
-  Idle_Talking_Loop: [['gestic_talk_neutral_01', 14, 15], ['gestic_talk_relaxed_01', 14, 15], ['gestic_talk_excited_01', 14, 15]], Listen_Loop: [['gestic_listen_neutral_01', 12, 12]],
+  Idle_Talking_Loop: [['gestic_talk_neutral_01', 14, 15], ['gestic_talk_relaxed_01', 14, 15], ['gestic_talk_excited_01', 14, 15], ['gestic_talk_neutral_02', 14, 15], ['gestic_talk_relaxed_02', 14, 15]], Listen_Loop: [['gestic_listen_neutral_01', 12, 12], ['gestic_listen_neutral_02', 12, 12], ['gestic_listen_neutral_03', 12, 12]],
   Phone_Loop: [['cell_phone_talk_01', 14, 12]], Text_Loop: [['cell_phone_textmessage', 12, 12]], Dance_Loop: [['dancing_neutral', 14, 20], ['dancing_cool', 14, 20]], Cheer_Loop: [['cheer_01', 8, 20]],
+  // (standing about with nothing to do: a hand to the face or hair, a stretch, a look at the nails)
+  Wait_Loop: [['idle_waiting_01', 14, 12], [['idle_waiting_02', 'idle_finger nail_01'], 14, 12], ['idle_touch_face_01', 0, 15], ['idle_touch_hair_01', 0, 15], ['idle_nervous_01', 14, 12], ['idle_neutral_05', 14, 12], ['idle_neutral_07', 14, 12], ['idle_look_around_02', 0, 15], ['idle_shake_leg_01', 0, 15], ['idle_scratch_head_01', 0, 15]],
+  Walk_Fast_Loop: [['walk_fast_01', 0, 30, 1.8], ['walk_fast_02', 0, 30, 1.8]],
+  Drink_Loop: [['drink_idle', 14, 12], ['drink_drinking', 14, 12]], Bag_Loop: [[['hold_bag_idle', 'hold_bag_idle_01'], 12, 12]], Umbrella_Loop: [['umbrella_idle_01', 12, 12]], Photo_Loop: [['take_picture', 12, 15]],
+  Laugh_Loop: [['gestic_laugh_low', 10, 15]], Angry_Loop: [['idle_angry_01', 10, 12]], Clap_Loop: [['claphands_01', 6, 20]], Sit_Loop: [['sit_chair_idle_neutral_01', 14, 12], ['sit_chair_idle_neutral_02', 14, 12]],
 };
 const mParts = {}, clips = [];
 function store(name, sex, variant, dur, fps, frames, extra = {}) {      // frames: [{ q: [Quaternion per MOVING bone], p: Vector3 (hips, as a share of hip height) }]
@@ -135,7 +140,8 @@ const locals = (W) => MOVING.map((i) => (PAR[i] < 0 ? W[i].clone() : W[PAR[i]].c
 // closing a hand: each finger bone turns about the line of the knuckles, seen from its own side
 const curlAxis = (sex, n) => { const R = REF[sex], s = n.slice(-1), k = R.P[BI['f4a_' + s]].clone().sub(R.P[BI['f1a_' + s]]).normalize(); if (s === 'r') k.negate(); return k.applyQuaternion(R.W[BI[n]].clone().invert()); };
 const fingers = {}, curl = {}; for (const sex of ['m', 'f']) curl[sex] = Object.fromEntries(BONES.filter((b) => /^f[1-4]/.test(b[0])).map((b) => [b[0], curlAxis(sex, b[0]).toArray().map((x) => +x.toFixed(4))]));
-for (const sex of ['m', 'f']) for (const [name, list] of Object.entries(MOVES)) list.forEach(([f, keep, fps, speed], variant) => {
+for (const sex of ['m', 'f']) for (const [name, list] of Object.entries(MOVES)) list.forEach(([ff, keep, fps, speed], variant) => {
+  const f = Array.isArray(ff) ? ff[sex === 'm' ? 0 : 1] : ff;       // ([men, women] where the library has different ones)
   let file = `${sex}_${f}.max`, from = sex; if (!fs.existsSync(path.join(SRC, file + '.fbx'))) { from = sex === 'm' ? 'f' : 'm'; file = `${from}_${f}.max`; if (!fs.existsSync(path.join(SRC, file + '.fbx'))) { console.log('missing', f); return; } }
   const o = fbx(file), B = byPlain(o), src = BONES.map((b) => B[b[2]]), clip = o.animations[0], mixer = new THREE.AnimationMixer(o), act = mixer.clipAction(clip); act.play();
   const root = clip.tracks.find((t) => /^Bip0\d\.position/.test(t.name)), hip = REF[from].hip, len = keep && keep < clip.duration ? keep : clip.duration, nf = Math.max(2, Math.round(len * fps) + 1), blend = keep && keep < clip.duration ? Math.round(fps * 0.8) : 0;

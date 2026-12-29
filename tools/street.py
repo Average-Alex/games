@@ -11,7 +11,9 @@ SEAT = 'modular_street_seating'; POLE = 'modular_electricity_poles'
 PICK = {
     'hydrant': ('fire_hydrant', r'(?!.*aged)', []), 'hydrant_old': ('fire_hydrant', r'.*aged', []),
     'can': ('metal_trash_can', r'(?!.*rust)', []), 'can_rust': ('metal_trash_can', r'.*rust', []),
-    'bench': (SEAT, r'crossbar|legs_single|legs_double|suspended_support_01|back_support|arm_rest|seat$|seat_back', []),
+    # (a kit of parts laid out side by side: moved together here into one bench, legs and arms at both ends; 'x~2' is a second x, turned round)
+    'bench': (SEAT, r'(crossbar|legs_single(~2)?|suspended_support_01|back_support_[rl]|arm_rest_01(~2)?|seat|seat_back)$',
+              [('legs_single', [-2.172, 0, 0]), ('legs_single~2', [-0.148, 0, 0]), ('arm_rest_01', [-2.14, 0.45, 0]), ('arm_rest_01~2', [-0.18, 0.45, 0]), ('suspended_support_01', [-1.16, 0.45, 0])]),
     'pole_a': (POLE, r'preset_01_(?!fastener)', []), 'pole_b': (POLE, r'preset_02_', []), 'pole_c': (POLE, r'preset_03_', []),
     'fence': ('modular_chainlink_fence', r'modular_chainlink_fence_double|modular_chainlink_fence_post$', [('modular_chainlink_fence_post', [-1.98, 0, 0])]),
     'bag': ('trashbag', None, []), 'tyre': ('old_tyre', None, []), 'box': ('cardboard_box_01', None, []), 'crate': ('wooden_crate_02', None, []), 'milk': ('plastic_crate_02', None, []),
@@ -25,6 +27,9 @@ for name, (model, pat, move) in PICK.items():
         for x in g.get(k, []):
             if 'uri' in x: x['uri'] = os.path.relpath(os.path.join(SRC, model, x['uri']), d).replace('\\', '/')
     top = g['scenes'][g.get('scene', 0)]['nodes']
+    for part, _ in move:
+        if part.endswith('~2'):
+            n = dict(next(n for n in g['nodes'] if n['name'] == part[:-2])); n.update(name=part, rotation=[0, 1, 0, 0]); g['nodes'].append(n); top = top + [len(g['nodes']) - 1]
     if pat: top = [i for i in top if re.match(pat, g['nodes'][i]['name'])]
     for part, at in move: next(n for n in g['nodes'] if n['name'] == part)['translation'] = at
     if name == 'shrub': top = top[:3]

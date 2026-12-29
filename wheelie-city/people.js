@@ -257,7 +257,7 @@ function twoBoneIK(a, b, c, target, pole) {
 function attachRiderModel(r) {
   if (!r || r.model || !PEOPLE.ready || !r.mk) return;
   // dressed from the wardrobe (wardrobe.js), hair under the helmet
-  const look = typeof LOOK !== 'undefined' ? Object.assign({}, LOOK, { hair: 'none', beard: false }) : { sex: 'male', tone: 1, hair: 'none', top: 'long', topCol: riderLook.jersey, legs: 'trousers', legsCol: riderLook.pants, shoes: '#e8e8e4', hairCol: '#222' };
+  const look = typeof LOOK !== 'undefined' ? Object.assign({}, LOOK, { hair: 'none', beard: false, ride: true }) : { sex: 'male', tone: 1, hair: 'none', top: 'long', topCol: riderLook.jersey, legs: 'trousers', legsCol: riderLook.pants, shoes: '#e8e8e4', hairCol: '#222' };
   const fig = makeFigure(look); if (!fig) return;
   const root = fig.root;
   root.traverse((o) => { if (o.isSkinnedMesh && /eye|brow/i.test(o.name + (o.material && o.material.name))) o.visible = false; });

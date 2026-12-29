@@ -87,7 +87,7 @@ function buildStreet(t, g, disp, segs, obs) {
         });
         if (busy) each(58, side > 0 ? 14 : 42, (s, n) => {
           if (hash2(e, n, side + 530) > 0.34) return; const p = streetPoint(e, s, side, 2.3); if (!streetFree(p, e, 0.7) || !clear(p.x, p.z, 1.2)) return;
-          put('bench', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz)); obs.push([p.x - p.tx * 0.95, p.z - p.tz * 0.95, p.x + p.tx * 0.95, p.z + p.tz * 0.95, 'Hit a bench', 0.25]);
+          put('bench', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz)); seatAdd(p.x, p.z, Math.atan2(-p.nx, -p.nz), CURB); obs.push([p.x - p.tx * 0.95, p.z - p.tz * 0.95, p.x + p.tx * 0.95, p.z + p.tz * 0.95, 'Hit a bench', 0.25]);
         });
         each(130, side > 0 ? 27 : 92, (s, n) => { if (hash2(e, n, side + 540) > 0.4) return; const p = streetPoint(e, s, side, 2.35); if (!streetFree(p, e, 0.35) || !clear(p.x, p.z, 0.8)) return; put('cabinet', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz)); obs.push([p.x, p.z, 0.3, 'Hit a power box']); });
         // wire fences round the yards of the industrial parts, with gaps to get in by
@@ -111,7 +111,7 @@ function buildStreet(t, g, disp, segs, obs) {
       for (const side of [-1, 1]) each(44, side > 0 ? 8 : 30, (s, n) => {
         const h = hash2(e, n, side + 570); if (h > 0.4) return; const far = h < 0.09, p = streetPoint(e, s, side, far ? 3.4 : 0.8); const land = landAt(p.x, p.z); if ((land !== 2 && land !== 4) || !streetFree(p, e, far ? 1.7 : 0.6) || !clear(p.x, p.z, far ? 2 : 1.1)) return;
         const yaw = Math.atan2(-p.nx, -p.nz); if (far) { put('picnic', p.x, 0, p.z, yaw + 1.57); obs.push([p.x, p.z, 1.0, 'Hit a picnic table']); return; }
-        put('bench', p.x, 0, p.z, yaw); obs.push([p.x - p.tx * 0.95, p.z - p.tz * 0.95, p.x + p.tx * 0.95, p.z + p.tz * 0.95, 'Hit a bench', 0.25]);
+        put('bench', p.x, 0, p.z, yaw); seatAdd(p.x, p.z, yaw, 0.03); obs.push([p.x - p.tx * 0.95, p.z - p.tz * 0.95, p.x + p.tx * 0.95, p.z + p.tz * 0.95, 'Hit a bench', 0.25]);
         if (h < 0.24) { const q = streetPoint(e, s + 1.9, side, 0.8); if (clear(q.x, q.z, 0.4)) put('can', q.x, 0, q.z, h * 90); }
       });
     } else if (R.hwy && (cls === 0 || cls === 1) && cityKey !== 'van') each(240, 60 + hash2(e, 580) * 90, (s, n) => {

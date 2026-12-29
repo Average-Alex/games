@@ -45,6 +45,9 @@ Car model credits (also on the start screen). Both are [CC BY 4.0](https://creat
 - 44 realistic people with skeletons (`FOLK`): pedestrians, office and shop workers, police, children, and you. They have their own faces, hair and clothes, and most outfits are recoloured (`folkMat`), so a crowd repeats less.
 - Motion capture for standing, walking, running, talking, phoning, texting, dancing and cheering. `folkAlive` adds blinking, eyes and heads that follow you, and moving jaws.
 - Limp bodies in crashes and when somebody is knocked down: `ragStart`, `ragStep`, `ragEnd`. Looks only; where a body ends up is still decided by the crash code.
+- **Hands and habits** (`carry.js`): coffees, shopping bags, phones (texting, calling, filming a crash) and umbrellas when it rains. The arm that holds something takes its pose from a recorded movement while the rest of the body walks. People standing about wait, fidget, sip and check their phones, changing every few seconds; friends stop and talk face to face; some sit on benches. Everyone walks at the speed their own walk was recorded at.
+- **Skin, cloth and builds** (`folkMat`): light reddens where it leaves the skin, cloth shows its threads up close, and bodies are slim, average or heavy.
+- **You**: a long-sleeved top has contrast sleeves with piping, and on the bike you also get gloves and knee panels.
 - Three levels of detail. Low loads 12 people, Medium 20, High 32, Ultra all; most of them load while you play.
 - If they can't load, the old simple people come back.
 - Files are in `wheelie-city/assets/people/rb/`. To rebuild: `python -I tools/build_people_textures.py <download folder> <work folder>`, then `node tools/build_people.mjs <download folder> <work folder> <node_modules with three 0.128 and fflate> <node_modules with meshoptimizer>`. `tools/people.json` lists who is used.

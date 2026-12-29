@@ -59,13 +59,14 @@ function crowdStep(p, d) {
   const T = clamp(w, Math.min(lo, 0), Math.max(hi, 0)); p.dodge += clamp((T - p.dodge) * Math.min(1, d * 2.6), -1.1 * d, 1.1 * d); p.lat = lerp(p.lat || 0, (p.dodge - t0) / Math.max(d, 1e-4), Math.min(1, d * 8));
 }
 // two friends side by side
-function mateFollow(p) {
+function mateFollow(p, d = 0) {
   const q = p.mate; if (!walker(q) || q.kid) { p.mate = null; p.idle = 0; return false; }
-  const o = q.off + (q.off - MAP.eHW[q.e] > 1.45 || RC[MAP.eCls[q.e]].path ? -0.72 : 0.72); p.e = q.e; p.s = q.s; p.dir = q.dir; p.side = q.side; p.off = o; p.dodge = q.dodge; p.jx = q.jx; p.jz = q.jz; p.lat = q.lat; p.idle = q.idle; p.v = q.v; p.slow = q.slow; return true;
+  const o = q.off + (q.off - MAP.eHW[q.e] > 1.45 || RC[MAP.eCls[q.e]].path ? -0.72 : 0.72); p.e = q.e; p.s = q.s; p.dir = q.dir; p.side = q.side; p.off = o; p.dodge = q.dodge; p.jx = q.jx; p.jz = q.jz; p.lat = q.lat; p.idle = q.idle; p.v = q.v; p.slow = q.slow;
+  if (p.model && p.model.folk) { const s = chatStep(p, q, d); p.off = lerp(o, q.off, s); if (q.watch && !p.watch) { p.watch = q.watch; p.pose = 'stand'; } } return true;
 }
 function maybeMate(p) {
   if (p.kid || p.child || RC[MAP.eCls[p.e]].path || Math.random() > 0.34) return;
   const q = peds.find((o) => !o.on && !o.kid); if (!q || q.model && q.model.age === 'old') return;
-  Object.assign(q, { on: true, kid: false, hp: 100, bleedT: 0, hits: 0, knock: null, dead: false, flee: null, robbed: false, stagger: 0, watch: null, busy: '', dance: false, pose: 'text', mate: p, e: p.e, s: p.s }); p.busy = '';
+  Object.assign(q, { on: true, kid: false, hp: 100, bleedT: 0, hits: 0, knock: null, dead: false, flee: null, robbed: false, stagger: 0, watch: null, busy: '', dance: false, pose: 'text', mate: p, e: p.e, s: p.s }); p.busy = ''; q.chat = p.chat = null; q.seat = null; if (q.model && q.model.folk) { carryPick(q); if (/text|call/.test(q.has || '')) q.has = q.model.folk.hold = null; }
   if (typeof rollTemper === 'function') rollTemper(q); mateFollow(q); pedPlace(q); q.g.visible = true; q.g.position.set(q.x, CURB, q.z); q.g.rotation.set(0, q.yaw, 0);
 }

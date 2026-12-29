@@ -80,6 +80,7 @@ function spawnPed(p) {
   if (p.model && p.model.folk && p.model.folk.rag) { p.model.folk.rag = null; p.model.cur = p.model.curA = null; }
   p.hp = 100; p.bleedT = 0; p.hits = 0;          // (a fresh person each time the slot is reused)
   if (typeof rollTemper === 'function') rollTemper(p);   // scared, tough, a knife, a gun (fight.js)
+  p.seat = null; if (Math.random() < 0.16 && seatTake(p)) return true;       // (on a bench: carry.js)
   for (let tries = 0; tries < 10; tries++) {
     const a = Math.random() * TAU, d = 30 + Math.random() * 110, x = S.x + Math.sin(a) * d, z = S.z + Math.cos(a) * d;
     const q = roadQuery(x, z, 30, pedEdge); if (q.e < 0) continue;
@@ -90,10 +91,11 @@ function spawnPed(p) {
       dance: idle && Math.random() < (C.night ? 0.12 : 0.03), hp: 100, dead: false, flee: null, robbed: false, stagger: 0, mate: null, jx: 0, jz: 0, want: 0, slow: 1, lat: 0 });
     p.off = R.path ? (Math.random() - 0.5) * 1.2 : MAP.eHW[q.e] + 1.0 + Math.random() * 1.0;
     if (p.model && p.model.age === 'old') p.v = 0.6 + Math.random() * 0.35;
+    p.chat = null; carryPick(p);
     pedPlace(p);
     if (buildingAt(p.x, p.z, 0.3) >= 0 || hitAt(p.x, p.z, 0.3)) continue;
     p.g.visible = true; p.g.position.set(p.x, p.off > 1.5 ? CURB : 0.03, p.z); p.g.rotation.set(0, p.yaw, 0);
-    if (!idle) maybeMate(p);
+    if (!idle || Math.random() < 0.6) maybeMate(p);
     return true;
   }
   return false;
@@ -126,6 +128,8 @@ function updatePeds(d) {
     // fighting you (fight.js), or at work by an aircraft
     if (p.fight && !p.knock) { fightStep(p, d, dist); continue; }
     if (p.post && !p.knock && !p.flee) { postStep(p, d, dist); continue; }
+    if (p.seat && (p.knock || p.flee)) { p.seat.who = null; p.seat = null; }
+    if (p.seat) { seatStep(p, d, dist); continue; }
     if (p.flee && !p.knock) { fleeStep(p, d, dist); continue; }
     if (p.knock) {
       // knocked flying: tumble, land, lie there a moment, get up angry
@@ -165,7 +169,7 @@ function updatePeds(d) {
     // (round a corner: what's left of the way over to the new pavement, walked off at their own pace)
     if (p.jx || p.jz) { const j = Math.hypot(p.jx, p.jz), k = Math.max(0, j - p.v * 1.15 * d) / j; p.wx = -p.jx / j * p.v * 1.2; p.wz = -p.jz / j * p.v * 1.2; p.jx *= k; p.jz *= k; if (j < 0.1) p.jx = p.jz = p.wx = p.wz = 0; }
     if (p.parent) kidFollow(p);
-    else if (p.mate && mateFollow(p)) { /* beside their friend */ }
+    else if (p.mate && mateFollow(p, d)) { /* beside their friend */ }
     else if (p.idle > 0) p.idle -= d;
     else if (!(p.leapT > 0)) {
       p.s += p.v * (p.slow || 1) * p.dir * d * (p.jx || p.jz ? 0.35 : 1);
@@ -196,13 +200,14 @@ function updatePeds(d) {
     const sw = walking ? Math.sin(p.phase) : 0, amp = 0.38 + p.v * 0.14;
     if (p.model) {
       // real animation clips: walking (brisk walkers jog), standing about, chatting on the phone, and the odd dancer
-      const m = p.model;
-      if (walking) personPlay(m, leap ? 'Jog_Fwd_Loop' : p.v > 1.55 ? 'Jog_Fwd_Loop' : p.busy === 'phone' ? 'Walk_Formal_Loop' : 'Walk_Loop', 0.3, (leap ? 1.35 : p.v > 1.55 ? p.v / 3.2 : p.v / 1.3) / (m.stride || m.size || 1));
-      else personPlay(m, p.pose === 'phone' ? (m.folk ? 'Phone_Loop' : 'Idle_Talking_Loop') : p.pose === 'text' ? (m.folk ? 'Text_Loop' : 'Idle_Talking_Loop') : p.watch && m.folk && S.theta > 0.3 ? 'Cheer_Loop' : p.dance ? 'Dance_Loop' : 'Idle_Loop', 0.4, 1);
+      const m = p.model; if (m.folk) { if (walking && m.folk.hold === 'film') m.folk.hold = p.has || null; carryWeather(p); }
+      if (walking) personPlay(m, leap ? 'Jog_Fwd_Loop' : p.v / (m.stride || 1) > 1.55 ? (m.folk ? 'Walk_Fast_Loop' : 'Jog_Fwd_Loop') : p.busy === 'phone' && !m.folk ? 'Walk_Formal_Loop' : 'Walk_Loop', 0.3, (leap ? 1.35 : p.v / (m.stride || 1) > 1.55 ? p.v / (m.folk ? 1.8 : 3.2) : p.v * (p.slow || 1) / 1.3) / (m.stride || m.size || 1));
+      else if (m.folk) personPlay(m, standAct(p, d), 0.45, 1);
+      else personPlay(m, p.pose === 'phone' || p.pose === 'text' ? 'Idle_Talking_Loop' : p.dance ? 'Dance_Loop' : 'Idle_Loop', 0.4, 1);
       // animate the ones near you every frame, the far ones less often
       p.animT = (p.animT || 0) + d;
       if (dist < 70 || p.animT > 0.1) { m.mixer.update(p.animT); p.animT = 0; }
-      if (!walking && p.watch) p.yaw = Math.atan2(p.watch[0] - p.x, p.watch[1] - p.z);
+      if (!walking && p.watch) p.yaw = Math.atan2(p.watch[0] - p.x, p.watch[1] - p.z); else if (!walking && p.chat) p.yaw = Math.atan2(p.chat.x - p.x, p.chat.z - p.z);
       p.body.rotation.set(0, 0, 0);
       p.g.position.set(p.x, p.off > 1.5 ? CURB : 0.03, p.z);
     } else if (walking) {

@@ -805,7 +805,7 @@ function* baseSteps(t) {
   };
   const colGutter = new THREE.Color(C.walk).lerp(new THREE.Color(C.concrete), 0.55), colStone = new THREE.Color(C.walk).multiplyScalar(1.15), colZone = { la: '#8e2f27', miami: '#b98f26', van: '#b08a2c', vegas: '#8e2f27', nyc: '' }[cityKey]
   const colCurb = new THREE.Color(C.walk).multiplyScalar(1.08);
-  const colRoad = new THREE.Color(C.road), colConc = new THREE.Color(C.concrete), colWalk = new THREE.Color(C.walk), colPath = new THREE.Color(C.path), colPlaza = new THREE.Color(C.walk).lerp(new THREE.Color('#ffffff'), 0.1);
+  const colRoad = new THREE.Color(C.road), colConc = new THREE.Color(C.concrete), colWalk = new THREE.Color(C.walk), colPath = new THREE.Color(C.path), colPlaza = new THREE.Color(C.walk).multiplyScalar(cityKey === 'nyc' ? 0.5 : 0.75);       // (laid stone, no paler than the pavement beside it)
   const concreteHwy = cityKey === 'la' || cityKey === 'vegas';
   const segs = m.tSeg.get(t.key) || [];
   for (const i of segs) { yield;
