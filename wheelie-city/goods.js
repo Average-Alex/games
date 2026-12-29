@@ -26,11 +26,13 @@ function goodsGeo() {
   const can = L([[0.001, 0, 2], [0.44, 0, 2], [0.49, 0.03, 2], [0.5, 0.05, 2], [0.5, 0.05, 0], [0.5, 0.94, 0], [0.5, 0.94, 2], [0.46, 0.985, 2], [0.45, 1, 2], [0.42, 0.975, 2], [0.001, 0.975, 2]]);
   const bottle = L([[0.001, 0, 3], [0.46, 0, 3], [0.5, 0.03, 3], [0.5, 0.18, 3], [0.503, 0.18, 0], [0.503, 0.5, 0], [0.5, 0.5, 3], [0.5, 0.6, 3], [0.42, 0.7, 3], [0.24, 0.8, 3], [0.18, 0.86, 3], [0.18, 0.9, 3], [0.21, 0.9, 2], [0.21, 0.99, 2], [0.18, 1, 2], [0.001, 1, 2]]);
   can.translate(0, -0.5, 0); bottle.translate(0, -0.5, 0);
+  // (the same, plainer: for the ones you see through a shop window from out in the street)
+  const canL = L([[0.47, 0, 2], [0.5, 0.05, 2], [0.5, 0.05, 0], [0.5, 0.94, 0], [0.5, 0.94, 2], [0.45, 1, 2], [0.001, 0.98, 2]], 9), bottleL = L([[0.47, 0, 3], [0.5, 0.18, 3], [0.503, 0.18, 0], [0.503, 0.5, 0], [0.5, 0.5, 3], [0.5, 0.6, 3], [0.24, 0.8, 3], [0.18, 0.9, 3], [0.21, 0.9, 2], [0.2, 1, 2], [0.001, 1, 2]], 9); canL.translate(0, -0.5, 0); bottleL.translate(0, -0.5, 0);
   // a bag: two sheets sealed top and bottom, blown out in the middle
-  const bag = (() => { const P = [], U = [], n = 9, f = (i, j, s) => { const a = i / n, b = j / n, x = 2 * a - 1, y = 2 * b - 1, k = (1 - x ** 6) * (1 - Math.abs(y) ** 3), cr = 0.05 * Math.sin(a * 23 + b * 5) * (1 - k); return [x * 0.5 * (0.93 + 0.07 * y * y), y * 0.5, s * (k * 0.46 + 0.02 + cr * 0.4)]; }; for (const s of [1, -1]) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], t = s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (const k of t) { const [a, b] = q[k]; P.push(...f(a, b, s)); U.push(s > 0 ? a / n : 1 - a / n, b / n); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); return g; })();
+  const bagOf = (n) => { const P = [], U = [], f = (i, j, s) => { const a = i / n, b = j / n, x = 2 * a - 1, y = 2 * b - 1, k = (1 - x ** 6) * (1 - Math.abs(y) ** 3), cr = 0.05 * Math.sin(a * 23 + b * 5) * (1 - k); return [x * 0.5 * (0.93 + 0.07 * y * y), y * 0.5, s * (k * 0.46 + 0.02 + cr * 0.4)]; }; for (const s of [1, -1]) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], t = s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (const k of t) { const [a, b] = q[k]; P.push(...f(a, b, s)); U.push(s > 0 ? a / n : 1 - a / n, b / n); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); return g; }, bag = bagOf(9), bagL = bagOf(5);
   // a folded garment: soft edges, the folds showing at the front
   const fold = bevelBox(1, 1, 1, 0.22);
-  return (GOODS.geo = { box, can, bottle, bag, fold });
+  return (GOODS.geo = { box, can, bottle, bag, fold, canL, bottleL, bagL });
 }
 function goodsMat() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
@@ -61,6 +63,7 @@ function stock() {
       const n = A.length, c = new Float32Array(n * 4), t = new Float32Array(n * 3), im = new THREE.InstancedMesh(g, mat, n);
       A.forEach((a, i) => { im.setMatrixAt(i, _pm.compose(_pp.set(a[0], a[1], a[2]), _pq.setFromEuler(_pe.set(a[14], a[6], a[15], 'YXZ')), _ps.set(a[3], a[4], a[5]))); c.set([a[7], a[8], a[9], a[10]], i * 4); t.set([a[11], a[12], a[13]], i * 3); });
       g.setAttribute('iC', new THREE.InstancedBufferAttribute(c, 4)); g.setAttribute('iT', new THREE.InstancedBufferAttribute(t, 3)); im.frustumCulled = false; im.castShadow = im.receiveShadow = true; ROOM.g.add(im); ROOM.disp.push(g);
+      if (G[sh + 'L']) { const l = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) l.setAttribute(k, G[sh + 'L'].attributes[k]); l.setAttribute('iC', g.attributes.iC); l.setAttribute('iT', g.attributes.iT); im.userData.lite = [g, l]; ROOM.disp.push(l); }
     }
   };
   return (ROOM.st = put);
@@ -143,7 +146,7 @@ function shellChair(x, z, yaw, col) {
   const s = Math.sin(yaw), c = Math.cos(yaw), C = RP(col); C(mk(1), x, 0, z, yaw); C(mk(-1), x, 0, z, yaw);
   for (const [a, b] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const lx = a * 0.17, lz = b * 0.16, g = new THREE.CylinderGeometry(0.011, 0.009, 0.45, 8).toNonIndexed().rotateZ(a * 0.1).rotateX(-b * 0.1); RP('steel')(g, x + lx * c + lz * s, 0.22, z - lx * s + lz * c, yaw); }
 }
-function weldNormals(g) { const p = g.attributes.position, n = g.attributes.normal, M = new Map(), k = (i) => p.getX(i).toFixed(4) + p.getY(i).toFixed(4) + p.getZ(i).toFixed(4); for (let i = 0; i < p.count; i++) { const q = k(i), a = M.get(q) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); M.set(q, a); } for (let i = 0; i < p.count; i++) { const a = M.get(k(i)), l = Math.hypot(...a) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); } }
+function weldNormals(g) { const p = g.attributes.position, n = g.attributes.normal, M = new Map(), k = (i) => (Math.round(p.getX(i) * 1e4) + 65536) * 17179869184 + (Math.round(p.getY(i) * 1e4) + 65536) * 131072 + Math.round(p.getZ(i) * 1e4) + 65536; for (let i = 0; i < p.count; i++) { const q = k(i), a = M.get(q) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); M.set(q, a); } for (let i = 0; i < p.count; i++) { const a = M.get(k(i)), l = Math.hypot(...a) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); } }
 const latheG = (P, n = 20) => new THREE.LatheGeometry(P.map((v) => new THREE.Vector2(v[0], v[1])), n).toNonIndexed();
 const PLATE = [[0, 0.004], [0.07, 0.004], [0.075, 0], [0.08, 0.004], [0.125, 0.018], [0.13, 0.02], [0.127, 0.022], [0.08, 0.009], [0, 0.009]], CUP = [[0, 0], [0.028, 0], [0.04, 0.03], [0.042, 0.07], [0.039, 0.07], [0.036, 0.03], [0, 0.008]], TUMBLER = [[0, 0], [0.031, 0], [0.037, 0.12], [0.034, 0.12], [0.029, 0.012], [0, 0.012]];
 function tableSet(x, y, z, r, cafe) {        // what's on a table someone's at

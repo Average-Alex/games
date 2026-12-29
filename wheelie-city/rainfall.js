@@ -40,12 +40,12 @@ void main() {
 }`,
     fragmentShader: `#include <common>
 #include <logdepthbuf_pars_fragment>
-uniform sampler2D tDepth; uniform float logK; varying vec2 vQ; varying vec4 vC; varying float vZ;
+uniform sampler2D tDepth; uniform float logK; ${RZ_DIST} varying vec2 vQ; varying vec4 vC; varying float vZ;
 void main() {
 #include <logdepthbuf_fragment>
   float a = vC.a * ( 1.0 - vQ.x * vQ.x ) * smoothstep( 0.0, 0.25, vQ.y ) * smoothstep( 1.0, 0.7, vQ.y );
 #ifdef SOFT
-  float sd = texture2D( tDepth, gl_FragCoord.xy / vec2( textureSize( tDepth, 0 ) ) ).r; if ( sd < 0.9999999 && exp2( sd * logK ) - 1.0 < vZ ) discard;
+  float sd = texture2D( tDepth, gl_FragCoord.xy / vec2( textureSize( tDepth, 0 ) ) ).r; if ( depthDist( sd, logK ) < vZ ) discard;
 #endif
   if ( a < 0.004 ) discard; gl_FragColor = vec4( linearToOutputTexel( vec4( vC.rgb, 1.0 ) ).rgb * a, a );
 }` });

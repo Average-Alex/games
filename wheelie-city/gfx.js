@@ -69,8 +69,8 @@ const GU = {
 const GLSL_VIEW = [
   'precision highp sampler3D;',
   'uniform sampler2D tDepth, tPano; uniform vec3 camPos; uniform mat4 camMat; uniform vec2 tanH; uniform float logK; varying vec2 vUv;',
-  // the depth buffer is logarithmic: back to metres along the view axis (the sky is "infinitely" far)
-  'float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).r; return d >= 0.9999999 ? 1.0e6 : exp2(d * logK) - 1.0; }',
+  // back from depth to metres along the view axis (the sky is "infinitely" far; depth.js)
+  RZ_DIST, 'float viewZ(vec2 uv) { return depthDist(texture2D(tDepth, uv).r, logK); }',
   'vec3 viewRay(vec2 uv) { return mat3(camMat) * vec3((uv * 2.0 - 1.0) * tanH, -1.0); }',      // (length: per metre of view depth)
   'vec3 panoAt(vec3 d) { return texture2D(tPano, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb; }',
 ].join('\n');
@@ -283,7 +283,7 @@ function setupCinema() {
   // the scene gets its own target with a 24-bit depth texture (three's default 16 bits flickers over a 60 km view)
   // (four samples a pixel: clean edges on wires, railings and leaves)
   GFX.rt = new THREE.WebGLMultisampleRenderTarget(4, 4, { ...half, depthBuffer: true }); GFX.rt.samples = 4;
-  GFX.rt.depthTexture = new THREE.DepthTexture(4, 4); GFX.rt.depthTexture.type = THREE.UnsignedIntType;
+  GFX.rt.depthTexture = new THREE.DepthTexture(4, 4); GFX.rt.depthTexture.type = RZ.on ? THREE.FloatType : THREE.UnsignedIntType;
   GFX.cloudRT = new THREE.WebGLRenderTarget(4, 4, half); GFX.giRT = new THREE.WebGLRenderTarget(4, 4, half); GFX.giRaw = new THREE.WebGLRenderTarget(4, 4, half); giBlurMat.uniforms.tRaw.value = GFX.giRaw.texture; GU.tGI.value = GFX.giRT.texture; GFX.rayRT = new THREE.WebGLRenderTarget(4, 4, half); GU.tRays.value = GFX.rayRT.texture;
   GU.tColor.value = GFX.rt.texture; GU.tDepth.value = GFX.rt.depthTexture; GU.tCloud.value = GFX.cloudRT.texture; GU.tPano.value = GFX.pano.texture; GU.tNoise.value = GFX.noise;
   volSetup(half); GFX.on = true; partHome();
@@ -300,7 +300,7 @@ function setupCinema() {
       if (GU.sunUV.value.z > 0) drawFull(rayMat, GFX.rayRT);
       volFrame(!outside); volDraw(r);                              // light in the air (atmos.js)
       drawFull(airMatPost, read);
-      const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(read); r.render(PART.scene, camera); r.autoClear = ac;
+      const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(read); r.clearDepth(); r.render(PART.scene, camera); r.autoClear = ac;
     },
   };
 }
@@ -308,7 +308,7 @@ const _ray = new THREE.Vector3(), _vp = new THREE.Matrix4(), _pl = new THREE.Vec
 function cinemaUniforms() {
   const U = GU, cam = camera.position, inRoom = cam.y < -400, now = performance.now() / 1000, dt = Math.max(0.001, now - GFX.lastT); GFX.lastT = now;
   U.camPos.value.copy(cam); U.camMat.value.copy(camera.matrixWorld);
-  const th = Math.tan(camera.fov * Math.PI / 360); U.tanH.value.set(th * camera.aspect, th); U.logK.value = Math.log2(camera.far + 1);
+  const th = Math.tan(camera.fov * Math.PI / 360); U.tanH.value.set(th * camera.aspect, th); U.logK.value = depthK(camera);
   // the sun (or moon) on the clouds, and the city's glow under them at night
   const D = DAY.dyn; if (D) U.sunCol.value.copy(DAY.el < -6 ? DAY.dir : DAY.disc); else { U.sunCol.value.set(C.sun || '#ffffff'); if (SUN.y < 0.25 && !C.night) U.sunCol.value.lerp(_sunLow, 0.55); }
   U.sunK.value = (D ? (DAY.el < -6 ? 0.1 * smooth(6, 12, -DAY.el) : lerp(0, 1.05, smooth(-7, 8, DAY.el))) : C.night ? 0.1 : C.dusk ? 0.7 : 1.05) * (1 - 0.45 * WX.rain - 0.25 * WX.fog); U.nightK.value = D ? 0.13 * DAY.n : C.night ? 0.16 : C.dusk ? 0.05 : 0;
@@ -393,12 +393,12 @@ const PART = { N: 14000, next: 0, t: 0, lo: 1e9, hi: -1, scene: new THREE.Scene(
       '#include <logdepthbuf_vertex>', '}'].join('\n'),
     fragmentShader: [
       '#include <common>', '#include <logdepthbuf_pars_fragment>',
-      'uniform sampler2D uNoise, tDepth; uniform vec3 sunV, sunC, ambC, hazeC; uniform float logK, uT, hazeK; varying vec2 vQ; varying vec4 vK; varying vec3 vC, vL; varying float vZ;',
+      RZ_DIST, 'uniform sampler2D uNoise, tDepth; uniform vec3 sunV, sunC, ambC, hazeC; uniform float logK, uT, hazeK; varying vec2 vQ; varying vec4 vK; varying vec3 vC, vL; varying float vZ;',
       'void main() {', '#include <logdepthbuf_fragment>',
       '  float k = vK.x, soft = clamp(vZ * 1.4 - 0.5, 0.0, 1.0);',
       '#ifdef SOFT',
       // (drawn after the clouds and haze: tested against the scene by hand, fading out where it meets a surface)
-      '  float sd = texture2D(tDepth, gl_FragCoord.xy / vec2(textureSize(tDepth, 0))).r; float sz = sd >= 0.9999999 ? 1.0e6 : exp2(sd * logK) - 1.0;',
+      '  float sd = texture2D(tDepth, gl_FragCoord.xy / vec2(textureSize(tDepth, 0))).r; float sz = depthDist(sd, logK);',
       '  soft *= (vK.y > 1.5 && vK.y < 2.7) || (vK.y > 3.5 && vK.y < 4.5) ? step(vZ, sz) : vK.y > 6.95 ? step(vZ, sz * 1.006 + 0.03) : clamp((sz - vZ) / (0.15 + vK.w * 0.45), 0.0, 1.0);',
       '#endif',
       '  if (soft <= 0.0) discard;',

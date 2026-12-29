@@ -2,8 +2,8 @@
 // Wheelie City — what's fixed to buildings: air conditioners under windows, cornices,
 // front doors, roller shutters, power boxes, downpipes and graffiti on the walls nobody looks at. Scanned models (Poly
 // Haven, CC0; tools/fittings.py), all drawn instanced, only round you. Medium and up.
-//   each tile says what goes where as it's built (fitBuilding); fitFrame() fills one instanced mesh per piece from the tiles near you
-const FITS = { got: {}, mesh: {}, on: false, x: 1e9, z: 1e9, dirty: true, tag: null };
+//   each tile says what goes where as it's built (fitBuilding); fitFrame() lists what's near you, fitView() draws what's in view of that
+const FITS = { got: {}, mesh: {}, set: {}, on: false, x: 1e9, z: 1e9, dirty: true, tag: null };
 const FIT_KINDS = { ac: 90, ac_rust: 90, duct: 110, duct_turn: 110, fan: 60, pipe: 80, crown: 130, door: 90, shutter: 90, shutter_tag: 90, win_shutter: 80, win_shutter_tag: 80, power: 45, utility: 55, downpipe: 60 };          // how far each is drawn (High), in metres
 const FIT_Q = { low: 0, med: 0.6, high: 1, ultra: 1.5 }, FIT_MAX = { med: 260, high: 900, ultra: 1600 };
 function fitLoad() {
@@ -40,17 +40,67 @@ function fitBuilding(out, tags, I) {
     }
   }
 }
-// what's near goes into the instanced meshes: again each time you've moved a bit, or a tile has come or gone
-const _fiM = new THREE.Matrix4(), _fiQ = new THREE.Quaternion(), _fiP = new THREE.Vector3(), _fiS = new THREE.Vector3(), _fiUp = new THREE.Vector3(0, 1, 0), _fiC = new THREE.Color();
+// what's near is listed again each time you've moved a bit, or a tile has come or gone. Out of that list, only what's in view
+// goes into the picture: up close whole, further off as a third and then a tenth of its triangles (assets/lods.bin,
+// tools/build_lods.mjs), when it's too small to tell. The shadows have lists of their own, always of the lighter ones
+const FIT_LOD = { med: [15, 48], high: [22, 68], ultra: [28, 88] };          // from how far each lighter version is used, in metres, for a piece a metre across
+const _fiM = new THREE.Matrix4(), _fiF = new THREE.Frustum();
+const FITV = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, fov: 0, asp: 0, new: true, sun: new THREE.Vector3(), at: new THREE.Vector3(1e9, 0, 0) };
 function fitFrame() {
-  if (!facOn()) { for (const k in FITS.mesh) FITS.mesh[k].visible = false; return; } if (!FITS.on) fitLoad();
+  if (!facOn()) { for (const k in FITS.mesh) FITS.mesh[k].visible = false; FITS.dirty = true; return; } if (!FITS.on) fitLoad();
   const cx = camera.position.x, cz = camera.position.z; if (!FITS.dirty && Math.hypot(cx - FITS.x, cz - FITS.z) < 9) return; FITS.x = cx; FITS.z = cz; FITS.dirty = false;
-  const q = FIT_Q[quality], max = FIT_MAX[quality], up = clamp((camera.position.y - GH(cx, cz)) / 60, 0, 1), at = {}; for (const k in FITS.got) at[k] = [];
-  for (const t of tiles.values()) for (const f of t.street && t.fits ? t.fits.concat(t.street) : t.street || t.fits || []) { const L = at[f[0]]; if (!L) continue; const d = Math.hypot(f[1] - cx, f[3] - cz); if (d < FIT_KINDS[f[0]] * q * (1 + up)) L.push([d, f]); }
+  const q = FIT_Q[quality], max = FIT_MAX[quality], up = 1 + clamp((camera.position.y - GH(cx, cz)) / 60, 0, 1), at = {}, R = {}; for (const k in FITS.got) { at[k] = []; R[k] = FIT_KINDS[k] * q * up; }
+  const take = (list) => { for (const f of list) { const r = R[f[0]]; if (r === undefined) continue; const dx = f[1] - cx, dz = f[3] - cz, d = dx * dx + dz * dz; if (d < r * r) { f.d = d; at[f[0]].push(f); } } };
+  for (const t of tiles.values()) { if (t.fits) take(t.fits); if (t.street) take(t.street); }
   for (const k in at) {
-    const P = FITS.got[k], L = at[k]; if (L.length > max) { L.sort((a, b) => a[0] - b[0]); L.length = max; } let m = FITS.mesh[k];
-    if (!m || m.userData.max < max) { if (m) { scene.remove(m); m.dispose(); } m = FITS.mesh[k] = new THREE.InstancedMesh(P.geo, P.mat, max); m.setColorAt(0, _fiC.set(1, 1, 1)); m.userData = { max, baked: true }; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
-    L.forEach(([, f], i) => { const s = f[5], a = Array.isArray(s); m.setMatrixAt(i, _fiM.compose(_fiP.set(f[1], f[2] + GH(f[1], f[3]), f[3]), _fiQ.setFromAxisAngle(_fiUp, f[4]), _fiS.set(a ? s[0] : s, a ? s[1] : s, a ? s[2] : s))); if (k === 'crown' || k === 'coping') _fiC.copy(f[6]).multiplyScalar(9).addScalar(0.6); else if (k === 'door') _fiC.setScalar(1.6); else if (k === 'downpipe') _fiC.setScalar(4); else _fiC.setScalar(1); m.setColorAt(i, _fiC); });
-    m.count = L.length; m.visible = L.length > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+    const P = FITS.got[k], L = at[k]; if (L.length > max) { L.sort((a, b) => a.d - b.d); L.length = max; }
+    let S = FITS.set[k]; const n = L.length; if (!S || S.max < n) S = FITS.set[k] = { max: Math.ceil(n * 1.3 + 8), M: null, C: null, X: null }; if (!S.M) { S.M = new Float32Array(S.max * 16); S.C = new Float32Array(S.max * 3); S.X = new Float32Array(S.max * 4); }
+    const { M, C, X } = S, b = P.geo.boundingSphere, by = b.center.y, bh = Math.hypot(b.center.x, b.center.z) + b.radius; S.n = n; S.big = false;
+    for (let i = 0; i < n; i++) {
+      const f = L[i], s = f[5], a = Array.isArray(s), sx = a ? s[0] : s, sy = a ? s[1] : s, sz = a ? s[2] : s, c = Math.cos(f[4]), w = Math.sin(f[4]), o = i * 16, y = f[2] + (f.g ?? (f.g = GH(f[1], f[3])));
+      M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -w * sx; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = sy; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = w * sz; M[o + 9] = 0; M[o + 10] = c * sz; M[o + 11] = 0; M[o + 12] = f[1]; M[o + 13] = y; M[o + 14] = f[3]; M[o + 15] = 1;
+      const r = bh * Math.max(sx, sy, sz); X[i * 4] = f[1]; X[i * 4 + 1] = y + by * sy; X[i * 4 + 2] = f[3]; X[i * 4 + 3] = r; if (r > 0.9) S.big = true;
+      if (k === 'crown' || k === 'coping') { C[i * 3] = f[6].r * 9 + 0.6; C[i * 3 + 1] = f[6].g * 9 + 0.6; C[i * 3 + 2] = f[6].b * 9 + 0.6; } else C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = k === 'door' ? 1.6 : k === 'downpipe' ? 4 : 1;
+    }
+    // in the wide layer of the shadows (lighting.js), what's big enough to show there
+    if (sunFar.castShadow) { const m = fitMesh(k, 4, S.big ? n : 0); if (m) { let j = 0; for (let i = 0; i < n; i++) if (X[i * 4 + 3] > 0.9) fitPut(m, j++, S, i); fitDone(m, j); } }
+  }
+  FITV.new = true;
+}
+// (level 0, 1, 2: the picture; 3: the near shadows; 4: the wide ones)
+function fitMesh(k, lv, n) {
+  const key = k + '|' + lv; let m = FITS.mesh[key]; if (!n && !m) return null;
+  if (!m || m.userData.max < n) {
+    if (m) { scene.remove(m); m.dispose(); } const P = FITS.got[k], G = P.lod || [P.geo, P.geo, P.geo], max = Math.ceil(n * 1.5 + 6), sh = lv > 2;
+    m = FITS.mesh[key] = new THREE.InstancedMesh(G[[0, 1, 2, 1, 2][lv]], P.mat, max); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData = { max, baked: true }; m.matrixAutoUpdate = false;
+    if (sh) { m.castShadow = m.shadowOnly = m.frustumCulled = true; m.wideOnly = lv === 4; m.nearOnly = lv === 3; m.worldSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); }
+    else { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.receiveShadow = true; m.frustumCulled = false; }
+    scene.add(m);
+  }
+  return m;
+}
+function fitPut(m, j, S, i) { const a = m.instanceMatrix.array, b = S.M; for (let k = 0, o = j * 16, p = i * 16; k < 16; k++) a[o + k] = b[p + k]; if (m.instanceColor) { const c = m.instanceColor.array; c[j * 3] = S.C[i * 3]; c[j * 3 + 1] = S.C[i * 3 + 1]; c[j * 3 + 2] = S.C[i * 3 + 2]; } }
+function fitDone(m, n) { m.count = n; m.visible = n > 0; if (!n) return; m.instanceMatrix.updateRange.count = n * 16; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) { m.instanceColor.updateRange.count = n * 3; m.instanceColor.needsUpdate = true; } }
+// just before the picture (core.js renderScene), once the camera and the sun are where they'll be: again when either has moved
+// or turned enough to matter (both lists reach a little past the edges)
+const _fiI = [[], [], []];
+function fitView() {
+  if (!facOn() || camera.position.y < -400) return; const V = FITV, c = camera.position, e = camera.matrixWorld.elements, l = dirL.target.position, fresh = V.new; V.new = false;
+  if (fresh || Math.abs(c.x - V.x) + Math.abs(c.y - V.y) + Math.abs(c.z - V.z) > 2 || e[8] * V.dx + e[9] * V.dy + e[10] * V.dz < 0.9976 || Math.abs(camera.fov - V.fov) > 2 || camera.aspect !== V.asp) {
+    V.x = c.x; V.y = c.y; V.z = c.z; V.dx = e[8]; V.dy = e[9]; V.dz = e[10]; V.fov = camera.fov; V.asp = camera.aspect;
+    camera.updateMatrixWorld(); _fiF.setFromProjectionMatrix(_fiM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const pl = _fiF.planes, [d1, d2] = FIT_LOD[quality] || FIT_LOD.high;
+    for (const k in FITS.set) {
+      const S = FITS.set[k], X = S.X, I = _fiI; I[0].length = I[1].length = I[2].length = 0;
+      for (let i = 0; i < S.n; i++) {
+        const o = i * 4, x = X[o], y = X[o + 1], z = X[o + 2], r = X[o + 3], d = Math.hypot(x - c.x, y - c.y, z - c.z), far = -(r + 2.2 + d * 0.075); let p = 0;
+        while (p < 4) { const q = pl[p], w = q.normal; if (w.x * x + w.y * y + w.z * z + q.constant < far) break; p++; } if (p < 4) continue;
+        const s = d / Math.min(1.6, Math.max(0.7, r)); I[s < d1 ? 0 : s < d2 ? 1 : 2].push(i);
+      }
+      for (let v = 0; v < 3; v++) { const L = I[v], m = fitMesh(k, v, L.length); if (!m) continue; for (let j = 0; j < L.length; j++) fitPut(m, j, S, L[j]); fitDone(m, L.length); }
+    }
+  }
+  if (dirL.castShadow && (fresh || V.at.distanceToSquared(l) > 25 || V.sun.dot(_sz) < 0.9995)) {
+    V.at.copy(l); V.sun.copy(_sz); const E = SUNSH.near + 8, lx = l.dot(_sx), ly = l.dot(_sy);
+    for (const k in FITS.set) { const S = FITS.set[k], X = S.X, L = _fiI[0]; L.length = 0; for (let i = 0; i < S.n; i++) { const o = i * 4, x = X[o], y = X[o + 1], z = X[o + 2], r = X[o + 3] + E; if (Math.abs(x * _sx.x + y * _sx.y + z * _sx.z - lx) < r && Math.abs(x * _sy.x + y * _sy.y + z * _sy.z - ly) < r) L.push(i); } const m = fitMesh(k, 3, L.length); if (!m) continue; for (let j = 0; j < L.length; j++) fitPut(m, j, S, L[j]); fitDone(m, L.length); }
   }
 }

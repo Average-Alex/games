@@ -143,6 +143,20 @@ function winEye(u, box, p, out) { const dx = p.x - u.x, dz = p.z - u.z; return o
 // ---------------------------------------------------------------- drawing them
 // just before the picture itself (core.js renderScene; the camera is already up on its hill): each room into one picture the size
 // of the screen, inside the outline of its glass, the nearest last. The glass then shows what's behind each of its points.
+// what's in the room but can't be seen from here through its glass is left out: past the lines from your eye to the edges of the
+// window, or out of view altogether
+const _wpl = [0, 1, 2, 3].map(() => new THREE.Plane()), _wc4 = [0, 1, 2, 3].map(() => new THREE.Vector3()), _wsp = new THREE.Sphere(), _wsm = new THREE.Sphere();
+function winPortal(u, b, eye) {
+  const y0 = STORE_Y - 0.6, y1 = STORE_Y + 4.8, x0 = u.lo - 0.1, x1 = u.hi + 0.1, z = b.z0; [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].forEach(([x, y], i) => _wc4[i].set(x, y, z));
+  for (let i = 0; i < 4; i++) { const P = _wpl[i].setFromCoplanarPoints(eye, _wc4[i], _wc4[(i + 1) % 4]); if (P.distanceToPoint(_wv.set((x0 + x1) / 2, (y0 + y1) / 2, z)) < 0) P.negate(); }
+}
+function winHide(o, s, out) { if (!o.visible) return; let see = _wf.intersectsSphere(s); for (let i = 0; see && i < 4; i++) see = _wpl[i].distanceToPoint(s.center) > -s.radius; if (!see) { o.visible = false; out.push(o); } }
+function winReach(o) {          // how far a thing goes, or a whole set of copies (worked out once: they don't move)
+  const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (!o.isInstancedMesh) return _wsp.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);
+  const v = o.instanceMatrix.version + o.count * 1e4; if (o._reach && o._reachV === v) return o._reach; const B = new THREE.Box3(); let r = 0;
+  for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, _wm); _wsm.copy(g.boundingSphere).applyMatrix4(_wm); B.expandByPoint(_wsm.center); r = Math.max(r, _wsm.radius); }
+  o._reachV = v; o._reach = B.getBoundingSphere(new THREE.Sphere()); o._reach.radius += r; o._reach.applyMatrix4(o.matrixWorld); return o._reach;
+}
 const _wc = new THREE.Color(), _wp = new THREE.Plane(), _wq = new THREE.Vector4(), _we = new THREE.Matrix4(), _wz = new THREE.Vector2(), _wold = new THREE.Color();
 function winFrame() {
   const U = WIN.u; U.winN.value = 0; if (!WIN.show.length || !winOn() || camera.position.y < -400 || !MAP) return;
@@ -164,20 +178,22 @@ function winFrame() {
   const now = performance.now(), dt = Math.min(0.1, (now - WIN.last) / 1000); WIN.last = now; let n = 0;
   try {
     R.setRenderTarget(WIN.rt); st.setMask(255); R.setClearColor(0, 0); R.clear(true, true, true);
-    for (const [, c] of L) {
+    for (const [D, c] of L) {
       const u = c.u, waiting = R.waiting; winGet(c); const b = ROOM.box;
       // the street's camera, carried into the room: its door at (0, z0), into the shop along z
       _we.set(u.X[0], 0, u.X[1], -(u.X[0] * u.x + u.X[1] * u.z), 0, 1, 0, STORE_Y - u.y, -u.nx, 0, -u.nz, u.nx * u.x + u.nz * u.z + b.z0, 0, 0, 0, 1);
       C.matrixWorld.multiplyMatrices(_we, camera.matrixWorld); C.matrix.copy(C.matrixWorld); C.matrixWorldInverse.copy(C.matrixWorld).invert(); C.position.setFromMatrixPosition(C.matrixWorld); C.near = camera.near; C.far = camera.far; C.projectionMatrix.copy(camera.projectionMatrix); C.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
       const M = WIN.mask; M.scale.set(u.hi - u.lo, 5.4, 1); M.position.set((u.lo + u.hi) / 2, STORE_Y + 2.1, b.z0); M.material.stencilRef = ++n;
-      R.render(WIN.sc, C); R.clearDepth();
+      R.render(WIN.sc, C); R.clearDepth(); winPortal(u, b, C.position); _wf.setFromProjectionMatrix(_wm.multiplyMatrices(C.projectionMatrix, C.matrixWorldInverse)); const gone = [];
+      if (c.k > 0) { for (const o of ROOM.g.children) if (o.isMesh && !o.isSkinnedMesh) winHide(o, winReach(o), gone); for (const p of ROOM.people) winHide(p.g, _wsp.set(_wv.copy(p.g.position).setY(p.g.position.y + 0.9), 1.5), gone); }
       // nothing this side of the glass: the near edge of the view is laid along it
       _wp.setComponents(0, 0, 1, -(b.z0 + 0.14)).applyMatrix4(C.matrixWorldInverse); const P = C.projectionMatrix.elements; _wq.set((Math.sign(_wp.normal.x) + P[8]) / P[0], (Math.sign(_wp.normal.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14]);
       const s = 2 / (_wp.normal.x * _wq.x + _wp.normal.y * _wq.y + _wp.normal.z * _wq.z + _wp.constant * _wq.w); P[2] = _wp.normal.x * s; P[6] = _wp.normal.y * s; P[10] = _wp.normal.z * s + 1; P[14] = _wp.constant * s;
       // the room, by its own light
       scene.children = lights.concat(ROOM.g, ROOM.people.map((p) => p.g)); RM.probe.value.set((b.x0 + b.x1) / 2, STORE_Y + 1.6, (b.z0 + b.z1) / 2 - 0.6); roomOn(); LIGHT.day = 0; SRF.day.value = 0;
+      const lite = []; if (D > 5) for (const o of ROOM.g.children) if (o.userData.lite) { o.geometry = o.userData.lite[1]; lite.push(o); }          // (from out here the goods can be plainer)
       st.setTest(true); st.setFunc(514, n, 255); st.setOp(7680, 7680, 7680); st.setLocked(true);
-      try { R.render(scene, C); } finally { st.setLocked(false); st.setTest(false); scene.children = kids; roomAfter(); LIGHT.day = day; SRF.day.value = day; }
+      try { R.render(scene, C); } finally { for (const o of gone) o.visible = true; for (const o of lite) o.geometry = o.userData.lite[0]; st.setLocked(false); st.setTest(false); scene.children = kids; roomAfter(); LIGHT.day = day; SRF.day.value = day; }
       // (it comes up once everything in it has its shader)
       const ready = R.waiting === waiting; R.waiting = waiting; if (ready || c.late > 4) c.k = Math.min(1, (c.k || 0) + dt * 2.5); else c.late = (c.late || 0) + dt;
       U.winA.value[n - 1].set(u.x, u.z, u.nx, u.nz); U.winB.value[n - 1].set(u.lo, u.hi, c.k, 0); if (u.top === undefined) { const at = (s) => GH(u.x + u.X[0] * s, u.z + u.X[1] * s) + 4.16; u.top = [at(u.lo), at(u.hi)]; } U.winC.value[n - 1].set(...u.top);

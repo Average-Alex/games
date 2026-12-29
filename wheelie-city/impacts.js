@@ -9,7 +9,7 @@
 const _imM = new THREE.Matrix4(), _imP = new THREE.Vector3(), _imQ = new THREE.Quaternion(), _imE = new THREE.Euler(), _imS = new THREE.Vector3(), _imC = new THREE.Color();
 // drawn a touch nearer than it is: on a hill the road isn't exactly where the ground is
 function drawNearer(m, k) {
-  m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>\n#ifdef USE_LOGDEPTHBUF_EXT\nvFragDepth *= ${k};\n#else\ngl_Position.z -= 0.002 * gl_Position.w;\n#endif`); };
+  m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', nearerGLSL(k)); };
   m.customProgramCacheKey = () => 'nearer' + k; return m;
 }
 // a torn plate: an uneven outline, slightly bent, with a real edge

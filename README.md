@@ -384,3 +384,12 @@ Effects, second pass (`rainfall.js`, `impacts.js`, with `gfx.js`; all code, noth
 - **What a hit leaves (`impacts.js`):** broken glass and torn bodywork that stay where they land, papers and rubbish out of knocked-over boxes and bins, coins out of meters, a paper blowing down the street now and then, scorched road after an explosion. A hydrant hit at more than about 20 km/h comes off and shoots water for half a minute. Roadwork lamps blink after dark.
 - **Explosions, sparks, splashes:** a hotter, torn fireball with black smoke and burning pieces; thinner sparks that cool from yellow to red; splashes made of drops instead of squares.
 - **Fixed:** thin horizontal lines across wet roads at night on Ultra.
+
+Speed (`depth.js`, `perf.js`, `fittings.js`, `windows.js`, `transit.js`): the same picture for much less work.
+
+- **Depth (`depth.js`):** the depth buffer runs from 1 at the camera to 0 at the horizon in floating point, in place of a logarithmic one written per pixel, so the graphics card can pass over what's hidden behind something else. It needs `EXT_clip_control`; without it the game keeps the old way (add `?olddepth` to the address to try that). Things near you are drawn first. Shaders that read depth use `depthDist(d, logK)`; things painted on the road use `nearerGLSL(k)`. On Low to High the scene goes to a target of its own first (`drawCity`).
+- **Lighter models (`assets/lods.bin`, `tools/build_lods.mjs`):** street furniture and roof machines have two lighter versions for further off and for their shadows. `fitFrame()` lists what's near, `fitView()` draws only what's in view. Goods behind shop windows are plainer until you're close. After changing a model, run the tool again and raise `lods.*?v=` in `props.js`.
+- **Left out when it can't be seen:** what's in a shop but not visible through its glass, tunnels and trains under the street, things under about three pixels. Trains further than 150 m are one piece a car.
+- **Hitches:** pictures are squeezed in strips, one a frame, and the program for it is tried out while the game loads (it used to stop the game for over half a second soon after you set off). Cushions in shop interiors are made once and reused.
+
+`tools/build_lods.mjs` uses [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT); only its results are in the game.

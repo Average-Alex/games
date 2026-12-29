@@ -22,7 +22,7 @@ function askShaders(root = scene) {
     if (add) list.push(o);
   });
   const rt = renderer.getRenderTarget();
-  try { scene.traverse = (f) => list.forEach(f); renderer.setRenderTarget(GFX.on && GFX.rt ? GFX.rt : composer ? composer.renderTarget1 : null); renderer.compile(scene, camera); } finally { delete scene.traverse; renderer.setRenderTarget(rt); }
+  try { scene.traverse = (f) => list.forEach(f); renderer.setRenderTarget(GFX.on && GFX.rt ? GFX.rt : composer ? composer.renderTarget1 : screenRT()); renderer.compile(scene, camera); } finally { delete scene.traverse; renderer.setRenderTarget(rt); }
 }
 async function shadersReady() {
   askShaders();
@@ -71,6 +71,20 @@ function settle(g) {
     o.worldSphere = s.applyMatrix4(o.matrixWorld); o.frustumCulled = true; all.union(o.worldSphere.getBoundingBox(bx));
   });
   g.worldSphere = all.isEmpty() ? null : all.getBoundingSphere(new THREE.Sphere()); g.still = true;
+  // what lies wholly under the street (tunnels, platforms and what stands on them)
+  const low = []; for (const o of g.children) if (o.isMesh && !o.isInstancedMesh && !o.shadowOnly && o.visible) {
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const b = bx.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld), lie = HGT.h ? Math.min(GH(b.min.x, b.min.z), GH(b.max.x, b.min.z), GH(b.min.x, b.max.z), GH(b.max.x, b.max.z), GH((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2)) : 0;
+    if (b.max.y < lie - 2.5 && b.min.y > lie - 40) { o.under = one.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld).clone(); low.push(o); }
+  }
+  g.low = low.length ? low : null; UNDER.t = 0;
+}
+// it's only drawn when you're down there yourself, or near enough to look down the stairs
+const UNDER = { t: 0, in: false };
+const underStreet = () => camera.position.y < (HGT.h ? GH(camera.position.x, camera.position.z) : 0) - 0.6;
+function underFrame() {
+  const now = performance.now(), c = camera.position, down = underStreet(); if (down === UNDER.in && now - UNDER.t < 300) return; UNDER.t = now; UNDER.in = down;
+  for (const g of scene.children) if (g.low) for (const o of g.low) o.visible = down || o.under.distanceToPoint(c) < 45;
+  for (const t of trains) for (const r of t.cars) { const p = r.position; r.visible = down || p.y > (HGT.h ? GH(p.x, p.z) : 0) - 6 || p.distanceTo(c) < 60; }
 }
 
 // ---------------------------------------------------------------- sixty frames a second
@@ -124,8 +138,10 @@ function perfFrame() {
   }
   // (riding, squeezing waits for a frame with time to spare, or takes a turn now and then)
   const busy = state === 'play' && S.v > 1 && (TJOB || GOV.ema > 14.5 && PICS.n % 40);
-  if (!sent && PICS.bc7 && !PERF.loading) { if (!busy) packStep(now); }
+  if (!sent && PICS.bc7 && !PERF.loading) { if (!busy || PICS.job && PICS.job.todo && GOV.ema < 14.5) packStep(now); }
   else if (PICS.bc7 && !PICS.enc) PICS.enc = packProgram(renderer.getContext());          // (its shader is built in the background too)
+  // (and tried out on a scrap while the game loads: the card finishes building it only when it's first used, which takes most of a second)
+  else if (PICS.bc7 && PERF.loading && !PICS.enc.warm && packReady(renderer.getContext())) { PICS.enc.warm = true; packWarm(renderer.getContext()); }
 }
 // one picture at a time: encode every size of it on the card, wait until that's done, then swap it in, a size a frame
 const _glWrap = { 1000: 10497, 1001: 33071, 1002: 33648 }, _glFilt = { 1003: 9728, 1004: 9984, 1005: 9986, 1006: 9729, 1007: 9985, 1008: 9987 };
@@ -144,6 +160,7 @@ function packStep(now) {
     }
     return;
   }
+  if (J.todo) { packSome(gl, J); return; }
   if (J.sync) { const s = gl.clientWaitSync(J.sync, 0, 0); if (s === gl.TIMEOUT_EXPIRED && now - J.at < 4000) return; gl.deleteSync(J.sync); J.sync = null;
     // how far off it came out (mean square, of 255): masks and some bump maps don't take to it, those stay as they were
     const f = new Float32Array(4); gl.bindBuffer(gl.COPY_READ_BUFFER, J.pbo); gl.getBufferSubData(gl.COPY_READ_BUFFER, J.err, f); gl.bindBuffer(gl.COPY_READ_BUFFER, null); J.bad = !(f[0] < 30); return; }
@@ -171,14 +188,37 @@ function packBegin(gl, t, P, w, h, mips) {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tg); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, lv[0].bw, lv[0].bh);
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tg, 0);
   gl.bindTexture(gl.TEXTURE_2D, te); gl.texStorage2D(gl.TEXTURE_2D, top + 1, gl.R16F, lv[0].bw, lv[0].bh); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, te, 0);
-  gl.useProgram(E.p); gl.bindVertexArray(E.vao); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, P.__webglTexture); gl.uniform1i(E.src, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); renderer.resetState(); renderer.setRenderTarget(rt);
+  // in strips, one a frame, so a big one never holds up the picture: [size, from row, rows]
+  const todo = []; lv.forEach((L, k) => { const rows = Math.max(1, Math.floor(PACK_ONCE / L.bw)); for (let y = 0; y < L.bh; y += rows) todo.push([k, y, Math.min(rows, L.bh - y)]); });
+  PICS.job = { t, P, old: P.__webglTexture, pbo, lv, err: at, k: 0, w, h, todo, tg, te, fb, fe, top, sync: null, at: _pcNow(), tex: null };
+}
+const PACK_ONCE = 49152;          // blocks a frame
+function packSome(gl, J) {
+  const E = PICS.enc, rt = renderer.getRenderTarget(), { lv, tg, te, fb, fe, top } = J;
+  if (J.P.__webglTexture !== J.old || J.t._ups !== 1) { gl.deleteBuffer(J.pbo); gl.deleteFramebuffer(fb); gl.deleteFramebuffer(fe); gl.deleteTexture(tg); gl.deleteTexture(te); PICS.job = null; return; }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.useProgram(E.p); gl.bindVertexArray(E.vao); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, J.old); gl.uniform1i(E.src, 0);
   for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST]) gl.disable(c); gl.colorMask(true, true, true, true);
-  lv.forEach((L, k) => { gl.drawBuffers(k ? [gl.COLOR_ATTACHMENT0, gl.NONE] : [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.viewport(0, 0, L.bw, L.bh); gl.uniform1i(E.lod, k); gl.uniform2i(E.top, L.w - 1, L.h - 1); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, L.bw, L.bh, gl.RGBA_INTEGER, gl.UNSIGNED_INT, L.at); });
+  gl.enable(gl.SCISSOR_TEST); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, J.pbo); let n = 0;
+  while (J.todo.length && (!n || n + J.todo[0][2] * lv[J.todo[0][0]].bw <= PACK_ONCE)) {
+    const [k, y, rows] = J.todo.shift(), L = lv[k]; n += rows * L.bw; gl.drawBuffers(k ? [gl.COLOR_ATTACHMENT0, gl.NONE] : [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.viewport(0, 0, L.bw, L.bh); gl.scissor(0, y, L.bw, rows); gl.uniform1i(E.lod, k); gl.uniform2i(E.top, L.w - 1, L.h - 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, y, L.bw, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, L.at + y * L.bw * 16);
+  }
+  gl.disable(gl.SCISSOR_TEST);
+  if (J.todo.length) { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null); renderer.resetState(); renderer.setRenderTarget(rt); return; }
   // the error, averaged down to one number, goes after the picture
-  gl.activeTexture(gl.TEXTURE1); gl.generateMipmap(gl.TEXTURE_2D); gl.bindFramebuffer(gl.FRAMEBUFFER, fe); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, te, top); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, at); gl.bindTexture(gl.TEXTURE_2D, null);
+  J.todo = null; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, te); gl.generateMipmap(gl.TEXTURE_2D); gl.bindFramebuffer(gl.FRAMEBUFFER, fe); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, te, top); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, J.err); gl.bindTexture(gl.TEXTURE_2D, null);
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindVertexArray(null); gl.deleteFramebuffer(fb); gl.deleteFramebuffer(fe); gl.deleteTexture(tg); gl.deleteTexture(te);
-  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); renderer.resetState(); renderer.setRenderTarget(rt);
-  PICS.job = { t, P, old: P.__webglTexture, pbo, lv, err: at, k: 0, w, h, sync, at: _pcNow(), tex: null };
+  J.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); J.at = _pcNow(); gl.flush(); renderer.resetState(); renderer.setRenderTarget(rt);
+}
+function packWarm(gl) {
+  const E = PICS.enc, rt = renderer.getRenderTarget(), T = [0, 1, 2].map(() => gl.createTexture()), fb = gl.createFramebuffer(); gl.activeTexture(gl.TEXTURE1); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.bindTexture(gl.TEXTURE_2D, T[0]); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, 2, 2); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T[0], 0);
+  gl.bindTexture(gl.TEXTURE_2D, T[1]); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16F, 2, 2); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, T[1], 0); gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.useProgram(E.p); gl.bindVertexArray(E.vao); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T[2]); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 8, 8); gl.uniform1i(E.src, 0); gl.uniform1i(E.lod, 0); gl.uniform2i(E.top, 7, 7); gl.viewport(0, 0, 2, 2);
+  for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST]) gl.disable(c); gl.colorMask(true, true, true, true);
+  for (const b of [gl.COLOR_ATTACHMENT1, gl.NONE]) { gl.drawBuffers([gl.COLOR_ATTACHMENT0, b]); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null); gl.deleteFramebuffer(fb); for (const t of T) gl.deleteTexture(t); gl.flush(); renderer.resetState(); renderer.setRenderTarget(rt);
 }
 // BC7 mode 6: a block of 4 x 4 is two colours (seven bits a channel and one shared) and for each pixel how far it lies
 // between them, in sixteen steps. The two colours: the ends of the line that runs best through the block's own, then fitted once.

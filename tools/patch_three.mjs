@@ -41,5 +41,10 @@ sub('uploaded', 'z(i,h)&&F(a,i,c.width,c.height),e.__version=i.version,i.onUpdat
 // ... and THREE.Object3D.onFresh(texture) when a picture has arrived, so it can be sent ahead of time; maxTex: a cap on size.
 sub('fresh', 'return this.flipY&&(t.y=1-t.y),t}set needsUpdate(t){!0===t&&this.version++}', 'return this.flipY&&(t.y=1-t.y),t}set needsUpdate(t){!0===t&&(this.version++,Ce.onFresh&&Ce.onFresh(this))}');
 sub('size cap', 'c=N(i.image,l,!1,x),h=B(c)||o', 'c=N(i.image,l,!1,Math.min(x,Ce.maxTex||x)),h=B(c)||o');
+// ... and what would be smaller than THREE.Object3D.tiny (its radius over how far it is from .eye) is left out.
+sub('tiny', 'ri.copy(e.boundingSphere).applyMatrix4(t.matrixWorld),this.intersectsSphere(ri)}intersectsSprite', 'ri.copy(e.boundingSphere).applyMatrix4(t.matrixWorld),!(Ce.tiny&&ri.radius<Ce.tiny*Ce.eye.distanceTo(ri.center))&&this.intersectsSphere(ri)}intersectsSprite');
+
+// 5. A camera can have its picture's depth turned round (revP, made by wheelie-city/depth.js).
+sub('turned round', 'y.setValue(pt,"projectionMatrix",t.projectionMatrix)', 'y.setValue(pt,"projectionMatrix",t.revP||t.projectionMatrix)');
 writeFileSync('wheelie-city/lib/three.r128.js', s);
 console.log('written', s.length);

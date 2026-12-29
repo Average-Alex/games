@@ -7,11 +7,21 @@ function propList() {
   return PROPS.wait;
 }
 const _fitList = {};
+// lighter versions for when they're further off: other lists of triangles between the same points (tools/build_lods.mjs)
+let _lods = null;
+function lodsGet() {
+  return _lods || (_lods = typeof DecompressionStream === 'undefined' ? Promise.resolve(null) : Promise.all([fetch('wheelie-city/assets/lods.json?v=1').then((r) => r.json()), fetch('wheelie-city/assets/lods.bin?v=1').then((r) => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())]).catch(() => null));
+}
+function lodOf(geo, D, name) {          // [as it is, lighter, lightest]
+  const L = D && D[0][name]; if (!L) return [geo, geo, geo];
+  const make = (at, n) => { if (!n) return null; const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(new THREE.BufferAttribute(new Uint16Array(D[1], at * 2, n), 1)); g.boundingSphere = geo.boundingSphere; return g; }, b = make(L[0], L[1]) || geo;
+  return [geo, b, make(L[2], L[3]) || b];
+}
 async function propFetch(name, dir = 'props') {
   const at = `wheelie-city/assets/${dir}/${name}`, L = (dir === 'props' ? await propList() : await (_fitList[dir] || (_fitList[dir] = fetch(`wheelie-city/assets/${dir}/${dir}.json?v=3`).then((r) => r.json()))))[name];
   if (!L || typeof DecompressionStream === 'undefined') return null;
   const tex = (s, srgb) => new Promise((ok) => { new THREE.TextureLoader().load(`${at}_${s}.webp?v=${PROPS.ver}`, (t) => { t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.encoding = THREE.sRGBEncoding; ok(t); }, undefined, () => ok(null)); });
-  const [buf, c, n, m] = await Promise.all([fetch(`${at}.bin?v=${PROPS.ver}`).then((r) => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), tex('c', true), tex('n'), L.m ? tex('m') : null]);
+  const [D, buf, c, n, m] = await Promise.all([lodsGet(), fetch(`${at}.bin?v=${PROPS.ver}`).then((r) => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), tex('c', true), tex('n'), L.m ? tex('m') : null]);
   const [N, I] = new Uint32Array(buf, 0, 2), g = new THREE.BufferGeometry(); let o = 8;
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, o, N * 3), 3)); o += N * 12;
   g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, o, N * 4), 4, true)); o += N * 4;
@@ -24,7 +34,7 @@ async function propFetch(name, dir = 'props') {
       .replace('#include <normal_fragment_maps>', n ? 'vec3 mapN = texture2D( normalMap, vUv ).xyz * 2.0 - 1.0; mapN.z = sqrt( max( 0.05, 1.0 - dot( mapN.xy, mapN.xy ) ) ); mapN.xy *= normalScale; normal = perturbNormal2Arb( - vViewPosition, normal, mapN, faceDirection );' : '');
   };
   mat.customProgramCacheKey = () => 'prop' + (n ? 1 : 0); if (dir === 'props') roomLit(mat);
-  return { geo: g, mat, size: L.s };
+  return { geo: g, lod: lodOf(g, D, `${dir}/${name}`), mat, size: L.s };
 }
 function propGet(name) { return PROPS.got[name] || (PROPS.got[name] = propFetch(name).catch(() => null)); }
 const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler(), _pp = new THREE.Vector3(), _ps = new THREE.Vector3();
@@ -41,7 +51,7 @@ function prop(name, x, y, z, yaw = 0, o = {}) {
 }
 function propBuild(L) {
   const P = L.P; if (L.mesh) { ROOM.g.remove(L.mesh); L.mesh.dispose(); }
-  const im = L.mesh = new THREE.InstancedMesh(P.geo, P.mat, L.put.length); im.castShadow = im.receiveShadow = true; im.frustumCulled = false;
+  const im = L.mesh = new THREE.InstancedMesh(P.geo, P.mat, L.put.length); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.userData.lite = [P.geo, P.lod[1]];
   L.put.forEach((p, i) => { const s = p.o.w ? p.o.w / P.size[0] : p.o.h ? p.o.h / P.size[1] : p.o.s || 1; im.setMatrixAt(i, _pm.compose(_pp.set(p.x, p.y, p.z), _pq.setFromEuler(_pe.set(p.o.rx || 0, p.yaw, p.o.rz || 0, 'YXZ')), _ps.set(s * (p.o.sx || 1), s * (p.o.sy || 1), s * (p.o.sz || 1)))); });
   ROOM.g.add(im);
 }

@@ -1327,7 +1327,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const rawMs = now - last, dt = clamp(rawMs / 1000, 0, 0.05); last = now;
   padFrame(dt);          // an Xbox controller (pad.js)
-  if (!MAP || !rig) { if (renderer) { renderer.skipUnready = 1; renderer.render(scene, camera); renderer.skipUnready = 0; } return; }
+  if (!MAP || !rig) { if (renderer) { renderer.skipUnready = 1; drawCity(); renderer.skipUnready = 0; } return; }
   governFrame(rawMs, state === 'play' && !mapOpen && rawMs < 500);
   if (state === 'play' && !mapOpen && FOOT.menu) { /* a menu (store, market) is open: the world waits */ }
   else if (state === 'play' && !mapOpen) {

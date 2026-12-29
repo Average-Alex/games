@@ -74,11 +74,11 @@ function dayGlow() {
 }
 // the pool of light under a lamp, and headlights on the road ahead: they multiply what's already drawn there, so the road
 // keeps its own texture (and at noon they're simply not drawn)
-// (the depth buffer is logarithmic and written per pixel, so polygonOffset does nothing: things painted on the road are
+// (polygonOffset does nothing where the depth buffer is written per pixel, depth.js: things painted on the road are
 // drawn as if they were a hair nearer instead, and bends in the road never cut through them)
 function nearer(m, k) {
   const was = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
-  m.onBeforeCompile = (sh, r) => { if (was) was(sh, r); sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>\n#ifdef USE_LOGDEPTHBUF_EXT\nvFragDepth *= ${k.toFixed(5)};\n#endif`); };
+  m.onBeforeCompile = (sh, r) => { if (was) was(sh, r); sh.vertexShader = sh.vertexShader.replace('#include <logdepthbuf_vertex>', nearerGLSL(k)); };
   m.customProgramCacheKey = () => `${key.length < 60 ? key : 'x'}|near${k}`; return m;
 }
 // (a car behind you must not light up the road round your bike, as if the bike had a headlight: its beam fades out near you)

@@ -8,7 +8,11 @@ function inGroup(x, y, z, yaw, fn) {
   try { fn(P, g); for (const p of parts.values()) p.done(); } finally { ROOM.g = was; } return g;
 }
 // a stuffed shape: a box with round corners and full sides. puff: how much the faces swell
+const _soft = new Map();          // (the same cushion comes up again and again, and rounding one off takes a while)
 function softBox(w, h, d, e = 0.07, puff = 0.02) {
+  const key = [w, h, d, e, puff].map((v) => v.toFixed(3)).join(); let g = _soft.get(key); if (!g) { if (_soft.size > 200) _soft.clear(); _soft.set(key, g = softMake(w, h, d, e, puff)); } return g.clone();
+}
+function softMake(w, h, d, e, puff) {
   const g = new THREE.BoxGeometry(w, h, d, 8, 5, 8).toNonIndexed(), p = g.attributes.position, H = [w / 2, h / 2, d / 2]; e = Math.min(e, H[0], H[1], H[2]) * 0.98;
   for (let i = 0; i < p.count; i++) {
     const v = [p.getX(i), p.getY(i), p.getZ(i)], c = v.map((q, k) => clamp(q, -(H[k] - e), H[k] - e)), o = v.map((q, k) => q - c[k]), l = Math.hypot(...o) || 1;

@@ -20,6 +20,19 @@ const DOOR_Z = [-4.3, 4.3], DOOR_W = 1.4, DOOR_TOP = 2.95, FLOOR_Y = 1.0;
 
 // (what a car looks like, and the people in it: trains.js)
 const trainMats = {};
+// far off, a car is one piece (and its windows another): no inside, no small parts
+function farCar(parts, tiny) {          // [geometry, z, turned round]
+  const P = [], N = [], K = [];
+  for (const [src, z, back] of parts) {
+    const g = src.index ? src.toNonIndexed() : src, p = g.attributes.position.array, n = g.attributes.normal.array, k = g.attributes.color && g.attributes.color.array, s = back ? -1 : 1;
+    for (let i = 0; i < p.length; i += 9) {
+      const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2]; if (Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) < tiny * 2) continue;
+      for (let j = i; j < i + 9; j += 3) { P.push(p[j] * s, p[j + 1], p[j + 2] * s + z); N.push(n[j] * s, n[j + 1], n[j + 2] * s); K.push(...(k ? [k[j], k[j + 1], k[j + 2]] : [1, 1, 1])); }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); g.computeBoundingSphere(); return g;
+}
+const TRAIN_FAR = 150;
 function buildTrains() {
   for (const t of trains) scene.remove(t.g);
   trains.length = 0;
@@ -29,6 +42,9 @@ function buildTrains() {
   trainMats.inside = new THREE.MeshStandardMaterial({ vertexColors: true, color: '#c4c6c9', roughness: 0.55, emissive: '#2b2e34', envMapIntensity: 0.2 });   // (moulded plastic, evenly lit by the strips in the ceiling)
   trainMats.lights = new THREE.MeshBasicMaterial({ vertexColors: true }); trainMats.lamps = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1, 1, 1).multiplyScalar(composer ? 3 : 1), toneMapped: false });
   trainMats.screen = shiny(new THREE.MeshStandardMaterial({ color: '#0b1014', roughness: 0.05, metalness: 0.5, envMapIntensity: 1.4 }));
+  const farOf = {}, farParts = (a, z) => { const q = a + '|' + z, E = CAR_LEN / 2; return farOf[q] || (farOf[q] = farCar([[geo.shell, 0], [geo.minus, 0], [geo.plus, 0], [a ? geo.nose : geo.end, E], [z ? geo.nose : geo.end, -E, true]], 0.004)); };
+  const farPane = farCar([[geo.glass, 0], [geo.minusG, 0], [geo.plusG, 0]], 0.004), farScreen = [farCar([[geo.screen, CAR_LEN / 2]], 0), farCar([[geo.screen, -CAR_LEN / 2, true]], 0)];
+  trainMats.pane = new THREE.MeshStandardMaterial({ color: '#2a3238', roughness: 0.08, metalness: 0.4, emissive: '#15171a', side: THREE.DoubleSide });
   for (let k = 0; k < 6; k++) {
     const g = new THREE.Group(), cars = [];
     for (let c = 0; c < L.cars; c++) {
@@ -46,6 +62,10 @@ function buildTrains() {
         if (!cab) { q.add(new THREE.Mesh(geo.end, trainMats.shell)); continue; }
         const n = new THREE.Mesh(geo.nose, trainMats.shell); n.castShadow = true; q.add(n, new THREE.Mesh(geo.screen, trainMats.screen), new THREE.Mesh(e > 0 ? geo.lampF : geo.lampR, trainMats.lamps));
       }
+      // (the lamps stay as they are)
+      const near = cg.children.filter((o) => o.isMesh); for (const q of cg.children) if (!q.isMesh) for (const o of q.children) if (o.material !== trainMats.lamps) near.push(o);
+      const far = [new THREE.Mesh(farParts(c === 0, c === L.cars - 1), trainMats.shell), new THREE.Mesh(farPane, trainMats.pane)]; if (c === 0) far.push(new THREE.Mesh(farScreen[0], trainMats.screen)); if (c === L.cars - 1) far.push(new THREE.Mesh(farScreen[1], trainMats.screen));
+      far[0].castShadow = true; for (const o of far) { o.visible = false; cg.add(o); } cg.userData.nearSet = near; cg.userData.farSet = far; cg.userData.isFar = false;
       g.add(cg); cars.push(cg);
     }
     g.visible = false; g.userData.liftKids = true; g.userData.tilt = true; for (const c of cars) c.userData.railLen = CAR_LEN; scene.add(g);      // (each car onto the hills where it is: terrain.js)
@@ -63,6 +83,7 @@ function placeTrain(t) {
     const cg = t.cars[c];
     // (turned first, then tipped along its own length; the slope of the ground itself is added in terrain.js)
     cg.position.set((f.px + b.px) / 2, Math.max((f.h + b.h) / 2, TP.h - 0.1) + 0.05, (f.pz + b.pz) / 2);
+    { const u = cg.userData, D = Math.hypot(cg.position.x - camera.position.x, cg.position.z - camera.position.z), far = D > TRAIN_FAR + (u.isFar ? 0 : 12); if (far !== u.isFar) { u.isFar = far; for (const o of u.nearSet) o.visible = !far; for (const o of u.farSet) o.visible = far; } }
     cg.rotation.set(-Math.atan2(f.h - b.h, CAR_LEN), Math.atan2(f.px - b.px, f.pz - b.pz), 0, 'YXZ');
   }
   linePoint(ln, t.s, TP); t.x = TP.px; t.z = TP.pz; t.h = TP.h;

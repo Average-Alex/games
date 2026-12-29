@@ -25,7 +25,7 @@ const BLOOD = (() => {
     m.onBeforeCompile = (sh) => {
       sh.uniforms.bT = { value: tex }; sh.uniforms.bN = { value: detailTex };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aB; varying vec4 vB; varying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB = aB; vQ = position.xz;')
-        .replace('#include <logdepthbuf_vertex>', '#include <logdepthbuf_vertex>\n#ifdef USE_LOGDEPTHBUF_EXT\nvFragDepth *= 0.9975;\n#endif');
+        .replace('#include <logdepthbuf_vertex>', nearerGLSL(0.9975));
       const thick = pool ? 'float bH(vec2 p) { float n = texture2D(bN, p * 0.21 + vB.w).g * 0.62 + texture2D(bN, p * 0.7 + vB.w * 3.0).g * 0.38; float e = vB.z * (0.62 + n * 0.62) - length(p); return smoothstep(0.0, 0.2, e) * 0.85 + smoothstep(0.1, 0.8, e) * 0.35; }'
         : 'float bH(vec2 p) { vec2 c = vec2(mod(vB.x, 4.0), floor(vB.x / 4.0)); return texture2D(bT, (c + clamp(p * 0.5 + 0.5, 0.01, 0.99)) * 0.25).r * 1.7; }';
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vB; varying vec2 vQ; uniform sampler2D bT, bN;\n' + thick + '\nfloat bD, bDry;')

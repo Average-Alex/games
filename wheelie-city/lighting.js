@@ -18,7 +18,8 @@ sunFar.shadow.autoUpdate = false;
 // people, street furniture and the like are too small to see in the wide layer: only big things are drawn into it
 {
   const f = sunFar.shadow.getFrustum(), hit = f.intersectsObject.bind(f);
-  f.intersectsObject = (o) => { if (o.isSkinnedMesh || !o.geometry) return false; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return (o.isInstancedMesh || g.boundingSphere.radius > 3) && hit(o); };
+  f.intersectsObject = (o) => { if (o.isSkinnedMesh || !o.geometry || o.nearOnly) return false; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return (o.isInstancedMesh || g.boundingSphere.radius > 3) && hit(o); };
+  const n = dirL.shadow.getFrustum(), near = n.intersectsObject.bind(n); n.intersectsObject = (o) => !o.wideOnly && near(o);          // (fittings.js has lists of its own for each)
 }
 const SHADOW_GLSL = `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0

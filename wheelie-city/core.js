@@ -226,7 +226,7 @@ let C = CITIES[cityKey];
 // ---------------------------------------------------------------- renderer and stage
 const canvas = $('#game'), stage = $('#stage');
 let renderer = null;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true }); } catch (e) { renderer = null; }
+try { renderer = makeRenderer(canvas); } catch (e) { renderer = null; }
 if (renderer) { renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1; renderer.outputEncoding = THREE.sRGBEncoding; renderer.physicallyCorrectLights = false; }
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#000', 0.0003);
@@ -313,7 +313,7 @@ const GRADE = {
 let gradePass = null;
 let composer = null, bloomPass = null, fxaaPass = null;
 function setupPost() {
-  composer = null; if (renderer) renderer.toneMapping = THREE.CustomToneMapping;
+  composer = null; screenFree(); if (renderer) renderer.toneMapping = THREE.CustomToneMapping;
   if (!renderer || quality !== 'ultra' || !THREE.EffectComposer || !THREE.UnrealBloomPass) { setupCinema(); return; }
   try {
     // An offscreen target gets only 16-bit depth by default, far too coarse for a view that reaches 60 km (walls
@@ -323,7 +323,7 @@ function setupPost() {
     const rt = new THREE.WebGLRenderTarget(Math.max(1, sz.x), Math.max(1, sz.y), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat,
       type: gl2 || renderer.extensions.has('OES_texture_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType });
     const cine = setupCinema();          // clouds, haze, particles (gfx.js); it brings its own depth
-    if (!cine && (gl2 || renderer.extensions.has('WEBGL_depth_texture'))) { rt.depthTexture = new THREE.DepthTexture(Math.max(1, sz.x), Math.max(1, sz.y)); rt.depthTexture.type = THREE.UnsignedIntType; }
+    if (!cine && (gl2 || renderer.extensions.has('WEBGL_depth_texture'))) { rt.depthTexture = new THREE.DepthTexture(Math.max(1, sz.x), Math.max(1, sz.y)); rt.depthTexture.type = RZ.on ? THREE.FloatType : THREE.UnsignedIntType; }
     // (light stays linear until the colour grade, so haze, bounced light and bloom add up like real light)
     renderer.toneMapping = THREE.NoToneMapping;
     composer = new THREE.EffectComposer(renderer, rt);
@@ -370,13 +370,15 @@ function renderScene() {
   if (typeof terrainLift === 'function') terrainLift();
   if (typeof carsFrame === 'function') carsFrame();          // every car, where it now stands (cars.js)
   aimSun();          // shadows (lighting.js)
+  underFrame();      // tunnels and what's in them (perf.js)
+  fitView();         // of the street's and the roofs' pieces, what's in view (fittings.js)
   cityLights();      // street lamps, shopfronts and signs as real lights (neon.js)
   roomFrame();       // indoors, the room's own light (rooms.js)
   cinemaFrame(); updateForest(); flushParticles();
   winFrame();          // the rooms behind the shop windows (windows.js)
   renderer.waiting = 0; renderer.skipUnready = 1;          // (what has no shader yet is left out, not waited for: perf.js)
   if (composer) { gradePass.uniforms.exposure.value = LIGHT.exp; bloomPass.strength = DAY.dyn ? lerp(0.28, 0.42, DAY.lit) + 0.08 * WX.wet * (1 - DAY.lit) : C.night ? 0.42 : C.dusk ? 0.32 : 0.2 + 0.08 * WX.wet; composer.render(); }
-  else { renderer.render(scene, camera); renderer.skipUnready = 0; highPost(); }          // (effects.js)
+  else { drawCity(); renderer.skipUnready = 0; highPost(); }          // (depth.js, effects.js)
   renderer.skipUnready = 0; PERF.waiting = renderer.waiting;
   roomAfter();
   if (typeof terrainDrop === 'function') terrainDrop();
@@ -506,7 +508,7 @@ const skyMat = new THREE.ShaderMaterial({
     sunDir: { value: SUN }, sunCol: { value: new THREE.Color('#fff2d8') }, sunK: { value: 1 }, haze: { value: 0 },
     phys: { value: 0 }, skyExp: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, tB: { value: null }, vg: { value: 0 }, vgMoon: { value: new THREE.Vector3(0, 1, 0) }, nZen: { value: new THREE.Color() }, nMid: { value: new THREE.Color() }, nGlow: { value: new THREE.Color() }, nLow: { value: new THREE.Color() }, nCloud: { value: new THREE.Color() }, wB: { value: 0 }, gB: { value: 1 }, rB: { value: 0 },
   },
-  vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  vertexShader: `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); ${RZ.on ? 'gl_Position.z = 0.0; ' : ''}}`,
   fragmentShader: [
     'uniform sampler2D tBase, tCloud, tStorm, tMist; uniform float wCloud, wStorm, wMist, rotBase, dimWx, gain, has, sunK, haze;',
     'uniform vec3 top, mid, fogc, sunDir, sunCol; varying vec3 vDir;',
@@ -574,10 +576,13 @@ const skyMat = new THREE.ShaderMaterial({
 });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 48, 24), skyMat);
 sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+if (RZ.on) { sky.renderOrder = 10; skyMat.depthTest = true; }          // (at the far end of the depth, so only drawn where nothing's in front: depth.js)
 // Reflections: a blurred environment map rendered from the current sky, used by every physically based material
 const envScene = new THREE.Scene();
 envScene.add(new THREE.Mesh(sky.geometry, skyMat));
 const pmrem = renderer ? new THREE.PMREMGenerator(renderer) : null;
+// (it never clears its depth: fresh memory reads 1, which now means right in front of you: depth.js)
+if (pmrem && RZ.on) { const make = pmrem._allocateTargets.bind(pmrem); pmrem._allocateTargets = (from) => { const t = make(from); if (!from) { renderer.setRenderTarget(t); renderer.clearDepth(); } return t; }; }
 let envRT = null;
 function updateEnv() {
   if (!pmrem || quality === 'low') { scene.environment = null; return; }
