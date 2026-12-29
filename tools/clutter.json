@@ -1,0 +1,10 @@
+{
+ "cone": {"id": "85e137", "h": 0.74}, "drum": {"id": "6f4d63", "h": 1.02}, "barricade": {"id": "f11a89", "h": 1.5, "turn": 1, "only": [-1.9, -0.1, -1.8, 0.3]}, "barricade_low": {"id": "f11a89", "h": 1.15, "turn": 1, "only": [-0.4, 0.7, 0.85, 2]}, "closed": {"id": "a991c7", "h": 1.45}, "crowd": {"id": "509578", "h": 1.1},
+ "skip": {"id": "093e5b", "h": 1.4}, "skip_open": {"id": "aa6990", "h": 1.95}, "skip_low": {"id": "f80a2a", "h": 1.4},
+ "mailbox": {"id": "d3efdb", "h": 1.28}, "homebox": {"id": "132c79", "h": 1.2},
+ "meter": {"id": "a1932b", "h": 1.5}, "meter_old": {"id": "d03971", "h": 1.45},
+ "news": {"id": "29cca5", "h": 1.2, "turn": 3}, "news_red": {"id": "a52355", "h": 1.2, "only": [-5, 0, -5, 5]}, "news_gold": {"id": "dabb69", "h": 1.2, "turn": 2},
+ "bin_city": {"id": "c5d23e", "h": 1.0, "paint": [[0.31, 0.83, 0.445, 0.985, "#173f3b"]]}, "bin_wheel": {"id": "576e6b", "h": 1.08}, "bins": {"id": "fba6b5", "h": 1.1},
+ "cycle": {"id": "17ab00", "h": 1.04}, "cycle_road": {"id": "43860f", "h": 0.98}, "cycle_family": {"id": "692d4d", "h": 1.06}, "rack": {"id": "bb71ca", "h": 0.88},
+ "phone": {"id": "d86b86", "h": 2.25, "paint": [[0.215, 0.85, 0.325, 0.985, "#d8d4c4"], [0.255, 0.02, 0.318, 0.175, "#c9cfd2"]]}, "icecream": {"id": "4db2e3", "h": 2.15}, "bollard": {"id": "9b9db7", "h": 1.0}, "trolley": {"id": "b96f89", "h": 1.02}
+}

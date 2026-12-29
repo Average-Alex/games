@@ -13,6 +13,7 @@ const STREET_KINDS = { hydrant: 75, hydrant_old: 75, can: 75, can_rust: 75, benc
 Object.assign(FIT_KINDS, STREET_KINDS);
 // loose things: [how wide, how heavy]. Everything else stays put and is as hard as it looks
 const STREET_LOOSE = { can: [0.38, 1], can_rust: [0.38, 1], bag: [0.32, 0.8], tyre: [0.32, 1], box: [0.28, 0.4], crate: [0.5, 1.2], milk: [0.3, 0.5], barrel: [0.34, 1.5], barrel_blue: [0.36, 1.3], chair: [0.34, 0.6], table: [0.42, 0.9] };
+const LOUD = /can|barrel|bin_city|trolley|cycle|crowd|news|meter/;          // (clangs)
 const STREET = { fly: [], near: [], nearT: 0, gone: new Set(), kind: new Map(), key: '', wire: null, chain: null, ad: null };
 const _sKey = (k, x, z) => k + '|' + Math.round(x * 10) + '|' + Math.round(z * 10);
 const streetKept = (L) => STREET.gone.size ? L.filter((f) => !STREET.gone.has(_sKey(f[0], f[1], f[3]))) : L;
@@ -76,8 +77,8 @@ function buildStreet(t, g, disp, segs, obs) {
       each(92, 21, (s, n) => { const p = streetPoint(e, s, hash2(e, 501) < 0.5 ? 1 : -1, 0.5); if (!streetFree(p, e, 0.3) || !clear(p.x, p.z, 0.7)) return; put(w === 0 || hash2(e, n, 502) < 0.25 ? 'hydrant_old' : 'hydrant', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz), 1.05); obs.push([p.x, p.z, 0.2, 'Hit a hydrant']); });
       for (const side of [-1, 1]) {
         each(34, side > 0 ? 3.2 : 20.2, (s, n) => {
-          if (hash2(e, n, side + 510) > (busy ? 0.42 : 0.13) + (w === 0 ? 0.12 : 0)) return; const p = streetPoint(e, s, side, 0.5); if (!streetFree(p, e, 0.35) || !clear(p.x, p.z, 0.5)) return;
-          put(w === 0 || hash2(e, n, 512) < 0.2 ? 'can_rust' : 'can', p.x, CURB, p.z, hash2(e, n, 513) * 6.28);
+          if (hash2(e, n, side + 510) > (busy ? 0.66 : 0.13) + (w === 0 ? 0.12 : 0)) return; const p = streetPoint(e, s, side, 0.5); if (!streetFree(p, e, 0.35) || !clear(p.x, p.z, 0.5)) return;
+          put(busy && w > 0 ? 'bin_city' : w === 0 || hash2(e, n, 512) < 0.2 ? 'can_rust' : 'can', p.x, CURB, p.z, hash2(e, n, 513) * 6.28);
           if (hash2(e, n, 514) < (w === 0 ? 0.7 : nyc ? 0.5 : w === 2 ? 0.04 : 0.2)) { const q = streetPoint(e, s + 0.85, side, 0.55); put('bag', q.x, CURB, q.z, hash2(e, n, 515) * 6.28, 0.9 + hash2(e, n, 516) * 0.4); }
         });
         // what's put out for the bin lorry: heaps of bags in New York, and a few wherever nobody looks after things
@@ -86,7 +87,7 @@ function buildStreet(t, g, disp, segs, obs) {
           for (let j = 0; j < c; j++) { const p = streetPoint(e, s + (j % 4) * 0.52, side, 0.42 + (j > 3 ? 0.2 : hash2(e, n + j, 522) * 0.25)); if (streetFree(p, e, 0.3) && clear(p.x, p.z, 0.35)) put(j && hash2(e, n + j, 523) < 0.24 ? 'box' : 'bag', p.x, CURB + (j > 3 ? 0.34 : 0), p.z, hash2(e, n + j, 524) * 6.28, 0.85 + hash2(e, n + j, 525) * 0.5); }
         });
         if (busy) each(58, side > 0 ? 14 : 42, (s, n) => {
-          if (hash2(e, n, side + 530) > 0.34) return; const p = streetPoint(e, s, side, 2.3); if (!streetFree(p, e, 0.7) || !clear(p.x, p.z, 1.2)) return;
+          if (hash2(e, n, side + 530) > 0.5) return; const p = streetPoint(e, s, side, 2.3); if (!streetFree(p, e, 0.7) || !clear(p.x, p.z, 1.2)) return;
           put('bench', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz)); seatAdd(p.x, p.z, Math.atan2(-p.nx, -p.nz), CURB); obs.push([p.x - p.tx * 0.95, p.z - p.tz * 0.95, p.x + p.tx * 0.95, p.z + p.tz * 0.95, 'Hit a bench', 0.25]);
         });
         each(130, side > 0 ? 27 : 92, (s, n) => { if (hash2(e, n, side + 540) > 0.4) return; const p = streetPoint(e, s, side, 2.35); if (!streetFree(p, e, 0.35) || !clear(p.x, p.z, 0.8)) return; put('cabinet', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz)); obs.push([p.x, p.z, 0.3, 'Hit a power box']); });
@@ -123,6 +124,7 @@ function buildStreet(t, g, disp, segs, obs) {
       adQuad(ads, c0[0], c0[1], d0[0], d0[1], y + 0.1, y + 6.8, p.tx, p.tz, w); adQuad(ads, c1[0], c1[1], d1[0], d1[1], y + 0.1, y + 6.8, -p.tx, -p.tz, (w + 2) % 6); obs.push([p.x, p.z, 0.6, 'Hit a billboard pole']);
     });
   }
+  dressStreets(t, segs, out, put, clear, obs, kit, g, disp);          // (the rest of it: clutter.js)
   const mesh = (buf, mat, cast) => { if (buf.empty) return; const geo = buf.build(), me = new THREE.Mesh(geo, mat); me.castShadow = cast; g.add(me); disp.push(geo); };
   mesh(wires, STREET.wire, false); mesh(chain, STREET.chain, false); mesh(kit.b, MM.parts, true); mesh(ads, STREET.ad, false); t.street = streetKept(out);
 }
@@ -136,12 +138,13 @@ function hitObs(obs, x, z, r) {
 function streetFront(put, obs, H, P, k, L, yaw, worn) {
   const walkOK = (x, z) => { const q = roadQuery(x, z, 16); return q.e < 0 || q.d - q.hw > 2.9 || (!q.in && !RC[MAP.eCls[q.e]].walk); };
   for (let s = 2.4, i = 0; s < L - 2 && i < 10; s += 3.1, i++) {
-    const r = H(k, i, 601); const [x, z] = P(s, 1.05); if (r < 0.11 && worn < 0.5 && walkOK(x, z)) { const ux = Math.cos(yaw), uz = -Math.sin(yaw), j = (H(k, i, 602) - 0.5) * 0.5; put('table', x, 0, z, yaw + j); put('chair', x + ux * 0.62, 0, z + uz * 0.62, yaw - 1.57 + j); put('chair', x - ux * 0.62, 0, z - uz * 0.62, yaw + 1.57 - j); }
+    const r = H(k, i, 601); if (r > 0.2 && r < 0.8) shopClutter(put, H, P, k, i, s, yaw); const [x, z] = P(s, 1.05); if (r < 0.11 && worn < 0.5 && walkOK(x, z)) { const ux = Math.cos(yaw), uz = -Math.sin(yaw), j = (H(k, i, 602) - 0.5) * 0.5; put('table', x, 0, z, yaw + j); put('chair', x + ux * 0.62, 0, z + uz * 0.62, yaw - 1.57 + j); put('chair', x - ux * 0.62, 0, z - uz * 0.62, yaw + 1.57 - j); }
     else if (r > 0.87 && worn < 0.3) { const [px, pz] = P(s + 1.1, 0.34); const rq = roadQuery(px, pz, 8); if (rq.in) continue; const y0 = rq.e >= 0 && rq.d < rq.hw + 2.6 && RC[MAP.eCls[rq.e]].walk ? CURB : 0, low = H(k, i, 603) < 0.5, hh = 0.34; put(low ? 'planter_low' : 'planter', px, y0, pz, yaw, 1.1); for (const o of low ? [-0.3, 0.3] : [0]) { const [qx, qz] = P(s + 1.1 + o, 0.34); put('shrub', qx, y0 + hh, qz, yaw + (o > 0 ? 3.14 : 0), 1.15 + H(k, i, 604) * 0.5); } obs.push([px, pz, 0.35, 'Hit a planter']); }
   }
 }
 // behind a building: what's been thrown out, and now and then a car under a sheet that hasn't moved in years
 function streetBack(put, obs, H, P, k, L, yaw, worn, home, mx, mz, nx, nz) {
+  if (!home) yardClutter(put, obs, H, P, k, L, yaw, worn);
   const n = home ? 1 : 2; for (let c = 0; c < n; c++) if (H(k, c, 611) < (home ? 0.12 : 0.34) + worn * 0.5) {
     const s0 = 0.9 + H(k, c, 612) * Math.max(0, L - 4), m = 2 + Math.floor(H(k, c, 613) * (3 + worn * 4));
     for (let j = 0; j < m; j++) { const s = s0 + j * 0.62; if (s > L - 0.5) break; const [x, z] = P(s, 0.55 + H(k, c * 9 + j, 614) * 0.4); if (roadQuery(x, z, 6).in || buildingAt(x, z, 0.1) >= 0) continue; const r = H(k, c * 9 + j, 615); put(r < 0.4 ? 'bag' : r < 0.55 ? (worn > 0.3 ? 'can_rust' : 'can') : r < 0.7 ? 'box' : r < 0.78 ? 'milk' : r < 0.86 ? 'crate' : r < 0.93 ? 'tyre' : 'barrel', x, 0, z, H(k, c * 9 + j, 616) * 6.28, r < 0.4 ? 0.9 + H(k, j, 617) * 0.5 : 1); }
@@ -235,7 +238,7 @@ function streetFrame(d) {
     STREET.near.splice(i, 1); const at = L.indexOf(f), G = FITS.got[f[0]]; if (at >= 0) L.splice(at, 1); STREET.gone.add(_sKey(f[0], f[1], f[3])); FITS.dirty = true; if (!G) continue;
     if (STREET.fly.length > 26) scene.remove(STREET.fly.shift().g); const h = G.size[1] * (Array.isArray(f[5]) ? 1 : f[5]), g = new THREE.Group(), me = new THREE.Mesh(G.geo, G.mat); me.position.y = -h / 2; me.scale.setScalar(h / G.size[1]); me.castShadow = me.receiveShadow = true; g.add(me); g.position.set(f[1], f[2] + GH(f[1], f[3]) + h / 2, f[3]); g.rotation.y = f[4]; g.userData.baked = true; scene.add(g);
     const q = v * (0.95 / (0.7 + w * 0.5)), sg = Math.sign(sd) || 1, out = (1 + Math.abs(v) * 0.16) * sg; _sV.set(sz, 0, -sx).multiplyScalar(Math.sign(v)).addScaledVector(new THREE.Vector3(sx, 0, sz), sg * 0.4).normalize();
-    STREET.fly.push({ g, vx: sx * q + sz * out, vz: sz * q - sx * out, vy: 1.2 + Math.min(5, Math.abs(v) * 0.17) / w, ax: _sV.clone(), w: 2 + Math.abs(v) * 0.45, r: Math.min(h, G.size[0]) * 0.42, t: 0, loud: /can|barrel/.test(f[0]) });
-    if (/can|barrel/.test(f[0])) sfx.metal(Math.min(0.45, 0.12 + Math.abs(v) / 50)); else sfx.thump(Math.min(0.35, 0.1 + Math.abs(v) / 60));
+    STREET.fly.push({ g, vx: sx * q + sz * out, vz: sz * q - sx * out, vy: 1.2 + Math.min(5, Math.abs(v) * 0.17) / w, ax: _sV.clone(), w: 2 + Math.abs(v) * 0.45, r: Math.min(h, G.size[0]) * 0.42, t: 0, loud: LOUD.test(f[0]) });
+    if (LOUD.test(f[0])) sfx.metal(Math.min(0.45, 0.12 + Math.abs(v) / 50)); else sfx.thump(Math.min(0.35, 0.1 + Math.abs(v) / 60));
   }
 }
