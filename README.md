@@ -359,3 +359,5 @@ All made in code or from the CC0/MIT models already in the game: nothing new to 
 ### Street materials
 
 `wheelie-city/streets.js`: every street is split into stretches of 30 to 55 m paved at different times (fresh and dark to old, grey and cracked) that meet at tar seams; pavements are poured concrete slabs that follow the street (Miami keeps its pavers); soil and grass creep over kerbs and road edges along a ragged line in the colour of the ground beside them. Low draws a simpler version. Textures: the CC0 photographs already in `assets/tex` (ambientCG, Poly Haven).
+
+Junctions, paint and repairs (`streets.js`, `roads.js`): tyre tracks and polished turning bends over every junction, sensor loops at the lights, lane paint that wears off where wheels cross it, rounded and scuffed kerbs, potholes, sealed cracks, cut patches, valve covers, oil and litter (all drawn by the game itself), and raised lane reflectors in Los Angeles and Las Vegas. Low keeps the tracks and worn paint only.

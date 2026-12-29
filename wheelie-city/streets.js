@@ -12,7 +12,7 @@ const slabCity = () => cityKey !== 'miami' && !!TEX.asphalt_c;
 const roadW = (hw, len) => hw + 64 * Math.min(1000, Math.round(len));
 
 const STREET_AGE = `
-float hwR = mod( vLane.w, 64.0 ), lenR = floor( vLane.w / 64.0 ), age = 0.55, seam = 0.0; vec2 wo = vec2( 0.0 );
+float hwR = mod( vLane.w, 64.0 ), lenR = floor( vLane.w / 64.0 ), age = 0.5, seam = 0.0, jt = 0.0, jo = 0.0; vec2 wo = vec2( 0.0 );
 if ( vLane.z > 1.0 ) {
   float toEnd = min( vLane.y, lenR - vLane.y ), secL = 31.0 + mod( lenR * 7.0, 24.0 ), q = ( vLane.y - 0.5 * lenR + ( texture2D( detailMap, vWetUV * 0.05 ).g - 0.5 ) * 0.5 ) / secL, id = floor( q ), fy = fwidth( vLane.y ) + 0.004, ds = abs( fract( q + 0.5 ) - 0.5 ) * secL;
   float h1 = fract( sin( id * 12.9898 + lenR * 3.733 ) * 4375.85 ), h2 = fract( sin( id * 78.233 + lenR * 1.917 ) * 2417.31 );
@@ -20,14 +20,21 @@ if ( vLane.z > 1.0 ) {
   if ( h2 > 0.62 ) seam = 0.7 * smoothstep( 0.3, 0.55, texture2D( detailMap, vWetUV * 0.03 ).g ) * ( 1.0 - smoothstep( 0.01, 0.03 + fwidth( vLane.x ), abs( vLane.x + 0.12 + ( texture2D( detailMap, vWetUV * 0.09 ).g - 0.5 ) * 0.22 ) ) ) * min( 1.0, 0.04 / ( fwidth( vLane.x ) + 0.004 ) );
   if ( lenR > 44.0 ) { ds = min( ds, abs( toEnd - 13.0 ) ); if ( toEnd < 13.0 ) { h1 = 0.5; seam = 0.0; } }
   seam = max( seam, ( 1.0 - smoothstep( 0.02, 0.05 + fy, ds ) ) * min( 1.0, 0.05 / fy ) );
-  age = h1 < 0.3 ? 0.02 + h1 * 0.4 : 0.35 + 0.65 * smoothstep( 0.3, 0.95, h1 ); wo = vec2( h1 * 61.0, h2 * 43.0 ) * step( 13.0, max( toEnd, 13.0 * step( lenR, 44.0 ) ) );
+  if ( toEnd < 13.0 && lenR > 44.0 ) age = 0.5; else age = h1 < 0.3 ? 0.02 + h1 * 0.4 : 0.35 + 0.65 * smoothstep( 0.3, 0.95, h1 ); wo = vec2( h1 * 61.0, h2 * 43.0 ) * step( 13.0, max( toEnd, 13.0 * step( lenR, 44.0 ) ) );
+} else if ( vLane.z < -0.5 ) {
+  // a junction (vLane: metres from its middle, minus its radius, the heading of its main street): tyre tracks go straight
+  // over both ways, and everything that turns polishes the same four bends
+  float jr = mod( -vLane.z, 64.0 ), jn = texture2D( detailMap, vWetUV * 0.05 ).g; vec2 jx = vec2( cos( vLane.w ), sin( vLane.w ) ), jp = vec2( dot( vLane.xy, jx ), dot( vLane.xy, vec2( -jx.y, jx.x ) ) );
+  vec2 jd = ( fract( jp / 3.3 ) - 0.5 ) * 3.3, jk = ( abs( jd ) - 0.78 ) / 0.32; jk = exp( -jk * jk ); vec2 jc = jd / 0.32; jc = exp( -jc * jc );
+  float jl = length( abs( jp ) - jr * 1.12 ) - jr * 0.62; vec2 jb = vec2( jl, jl - 1.55 ) / 0.4; jb = exp( -jb * jb );
+  jt = max( ( jk.y * 0.75 + jk.x * 0.4 ) * ( 0.35 + jn ), max( jb.x, jb.y ) * ( 0.3 + 1.1 * jn ) ) * smoothstep( 0.0, 1.4, jr - length( vLane.xy ) + 0.4 ); jo = ( jc.y + jc.x * 0.5 ) * jn * 0.5;
 }`;
 // the photograph twice, the second larger and turned, so its 7 m repeat doesn't show
 const ROAD_PHOTO = `
 vec3 rp = mapTexelToLinear( texture2D( map, vUv ) ).rgb, rq = mapTexelToLinear( texture2D( map, vec2( vUv.x * 0.8 - vUv.y * 0.6, vUv.x * 0.6 + vUv.y * 0.8 ) * 0.29 ) ).rgb;
 float grainR = clamp( rp.g / 0.19, 0.35, 2.5 ); diffuseColor.rgb *= rp * mix( 1.0, clamp( rq.g / 0.19, 0.5, 1.8 ), 0.45 );`;
 const ROAD_TONE = `
-{ float pl = 1.0 - smoothstep( 0.09, 0.2, vColor.r ); crack = min( 1.0, crack * mix( 0.05, 1.45, age ) ); patchK *= mix( 1.0, smoothstep( 0.2, 0.6, age ), pl );
+{ float pl = 1.0 - smoothstep( 0.09, 0.2, vColor.r ); oil = max( oil, jo ); crack *= 1.0 - 0.4 * jt; diffuseColor.rgb *= 1.0 - 0.4 * min( jt, 1.0 ) * pl; roughnessFactor *= 1.0 - 0.22 * min( jt, 1.0 ) * pl; crack = min( 1.0, crack * mix( 0.05, 1.45, age ) ); patchK *= mix( 1.0, smoothstep( 0.2, 0.6, age ), pl );
   diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.52, 0.53, 0.56 ), vec3( 1.2, 1.15, 1.06 ), age ) * mix( 1.0 / grainR, 1.0, mix( 0.5, 1.0, age ) ), pl ); roughnessFactor *= mix( 1.0, mix( 0.86, 1.0, age ), pl );
   diffuseColor.rgb *= 1.0 - 0.72 * seam * pl; roughnessFactor *= 1.0 - 0.3 * seam * pl; }`;
 // poured concrete: the fine grain of the photograph, brushed almost smooth
@@ -49,9 +56,38 @@ function lowStreet( mat, walk ) {
     if ( slab ) sh.fragmentShader = sh.fragmentShader.replace( '#include <map_fragment>', SLAB_PHOTO ).replace( '#include <color_fragment>', '#include <color_fragment>\nfloat crack = 0.0;' + SLAB_JOINTS );
     if ( !walk ) sh.fragmentShader = sh.fragmentShader.replace( '#include <color_fragment>', '#include <color_fragment>' + STREET_AGE + `
 { float pl = 1.0 - smoothstep( 0.09, 0.2, vColor.r ), tr = 0.0; if ( vLane.z > 1.0 ) { float ln = floor( vLane.z * 0.1 ), lw = vLane.z - ln * 10.0, d = ( fract( vLane.x / lw + ln * 0.5 ) - 0.5 ) * lw, t = ( abs( d ) - 0.78 ) / 0.3; tr = exp( -t * t ) * step( abs( vLane.x ), ln * lw * 0.5 ); }
-  diffuseColor.rgb *= mix( 1.0, mix( 0.42, 0.95, age ) * ( 1.0 - 0.16 * tr ) * ( 1.0 - 0.6 * seam ), pl ) * ( 0.85 + 0.3 * texture2D( detailMap, vWetUV * 0.03 ).g ); }` );
+  diffuseColor.rgb *= mix( 1.0, mix( 0.42, 0.95, age ) * ( 1.0 - 0.16 * tr ) * ( 1.0 - 0.6 * seam ) * ( 1.0 - 0.24 * min( jt, 1.0 ) ), pl ) * ( 0.85 + 0.3 * texture2D( detailMap, vWetUV * 0.03 ).g ); }` );
   };
   mat.extensions = { derivatives: true }; mat.customProgramCacheKey = () => 'lowstreet' + ( walk ? slab ? 's' : 'w' : 'r' ); return mat;
+}
+
+// ---------------------------------------------------------------- lane paint
+// (vLane: -1 to 1 across the stripe, metres along it, where in the lanes it lies (0.5: the middle of one), its width)
+// It's laid thin over the stones and goes where the wheels run: what's gone shows the road itself.
+const PAINT = `
+{ float pn = texture2D( detailMap, vWetUV * 1.1 ).r * 0.6 + texture2D( detailMap, vWetUV.yx * 0.37 ).r * 0.4, pm = texture2D( detailMap, vWetUV * 0.021 ).g, ps = texture2D( detailMap, vWetUV.yx * 0.17 ).g;
+  float pd = ( abs( fract( vLane.z ) - 0.5 ) * 3.3 - 0.78 ) / 0.42, trk = exp( -pd * pd ) * step( 0.001, abs( vLane.z ) ), wr = 0.06 + 0.42 * smoothstep( 0.3, 0.75, pm ) * smoothstep( 0.3, 0.6, ps ) + 0.34 * trk;
+  float ed = ( 1.0 - abs( vLane.x ) ) * vLane.w * 0.5, ew = fwidth( ed ) + 0.002; diffuseColor.a = smoothstep( wr - 0.12, wr + 0.1, pn ) * smoothstep( 0.0, ew, ed - 0.012 * texture2D( detailMap, vWetUV * 0.7 ).r ) * ( 1.0 - 0.3 * trk );
+  diffuseColor.rgb *= ( 0.84 + 0.22 * ps ) * ( 1.0 - 0.22 * trk ); }`;
+function paintMat( mat ) {
+  const was = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : ''; mat.transparent = true; mat.depthWrite = false; mat.extensions = { derivatives: true };
+  mat.onBeforeCompile = ( sh, r ) => {
+    if ( was ) was( sh, r ); sh.uniforms.detailMap = { value: detailTex };
+    sh.vertexShader = sh.vertexShader.replace( '#include <common>', '#include <common>\nattribute vec4 aLane; varying vec4 vLane; varying vec2 vWetUV;' ).replace( '#include <begin_vertex>', '#include <begin_vertex>\nvLane = aLane; vWetUV = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;' );
+    sh.fragmentShader = sh.fragmentShader.replace( '#include <common>', '#include <common>\nvarying vec4 vLane; varying vec2 vWetUV; uniform sampler2D detailMap;' ).replace( '#include <color_fragment>', '#include <color_fragment>' + PAINT );
+  };
+  mat.customProgramCacheKey = () => 'paint' + key; return mat;
+}
+// the short link between two sets of lights is the middle of one big junction (divided avenues): nothing is painted across it
+const insideCrossing = ( m, e ) => !!( m.nflag[m.eA[e]] && m.nflag[m.eB[e]] ) && m.eLen[e] < m.nodeHW[m.eA[e]] + m.nodeHW[m.eB[e]] + 16;
+// a flat stripe a b c d with its paint numbers
+function paintQuad( mk, a, b, c, d, y, col, la, lb, lc, ld ) { for ( const [ p, l ] of [ [ a, la ], [ c, lc ], [ b, lb ], [ a, la ], [ d, ld ], [ c, lc ] ] ) mk.v( p[0], y, p[1], 0, 1, 0, col, 0, 0, l ); }
+// the raised reflectors between the lanes in the dry cities: 10 cm across, sloped on all sides
+function laneStud( gb, x, z, tx, tz, y, col ) {
+  const h = 0.02, q = [ [ -1, -1 ], [ 1, -1 ], [ 1, 1 ], [ -1, 1 ] ], P = ( k, s ) => [ x + ( tx * q[k][1] - tz * q[k][0] ) * s, z + ( tz * q[k][1] + tx * q[k][0] ) * s ], put = ( p, yy, n ) => gb.v( p[0], yy, p[1], n[0], n[1], n[2], col );
+  for ( let k = 0; k < 4; k++ ) { const j = ( k + 1 ) % 4, a = P( k, 0.052 ), b = P( j, 0.052 ), c = P( j, 0.028 ), d = P( k, 0.028 ), mx = ( a[0] + b[0] ) / 2 - x, mz = ( a[1] + b[1] ) / 2 - z, L = Math.hypot( mx, mz ) || 1, n = [ mx / L * 0.65, 0.76, mz / L * 0.65 ];
+    put( a, y, n ); put( b, y, n ); put( c, y + h, n ); put( a, y, n ); put( c, y + h, n ); put( d, y + h, n ); }
+  const u = [ 0, 1, 0 ]; for ( const k of [ 0, 1, 2, 0, 2, 3 ] ) put( P( k, 0.028 ), y + h, u );
 }
 
 // ---------------------------------------------------------------- ragged edges

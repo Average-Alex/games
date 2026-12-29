@@ -450,7 +450,7 @@ function setupMapMaterials() {
   MM.curb = low ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
     : nearer(surface(new THREE.MeshStandardMaterial({ map: curbTexture(), vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0, envMapIntensity: 0.5 }), 'concrete', { s: 2, day: [0.28, 0.5], gum: 0.5 }), 0.9966);
   MM.decal = low ? null : roadDecalMat();        // manholes, drains, arrows, skid marks (roads.js)
-  MM.mark = nearer(solid('mark', { vertexColors: true, emissive: DAY.dyn ? '#000000' : '#222222', roughness: 0.75, envMapIntensity: 0.4 }, { day: [1, 0.72] }), 0.997); nearer(MM.road, 0.9985);
+  MM.mark = nearer(solid('mark', { vertexColors: true, emissive: DAY.dyn ? '#000000' : '#222222', roughness: 0.75, envMapIntensity: 0.4 }, { day: [1, 0.72], worn: 0 }), 0.997); paintMat(MM.mark); nearer(MM.road, 0.9985);
   MM.water = streetWater(new THREE.MeshStandardMaterial({ color: C.land.water, roughness: 0.14, metalness: 0.25, transparent: true, opacity: 0.93 }));
   // pitched house roofs: real roof tiles (tinted per house: slate grey and brown, terracotta in the sunny cities)
   MM.tiles = low ? new THREE.MeshLambertMaterial({ map: TEX.rooftiles_c || null, vertexColors: true, side: THREE.DoubleSide })
@@ -868,10 +868,11 @@ function* baseSteps(t) {
           const cuts = [lo]; if (colZone) { if (skA && lo < skA + 6 && hi > skA + 6) cuts.push(skA + 6); if (skB && hi > L - skB - 6 && lo < L - skB - 6) { if (L - skB - 6 > cuts[cuts.length - 1]) cuts.push(L - skB - 6); } } cuts.push(hi);
           for (let q = 0; q < cuts.length - 1; q++) {
             const c0 = cuts[q], c1 = cuts[q + 1], mid = (c0 + c1) / 2, zone = colZone && ((skA && mid < skA + 6) || (skB && mid > L - skB - 6)) && hash2(e, sd + 3, 44) < 0.6, cc = zone ? _tc.set(colZone) : colStone;
-            const f0 = P(c0, sd * hw), f1 = P(c1, sd * hw), t0 = P(c0, sd * (hw + 0.17)), t1 = P(c1, sd * (hw + 0.17)), g0 = P(c0, sd * (hw - 0.44)), g1 = P(c1, sd * (hw - 0.44)), u0 = c0 / 12, u1 = c1 / 12;
-            curb.wall(f0[0], f0[1], f1[0], f1[1], y - 0.02, CURB + 0.004, cnx, cnz, cc, u0, u1, 0, 1);
-            const strip = (A, B, Cc, D, yy, col) => { for (const [p, u] of [[A, u0], [Cc, u1], [B, u1], [A, u0], [D, u0], [Cc, u1]]) curb.v(p[0], yy, p[1], 0, 1, 0, col, u, 0.5); };
-            strip(f0, f1, t1, t0, CURB + 0.004, cc); strip(g0, g1, f1, f0, y + 0.022, colGutter);
+            const f0 = P(c0, sd * hw), f1 = P(c1, sd * hw), t0 = P(c0, sd * (hw + 0.17)), t1 = P(c1, sd * (hw + 0.17)), n0 = P(c0, sd * (hw + 0.03)), n1 = P(c1, sd * (hw + 0.03)), g0 = P(c0, sd * (hw - 0.44)), g1 = P(c1, sd * (hw - 0.44)), u0 = c0 / 12, u1 = c1 / 12;
+            curb.wall(f0[0], f0[1], f1[0], f1[1], y - 0.02, CURB - 0.026, cnx, cnz, cc, u0, u1, 0.02, 0.44);
+            const strip = (A, B, Cc, D, ya, yb, col, va, vb, nx = 0, ny = 1, nz = 0) => { for (const [p, u, yy, v] of [[A, u0, ya, va], [Cc, u1, yb, vb], [B, u1, ya, va], [A, u0, ya, va], [D, u0, yb, vb], [Cc, u1, yb, vb]]) curb.v(p[0], yy, p[1], nx, ny, nz, col, u, v); };
+            // (its nose is rounded off)
+            strip(f0, f1, n1, n0, CURB - 0.026, CURB + 0.004, cc, 0.44, 0.49, cnx * 0.7, 0.71, cnz * 0.7); strip(n0, n1, t1, t0, CURB + 0.004, CURB + 0.004, cc, 0.53, 0.72); strip(g0, g1, f1, f0, y + 0.022, y + 0.022, colGutter, 0.78, 0.97);
           }
           // where the pavement ends at a corner it ramps down to the street, with the bumpy yellow plate across it
           const PX = (s, off) => { const f = (s - s0) / ((s1 - s0) || 1e-6); return [ax + (bx - ax) * f + amx * off, az + (bz - az) * f + amz * off]; };
@@ -928,12 +929,14 @@ function* baseSteps(t) {
       hw = Math.max(hw, m.eHW[e]); if (R.walk && !(m.eFlag[e] & (F_BRIDGE | F_TUNNEL))) walk = true; if (!R.path) path = false; if (m.eFlag[e] & F_BRIDGE) bridge = true;
     }
     if (bridge && dg === 2) continue;
-    const r = dg === 1 && !path ? hw * 1.25 : hw, x = m.nx[n], z = m.nz[n], y = roadY(rk) + 0.001, SEG = 14;
+    // (where streets cross: which way the biggest one runs, for the tyre tracks: streets.js)
+    let head = 0; if (dg >= 3) { let br = -1; for (let k = k0; k < k1; k++) { const e = m.adj[k] >> 1, q = RC[m.eCls[e]].rank * 100 + m.eHW[e]; if (q > br) { br = q; const d = dirFromNode(n, m.adj[k]); head = Math.atan2(d[1], d[0]); } } }
+    const r = dg === 1 && !path ? hw * 1.25 : hw, J = (dx, dz) => dg >= 3 && !path ? [dx, dz, -r, head] : null, x = m.nx[n], z = m.nz[n], y = roadY(rk) + 0.001, SEG = 14;
     for (let k = 0; k < SEG; k++) {
       const a0 = k / SEG * TAU, a1 = (k + 1) / SEG * TAU;
-      rb.v(x, y, z, 0, 1, 0, col, x / 7, z / 7);
-      rb.v(x + Math.cos(a1) * r, y, z + Math.sin(a1) * r, 0, 1, 0, col, (x + Math.cos(a1) * r) / 7, (z + Math.sin(a1) * r) / 7);
-      rb.v(x + Math.cos(a0) * r, y, z + Math.sin(a0) * r, 0, 1, 0, col, (x + Math.cos(a0) * r) / 7, (z + Math.sin(a0) * r) / 7);
+      rb.v(x, y, z, 0, 1, 0, col, x / 7, z / 7, J(0, 0));
+      rb.v(x + Math.cos(a1) * r, y, z + Math.sin(a1) * r, 0, 1, 0, col, (x + Math.cos(a1) * r) / 7, (z + Math.sin(a1) * r) / 7, J(Math.cos(a1) * r, Math.sin(a1) * r));
+      rb.v(x + Math.cos(a0) * r, y, z + Math.sin(a0) * r, 0, 1, 0, col, (x + Math.cos(a0) * r) / 7, (z + Math.sin(a0) * r) / 7, J(Math.cos(a0) * r, Math.sin(a0) * r));
       if (walk) {
         const w = r + 2.6;
         sw.v(x, 0.03, z, 0, 1, 0, colWalk, x / 5, z / 5);
@@ -1297,15 +1300,16 @@ function dirFromNode(n, adjEntry) {
 function* detailSteps(t) {
   const m = MAP, g = new THREE.Group(), disp = [], X0 = t.i * TILE, Z0 = t.j * TILE, obs = [], signNames = [], signals = [];
   const white = new THREE.Color('#e9e6df'), yellow = new THREE.Color('#e6b928');
-  const mk = new GeoBuf(true);
+  const mk = new GeoBuf(true, false, true), studs = new GeoBuf(true), studded = (cityKey === 'la' || cityKey === 'vegas') && quality !== 'low', amber = new THREE.Color('#d08a1c');
   const segs = m.tSeg.get(t.key) || [];
   // strip along segment i between distances sa..sb (edge distances) at lateral offset o, width w
   const strip = (i, sa, sb, o, w, col, y) => {
     const s0 = m.pc[i], L = m.pc[i + 1] - s0 || 1e-6;
     const P = (s, off) => { const f = clamp((s - s0) / L, 0, 1), nx = m.mx[i] + (m.mx[i + 1] - m.mx[i]) * f, nz = m.mz[i] + (m.mz[i + 1] - m.mz[i]) * f; return [m.px[i] + (m.px[i + 1] - m.px[i]) * f + nx * off, m.pz[i] + (m.pz[i + 1] - m.pz[i]) * f + nz * off]; };
     const a = P(sa, o - w / 2), b = P(sb, o - w / 2), c = P(sb, o + w / 2), d = P(sa, o + w / 2);
-    mk.flat(a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1], y, col);
+    paintQuad(mk, a, b, c, d, y, col, [-1, sa, 0, w], [-1, sb, 0, w], [1, sb, 0, w], [1, sa, 0, w]);
   };
+  const stud = (i, s, o, col, y) => { const s0 = m.pc[i], L = m.pc[i + 1] - s0 || 1e-6; if (s < s0 || s >= s0 + L) return; const f = (s - s0) / L, tx = (m.px[i + 1] - m.px[i]) / L, tz = (m.pz[i + 1] - m.pz[i]) / L; laneStud(studs, m.px[i] + tx * (s - s0) + (m.mx[i] + (m.mx[i + 1] - m.mx[i]) * f) * o, m.pz[i] + tz * (s - s0) + (m.mz[i] + (m.mz[i + 1] - m.mz[i]) * f) * o, tx, tz, y - 0.002, col); };
   for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e], R = RC[cls], fl = m.eFlag[e];
     if (R.path || cls === 8 || cls === 7) continue;
@@ -1315,13 +1319,13 @@ function* detailSteps(t) {
     const lo = Math.max(s0, skipA), hi = Math.min(s1, L - skipB);
     if (hi <= lo) continue;
     const one = fl & F_ONEWAY, laneTot = laneCount(m, e), lw = m.eLW[e];
-    const dashes = (o) => { for (let k = Math.floor(lo / 12); k * 12 < hi; k++) { const a = Math.max(lo, k * 12), b = Math.min(hi, k * 12 + 3); if (b > a) strip(i, a, b, o, 0.13, white, y); } };
+    const dashes = (o) => { for (let k = Math.floor(lo / 12); k * 12 < hi; k++) { const a = Math.max(lo, k * 12), b = Math.min(hi, k * 12 + 3); if (b > a) strip(i, a, b, o, 0.13, white, y); if (studded && k * 12 + 7.5 > lo && k * 12 + 7.5 < hi) stud(i, k * 12 + 7.5, o, white, y); } };
     if (one) {
       for (let k = 1; k < laneTot; k++) dashes((k - laneTot / 2) * lw);
       if (R.hwy) { strip(i, lo, hi, laneTot * lw / 2 - 0.1, 0.15, white, y); strip(i, lo, hi, -laneTot * lw / 2 + 0.1, 0.15, yellow, y); }
     } else {
       const residential = cls === 6 || (cls === 5 && !m.eLanes[e]);
-      if (!residential) { strip(i, lo, hi, -0.12, 0.11, yellow, y); strip(i, lo, hi, 0.12, 0.11, yellow, y); }
+      if (!residential) { strip(i, lo, hi, -0.12, 0.11, yellow, y); strip(i, lo, hi, 0.12, 0.11, yellow, y); if (studded) for (let s = Math.ceil(lo / 12) * 12; s < hi; s += 12) for (const o of [-0.12, 0.12]) stud(i, s, o, amber, y); }
       // a solid white edge line in from each curb (the parking strip outside it), on anything wider than a lane each way
       const per = Math.max(1, Math.floor(laneTot / 2));
       const ew = m.eHW[e] - Math.max(residential ? 2.0 : 2.4, m.ePark[e] - 0.1);
@@ -1335,20 +1339,21 @@ function* detailSteps(t) {
   for (const n of m.tNode.get(t.key) || []) { yield;
     if (!m.nflag[n] || m.nodeDeg[n] < 3) continue;
     for (let k = m.adjS[n]; k < m.adjS[n + 1]; k++) {
-      const e = m.adj[k] >> 1; if (!RC[m.eCls[e]].drive || RC[m.eCls[e]].hwy) continue;
+      const e = m.adj[k] >> 1; if (!RC[m.eCls[e]].drive || RC[m.eCls[e]].hwy || insideCrossing(m, e)) continue;
       const [dx, dz] = dirFromNode(n, m.adj[k]), hw = m.eHW[e], d = m.nodeHW[n] + 1.2, y = roadY(RC[m.eCls[e]].rank) + 0.013;
       const cx = m.nx[n] + dx * (d + 1.4), cz = m.nz[n] + dz * (d + 1.4), nx = -dz, nz = dx;
       for (let o = -hw + 0.6; o < hw - 0.4; o += 1.2) {
         const px = cx + nx * o, pz = cz + nz * o, ax = dx * 1.4, az = dz * 1.4, bx = nx * 0.28, bz = nz * 0.28;
-        mk.flat(px - ax - bx, pz - az - bz, px + ax - bx, pz + az - bz, px + ax + bx, pz + az + bz, px - ax + bx, pz - az + bz, y, white);
+        const la = o / m.eLW[e] + laneCount(m, e) / 2 + 1e-3; paintQuad(mk, [px - ax - bx, pz - az - bz], [px + ax - bx, pz + az - bz], [px + ax + bx, pz + az + bz], [px - ax + bx, pz - az + bz], y, white, [-1, 0, la, 0.56], [-1, 2.8, la, 0.56], [1, 2.8, la, 0.56], [1, 0, la, 0.56]);
       }
       // stop line across the approach (right-hand side)
       const sx = m.nx[n] + dx * (d + 3.4), sz = m.nz[n] + dz * (d + 3.4);
       const a = [sx, sz], b = [sx - nx * hw, sz - nz * hw];
-      mk.flat(a[0] - dx * 0.2, a[1] - dz * 0.2, b[0] - dx * 0.2, b[1] - dz * 0.2, b[0] + dx * 0.2, b[1] + dz * 0.2, a[0] + dx * 0.2, a[1] + dz * 0.2, y, white);
+      const l0 = laneCount(m, e) / 2 + 8, l1 = l0 - hw / m.eLW[e]; paintQuad(mk, [a[0] - dx * 0.2, a[1] - dz * 0.2], [b[0] - dx * 0.2, b[1] - dz * 0.2], [b[0] + dx * 0.2, b[1] + dz * 0.2], [a[0] + dx * 0.2, a[1] + dz * 0.2], y, white, [-1, 0, l0, 0.4], [-1, hw, l1, 0.4], [1, hw, l1, 0.4], [1, 0, l0, 0.4]);
     }
   }
-  if (!mk.empty) { const geo = mk.build(), me = new THREE.Mesh(geo, MM.mark); me.receiveShadow = true; g.add(me); disp.push(geo); }
+  if (!mk.empty) { const geo = mk.build(), me = new THREE.Mesh(geo, MM.mark); me.receiveShadow = true; me.renderOrder = -2; g.add(me); disp.push(geo); }
+  if (!studs.empty) { const geo = studs.face().build(), me = new THREE.Mesh(geo, MM.parts); me.receiveShadow = true; g.add(me); disp.push(geo); }
   if (MM.decal) { const geo = roadDecals(t); if (geo) { const me = new THREE.Mesh(geo, MM.decal); me.receiveShadow = true; me.renderOrder = -1; g.add(me); disp.push(geo); } }
 
   // Street lights
