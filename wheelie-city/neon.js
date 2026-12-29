@@ -34,13 +34,13 @@ function cyber() {
 const neonLit = () => (DAY.dyn ? DAY.lit : C.night ? 1 : C.dusk ? 0.75 : 0);
 const neonDark = () => (DAY.dyn ? DAY.n : C.night ? 1 : C.dusk ? 0.4 : 0);
 
-// ---------------------------------------------------------------- paint: every city's walls a good deal more colourful
+// ---------------------------------------------------------------- paint: some colour among the plain walls, all of it weathered by the sun
 (() => {
-  const extra = { van: { house: ['#3f8f8a', '#c8553d', '#e0a83a'], mid: ['#2f8f9a', '#d0683f', '#7d6bc4'] }, la: { house: ['#ff9a6b', '#5fc4b8', '#f2c14e'], mid: ['#f2895c', '#48b8b0', '#d9808e'] },
-    vegas: { house: ['#e8804a', '#c85a8a'], mid: ['#d8527e', '#4a8fd0', '#f0a83c'] }, miami: { house: ['#ff9ec0', '#7fe6d2', '#ffd766'], mid: ['#ff8fb8', '#6adfd8', '#b79cff', '#ffce6a'] }, nyc: { house: ['#b0492f', '#3f7a86', '#d09a3f'], mid: ['#b5523a', '#3d7f94', '#c9853a'] } };
+  const extra = { van: { house: ['#5f7f7c', '#9c6353', '#b59a66'], mid: ['#5f7d84', '#a5735c'] }, la: { house: ['#d9a888', '#9fb3a8', '#d8bd86'], mid: ['#cf9d7e', '#a9b8ae', '#c9a39a'] },
+    vegas: { house: ['#c79a78', '#b98f86'], mid: ['#b98a86', '#8f9fb0', '#d0ad7c'] }, miami: { house: ['#edbcc6', '#a9d8cc', '#ecd79e'], mid: ['#eab4c0', '#a4d4d0', '#c8bce0', '#ecd09c'] }, nyc: { house: ['#8f5344', '#66777c', '#a88a62'], mid: ['#93594a', '#64767e', '#a07c58'] } };
   const h = {}, c = new THREE.Color();
   for (const [k, city] of Object.entries(CITIES)) for (const st of ['house', 'mid', 'glass']) {
-    city.walls[st] = city.walls[st].map((x) => { c.set(x).getHSL(h); return '#' + c.setHSL(h.h, Math.min(0.88, h.s * 1.45 + 0.03), h.l).getHexString(); });
+    city.walls[st] = city.walls[st].map((x) => { c.set(x).getHSL(h); return '#' + c.setHSL(h.h, Math.min(0.7, h.s * 1.08), h.l).getHexString(); });
     if (extra[k][st]) city.walls[st].push(...extra[k][st]);
   }
 })();
@@ -82,10 +82,11 @@ function bladeAtlas() {
 // how brightly it all shines now (called whenever the light changes: map.js applyWetness)
 function neonGlow() {
   const L = neonLit(); if (!MM.halo || Math.abs(L - NEON.L) < 0.004) return; NEON.L = L; const hdr = !!composer;
-  MM.neon.color.setScalar(lerp(0.95, hdr ? 3.4 : 1.7, L));
+  // (switched off by day: the tubes come on with the dusk)
+  MM.neon.color.setScalar(lerp(0.95, hdr ? 3.4 : 1.7, L)); MM.neon.visible = L > 0.02; MM.neon.opacity = smooth(0.02, 0.3, L); MM.neon.transparent = MM.neon.opacity < 0.999;
   MM.halo.color.setScalar((hdr ? 0.62 : 0.5) * L); MM.halo.visible = L > 0.03;
   MM.spill.color.setScalar((hdr ? 0.24 : 0.2) * L); MM.spill.visible = L > 0.03;
-  MM.blade.color.setScalar(lerp(0.8, hdr ? 2.3 : 1.35, L));
+  MM.blade.color.setScalar(lerp(0.42, hdr ? 2.3 : 1.35, L));
   if (typeof FACU !== 'undefined') FACU.neon.value = L;
   for (const m of underMats()) { m.visible = L > 0.05; m.color.copy(m.userData.c).multiplyScalar((hdr ? 1.5 : 1.0) * L); }
 }

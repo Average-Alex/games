@@ -24,10 +24,10 @@ function dayInit() {
   if (DAY.key !== cityKey || DAY_FIX[DAY.mode] !== undefined) DAY.h = DAY_FIX[DAY.mode] ?? DAY_START[cityKey] ?? 12;
   DAY.key = cityKey; dayStep(0);
 }
-const _dc = Object.fromEntries(Object.entries({ day: '#fff7ec', gold: '#ffc081', red: '#ff8648', moon: '#c2cdec', hDay: '#e6f0fb', gDay: '#8c8474', hLow: '#dccbc2', gLow: '#74665e', hNight: '#8794b4', gNight: '#38363a' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const _dc = Object.fromEntries(Object.entries({ day: '#fff3e2', gold: '#ffc48a', red: '#ff8648', moon: '#c2cdec', hDay: '#cfe0f6', gDay: '#968a76', hLow: '#dccbc2', gLow: '#74665e', hNight: '#8794b4', gNight: '#38363a' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const _dt = new THREE.Color(), _dt2 = new THREE.Color();
 function sunAt(h, out) {
-  h = ((h % 24) + 24) % 24; const day = h >= 6 && h <= 19, f = day ? (h - 6) / 13 : ((h - 19 + 24) % 24) / 11, el = (day ? 58 : -46) * Math.sin(Math.PI * f), az = Math.PI * (day ? f : 1 + f), e = el * Math.PI / 180;
+  h = ((h % 24) + 24) % 24; const day = h >= 6 && h <= 19, f = day ? (h - 6) / 13 : ((h - 19 + 24) % 24) / 11, el = (day ? 46 : -46) * Math.sin(Math.PI * f), az = Math.PI * (day ? f : 1 + f), e = el * Math.PI / 180;
   out.set(-Math.cos(az) * Math.cos(e), Math.sin(e), -Math.sin(az) * Math.cos(e)); return el;          // (+x is west, +z north)
 }
 function dayStep(dt) {
@@ -40,14 +40,14 @@ function dayStep(dt) {
   C.night = el < -7; C.dusk = !C.night && el < 3;
   const moonlit = el < -6; SUN.copy(moonlit ? DAY.moon : DAY.sun); if (!moonlit) { SUN.y = Math.max(SUN.y, 0.02); SUN.normalize(); }
   // sunlight: white when it's high, gold, then red through more and more air. Moonlight: faint and blue
-  DAY.disc.copy(_dc.red); lerpC(DAY.disc, _dc.gold, smooth(1, 9, el)); lerpC(DAY.disc, _dc.day, smooth(14, 50, el));
-  if (moonlit) { DAY.dir.copy(_dc.moon); DAY.dirI = 0.26 * smooth(6, 12, -el); } else { DAY.dir.copy(DAY.disc); DAY.dirI = lerp(0, 1.0, smooth(-1.5, 7, el)) * (1 + 0.12 * DAY.low); }
+  DAY.disc.copy(_dc.red); lerpC(DAY.disc, _dc.gold, smooth(1, 9, el)); lerpC(DAY.disc, _dc.day, smooth(13, 42, el));
+  if (moonlit) { DAY.dir.copy(_dc.moon); DAY.dirI = 0.26 * smooth(6, 12, -el); } else { DAY.dir.copy(DAY.disc); DAY.dirI = lerp(0, 1.0, smooth(-1.5, 7, el)) * (1 + 0.4 * DAY.low); }
   if (!moonlit && !DAY.was.get(cityKey).night && el > 9) lerpC(DAY.dir, _dt.set(city.dir[0]), 0.35 * (1 - smooth(12, 32, el)));
   // light from the whole sky, and what the ground gives back
   DAY.hemi.copy(_dc.hNight); lerpC(DAY.hemi, _dc.hLow, smooth(-9, -1, el)); lerpC(DAY.hemi, _dc.hDay, smooth(3, 20, el));
   DAY.gnd.copy(_dc.gNight); lerpC(DAY.gnd, _dc.gLow, smooth(-9, -1, el)); lerpC(DAY.gnd, _dc.gDay, smooth(3, 20, el));
   { const k = DAY.n, Y = cyber(); lerpC(DAY.hemi, Y.hemi, k); lerpC(DAY.gnd, Y.gnd, k); if (moonlit) lerpC(DAY.dir, Y.dir, 0.8); }          // (the neon city's own light: neon.js)
-  DAY.hemiI = lerp(lerp(0.46, 0.95, smooth(-9, -1, el)), GFX.on ? 1.2 : 1.05, smooth(2, 22, el));
+  DAY.hemiI = lerp(lerp(0.46, 0.95, smooth(-9, -1, el)), GFX.on ? 1.0 : 0.92, smooth(2, 22, el));
   // the photographed skies: which two are showing, and how far from one to the other (Ultra works the daytime sky out itself)
   const day = DAY_SKY[cityKey], dg = DAY_GAIN[cityKey] || 0.8, P = GFX.on ? [[90, day, 1], [-3, day, 1], [-11, 'night_vegas', cityKey === 'vegas' ? 0.13 : 0.1], [-90, 'night_vegas', cityKey === 'vegas' ? 0.13 : 0.1]]
     : [[90, day, dg], [17, day, dg], [6, 'sunset_la', 0.92], [2, 'sunset_la', 0.92], [-4, 'dusk_nyc', 0.42], [-6, 'dusk_nyc', 0.34], [-11, 'night_vegas', 0.12], [-90, 'night_vegas', 0.12]];

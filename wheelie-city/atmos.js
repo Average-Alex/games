@@ -116,7 +116,7 @@ class GlowPass {
 // ---------------------------------------------------------------- 3. colour grading
 // lift colours the shadows, gamma the middle, gain the highlights. The night keeps the look it had.
 const LOOKS = {
-  noon: { lift: [0.003, 0.01, 0.024], gamma: [1.012, 1.0, 0.995], gain: [1.022, 1.0, 0.985] },
+  noon: { lift: [0.003, 0.008, 0.02], gamma: [1.012, 1.0, 0.995], gain: [1.03, 1.0, 0.968] },
   gold: { lift: [0.004, 0.005, 0.04], gamma: [1.03, 1.0, 0.97], gain: [1.06, 1.0, 0.915] },
   dawn: { lift: [0.018, 0.006, 0.04], gamma: [1.05, 0.985, 1.0], gain: [1.08, 0.975, 0.92] },
   dull: { lift: [0.004, 0.013, 0.024], gamma: [0.97, 1.0, 1.03], gain: [0.96, 1.0, 1.03] },

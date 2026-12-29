@@ -363,7 +363,7 @@ function renderScene() {
     const g = GRADE[cityKey] || GRADE.van, dull = Math.max(WX.cloud * 0.6, WX.rain, WX.fog);
     u.split.value = g.split * (1 - 0.5 * dull); u.contrast.value = 1 + (g.contrast - 1) * (1 - 0.4 * dull) + 0.03 * LIGHT.day;
     // by day: bright and vivid (dull colours lifted the most), clean whites, hardly any tint or dark corners. The night keeps its own look
-    const d = LIGHT.day; u.saturation.value = g.saturation + 0.2 * d; u.vibrance.value = 0.06 + 0.52 * d; u.split.value *= 1 - 0.75 * d; u.warmth.value = g.warmth * (1 - 0.6 * d); u.vignette.value = 0.16 - 0.1 * d; gradeFrame(u);
+    const d = LIGHT.day; u.saturation.value = g.saturation + 0.1 * d; u.vibrance.value = 0.06 + 0.3 * d; u.split.value *= 1 - 0.75 * d; u.warmth.value = g.warmth * (1 - 0.6 * d); u.vignette.value = 0.16 - 0.1 * d; gradeFrame(u);
     { const n = neonGrade(); u.saturation.value += 0.12 * n; u.vibrance.value += 0.16 * n; u.contrast.value += 0.05 * n; u.vignette.value += 0.05 * n; u.warmth.value *= 1 - n; }          // (neon.js)
   }
   // the moving things and the camera up onto the hills for the frame (terrain.js)
@@ -600,7 +600,7 @@ let rain = null;
 // How far you can see (FogExp2 density) in clear air, per city: Vancouver's air is clean, LA's hazy
 const SKY_GAIN = { van: 1, la: 0.92, vegas: 0.13, miami: 1, nyc: 0.5 };
 const SKY_EXP = { van: 0.95, la: 1.25, miami: 1.15, nyc: 0.8 };       // exposure of the computed sky
-const VIS = { van: 0.00016, la: 0.00022, vegas: 0.0002, miami: 0.00015, nyc: 0.00018 };
+const VIS = { van: 0.00019, la: 0.00026, vegas: 0.00022, miami: 0.00018, nyc: 0.00024 };
 
 // load the city's skies (and the shared weather skies) as images; average each one's horizon for the haze colour
 function loadSkies(key) {
@@ -708,7 +708,7 @@ function applyWeather(dt, force) {
   u.haze.value = clamp(WX.rain * 0.5 + WX.fog * 0.9, 0, 1) * (1 - up);
   if (D) { if (u.sunDir.value === SUN) u.sunDir.value = DAY.sun; u.sunCol.value.copy(DAY.disc); if (cityKey === 'vegas') u.tint.value.setRGB(1, 1, 1); else u.tint.value.setRGB(lerp(1, 0.42, DAY.n), lerp(1, 0.56, DAY.n), lerp(1, 1.0, DAY.n));
     // (the photographed day skies are a little pale: bluer while the sun is up and it's clear)
-    if (!GFX.on) { const b = (1 - DAY.n) * (1 - DAY.low) * (1 - wCloud) * (1 - wStorm) * (1 - wMist); u.tint.value.multiply(wxC.tmp.setRGB(1 - 0.2 * b, 1 - 0.04 * b, 1 + 0.16 * b)); const w = DAY.low * (1 - DAY.n * 0.7); u.tint.value.multiply(wxC.tmp.setRGB(1 + 0.1 * w, 1 - 0.34 * w, 1 - 0.04 * w)); }          // (and pink as it sets)
+    if (!GFX.on) { const b = (1 - DAY.n) * (1 - DAY.low) * (1 - wCloud) * (1 - wStorm) * (1 - wMist); u.tint.value.multiply(wxC.tmp.setRGB(1 - 0.2 * b, 1 - 0.04 * b, 1 + 0.16 * b)); const w = DAY.low * (1 - DAY.n * 0.7), p = w * (1 - smooth(1, 7, DAY.el)), q = w - p; u.tint.value.multiply(wxC.tmp.setRGB(1 + 0.1 * p + 0.1 * q, 1 - 0.34 * p - 0.03 * q, 1 - 0.04 * p - 0.2 * q)); }          // (golden late in the day, pink as it sets)
     wxC.fog.multiply(u.tint.value); if (u.vg.value) { const Y = cyber(); wxC.fog.lerp(wxC.tmp.copy(Y.mid).multiplyScalar(0.16).add(wxC.top.copy(Y.glow).multiplyScalar(0.055)).multiplyScalar(1 + WX.fog), u.vg.value * (1 - wCloud * 0.35)); } u.fogc.value.copy(wxC.fog); } else { u.tint.value.setRGB(1, 1, 1); u.sunDir.value = SUN; u.sunCol.value.set(C.sun || '#ffffff'); }
   u.sunK.value = (D ? smooth(-1.2, 0.8, DAY.el) : C.sun && !C.night) ? clamp(1 - (WX.cloud * 1.2 + WX.fog * 1.4) * (1 - up), 0, 1) * (D ? smooth(-1.2, 0.8, DAY.el) : 1) : 0;
   if (refreshEnv) updateEnv();

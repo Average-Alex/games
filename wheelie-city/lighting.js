@@ -119,7 +119,7 @@ function aimSun() {
 // day: 1 in full daylight, 0 once the lamps are on (rooms: 0). The day's extra punch hangs on it; the night is left alone
 const LIGHT = { sun: 3.0, sky: 0.85, exp: 1, day: 0 };
 // how bright each city is by day (pale Miami needs least), and how much more when the sun is low and the streets lie in shade
-const DAY_EXP = { van: 1.34, la: 1.32, vegas: 1.34, miami: 1.18, nyc: 1.4 };
+const DAY_EXP = { van: 1.32, la: 1.22, vegas: 1.24, miami: 1.16, nyc: 1.6 };
 function balance() {
   const low = quality === 'low', L = DAY.dyn ? DAY.lit : C.night ? 1 : C.dusk ? 0.7 : 0, dull = Math.max(WX.cloud * 0.55, WX.rain * 0.7, WX.fog * 0.5);
   LIGHT.day = camera.position.y < -400 ? 0 : (1 - L) * (1 - 0.75 * dull);
