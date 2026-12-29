@@ -124,8 +124,8 @@ function balance() {
   const low = quality === 'low', L = DAY.dyn ? DAY.lit : C.night ? 1 : C.dusk ? 0.7 : 0, dull = Math.max(WX.cloud * 0.55, WX.rain * 0.7, WX.fog * 0.5);
   LIGHT.day = camera.position.y < -400 ? 0 : (1 - L) * (1 - 0.75 * dull);
   const el = DAY.dyn ? DAY.el : 45;
-  LIGHT.exp = lerp((DAY_EXP[cityKey] || 1.3) * (1 + 0.28 * (1 - smooth(8, 32, el))), GFX.on ? 1.6 : 1.2, L) * (1 + 0.22 * dull * (1 - L)); if (camera.position.y < -400) LIGHT.exp = 0.82;      // (rooms are built far below the city, and lit for themselves)
+  LIGHT.exp = lerp((DAY_EXP[cityKey] || 1.3) * (cityKey === 'nyc' && !GFX.on ? 0.88 : 1) * (1 + 0.28 * (1 - smooth(8, 32, el))), GFX.on ? 1.6 : 1.2, L) * (1 + 0.22 * dull * (1 - L)); if (camera.position.y < -400) LIGHT.exp = 0.82;      // (rooms are built far below the city, and lit for themselves)
   if (renderer) renderer.toneMappingExposure = LIGHT.exp * (low ? 0.95 : 1);
   // Low has no colour grade: the browser lifts the colours a little instead
-  const lv = low ? 0.3 * LIGHT.day + 0.4 * neonGrade() * (1 - LIGHT.day) : 0, f = lv > 0.05 ? `saturate(${(1 + lv).toFixed(1)})` : ''; if (renderer && LIGHT.css !== f) { LIGHT.css = f; renderer.domElement.style.filter = f; }
+  const lv = low ? 0.15 * LIGHT.day + 0.4 * neonGrade() * (1 - LIGHT.day) : 0, f = lv > 0.05 ? `saturate(${(1 + lv).toFixed(1)})` : ''; if (renderer && LIGHT.css !== f) { LIGHT.css = f; renderer.domElement.style.filter = f; }
 }

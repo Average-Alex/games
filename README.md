@@ -355,3 +355,7 @@ All made in code or from the CC0/MIT models already in the game: nothing new to 
 ## Wheelie City: Xbox controller (2026-12-27)
 
 `pad.js` reads any controller the browser reports with the standard layout, once a frame (`padFrame`). Sticks and triggers go into `PAD` as smooth values (`gas`, `brk`, `steer`, `lean`, `fx`, `fy`, `col`, `lx`, `ly`) that the bike, car, aircraft and walking code add to the keyboard's. Buttons send the same key events as the keyboard, so a new key only needs a line in `PAD_KEYS`. On-screen hints switch to buttons while the controller is in use (`PAD.on`): pass new prompts through `padHtml`, `padSay` or `padKey`. Text boxes (map search, friend codes) still need a keyboard.
+
+### Street materials
+
+`wheelie-city/streets.js`: every street is split into stretches of 30 to 55 m paved at different times (fresh and dark to old, grey and cracked) that meet at tar seams; pavements are poured concrete slabs that follow the street (Miami keeps its pavers); soil and grass creep over kerbs and road edges along a ragged line in the colour of the ground beside them. Low draws a simpler version. Textures: the CC0 photographs already in `assets/tex` (ambientCG, Poly Haven).

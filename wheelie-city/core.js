@@ -801,20 +801,22 @@ const detailTex = (() => {
   return t;
 })();
 let GRASS_AVG = null;
-function addGroundDetail(mat) {
+// (texel: a metre in its colour map; verge: only its ragged edge, laid over the paving: streets.js)
+function addGroundDetail(mat, texel = 0, verge = false) {
   // green ground (parks, lawns, forest floor) gets the photographed grass, normalised to its average colour so the
   // landcover colour still decides the shade; everything else gets fine noise
   const grass = typeof TEX !== 'undefined' && TEX.grass_c;
   if (grass && !GRASS_AVG) GRASS_AVG = texAverage(grass);
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.detailMap = { value: detailTex }; sh.uniforms.dirtMap = srfTex('dirt_c'); sh.uniforms.dirtAvg = srfAvg('dirt');
-    sh.uniforms.grassMap = { value: grass || detailTex }; sh.uniforms.grassAvg = { value: GRASS_AVG || new THREE.Color(0.5, 0.5, 0.5) }; sh.uniforms.hasGrass = { value: grass ? 1 : 0 };
+    sh.uniforms.grassMap = { value: grass || detailTex }; sh.uniforms.grassAvg = { value: GRASS_AVG || new THREE.Color(0.5, 0.5, 0.5) }; sh.uniforms.hasGrass = { value: grass ? 1 : 0 }; sh.uniforms.landTx = { value: texel };
     const splat = quality !== 'low'; if (splat) { const E = ecoReady(); Object.assign(sh.uniforms, { splatA: srfTex('splat1_w'), splatB: srfTex('splat2_w'), wornMap: srfTex('erode_w'), ecoMap: E.map, ecoBox: E.box, ecoDry: E.dry, ecoSun: E.sun, ecoImg: E.img, ecoImgBox: E.imgBox, ecoWet: WET, bareCol: { value: new THREE.Color(C.land.none) } }); }
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetUV;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetUV = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap, grassMap, dirtMap; uniform vec3 grassAvg, dirtAvg; uniform float hasGrass;\nvarying vec2 vDetUV;' + (splat ? (quality === 'med' ? '' : '\n#define SPLAT_FINE') + SPLAT_GLSL : ''))
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDetUV;' + (verge ? '\nattribute vec4 aLane; varying float vVg;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetUV = (modelMatrix * vec4(transformed, 1.0)).xz;' + (verge ? '\nvVg = aLane.x;' : ''));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D detailMap, grassMap, dirtMap; uniform vec3 grassAvg, dirtAvg; uniform float hasGrass, landTx;\nvarying vec2 vDetUV;' + (verge ? '\nvarying float vVg;' : '') + (splat ? (quality === 'med' ? '' : '\n#define SPLAT_FINE') + SPLAT_GLSL : ''))
       .replace('#include <map_fragment>', [
-        '#include <map_fragment>', 'float natural = diffuseColor.a; ' + (splat ? 'float wild0 = texture2D(ecoMap, (vDetUV - ecoBox.xy) * ecoBox.zw).a; vec3 seen = texture2D(ecoImg, (vDetUV - ecoImgBox.xy) * ecoImgBox.zw).rgb; seen = seen * seen * (seen * 0.3 + 0.7) * 1.15; vec3 lot = texture2D(ecoImg, (vDetUV - ecoImgBox.xy) * ecoImgBox.zw, 5.0).rgb; lot = lot * lot * (lot * 0.3 + 0.7) * 1.1; float veg0 = smoothstep(0.02, 0.12, 1.0 - max(diffuseColor.r, diffuseColor.b) / max(diffuseColor.g, 0.001)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(diffuseColor.rgb, lot, 0.6 * (1.0 - veg0)), seen, 0.85 * wild0), natural * step(1e-9, ecoImgBox.z));' : '') + ' vec3 land0 = diffuseColor.rgb; diffuseColor.a = 1.0;',
+        // (lawns, lots and yards meet along a wandering line, not along the squares of the map)
+        (verge ? VERGE_CUT : '') + 'vec2 jag = vec2(texture2D(detailMap, vDetUV * 0.043).g, texture2D(detailMap, vDetUV.yx * 0.047 + 0.4).g) - 0.5; diffuseColor *= mapTexelToLinear(texture2D(map, vUv + jag * 6.0 * landTx));', 'float natural = diffuseColor.a; ' + (splat ? 'float wild0 = texture2D(ecoMap, (vDetUV - ecoBox.xy) * ecoBox.zw).a; vec3 seen = texture2D(ecoImg, (vDetUV - ecoImgBox.xy) * ecoImgBox.zw).rgb; seen = seen * seen * (seen * 0.3 + 0.7) * 1.15; vec3 lot = texture2D(ecoImg, (vDetUV - ecoImgBox.xy) * ecoImgBox.zw, 5.0).rgb; lot = lot * lot * (lot * 0.3 + 0.7) * 1.1; float veg0 = smoothstep(0.02, 0.12, 1.0 - max(diffuseColor.r, diffuseColor.b) / max(diffuseColor.g, 0.001)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(diffuseColor.rgb, lot, 0.6 * (1.0 - veg0)), seen, 0.85 * wild0), natural * step(1e-9, ecoImgBox.z));' : '') + ' vec3 land0 = diffuseColor.rgb; diffuseColor.a = 1.0;',
         'float dFine = texture2D(detailMap, vDetUV * 0.45).r, dBig = texture2D(detailMap, vDetUV * 0.012).g;',
         'vec3 dt = texture2D(dirtMap, vDetUV / 3.2).rgb; dt = dt * dt * (dt * 0.3 + 0.7) / max(dirtAvg, vec3(0.01)); float dl = dot(dt, vec3(0.3, 0.6, 0.1)); dt = mix(vec3(dl), dt, 0.25); dt = mix(vec3(1.0), dt * dt * (0.9 + 0.2 * dFine), 0.8);',
         'vec3 noiseCol = diffuseColor.rgb * dt * (0.8 + 0.4 * dBig);',
@@ -822,9 +824,9 @@ function addGroundDetail(mat) {
         'gt /= max(grassAvg, vec3(0.01)); gt = mix(vec3(dot(gt, vec3(0.35, 0.6, 0.05))), gt, 0.35);        // (its light and shade more than its hues: dividing by the average turned blades pink and blue)',
         'vec3 grassCol = diffuseColor.rgb * gt * (0.75 + 0.4 * dBig);',
         'float green = hasGrass * smoothstep(0.0, 0.1, 1.0 - max(diffuseColor.r, diffuseColor.b) / max(diffuseColor.g, 0.001));',
-        'diffuseColor.rgb = mix(noiseCol, grassCol, green);', splat ? 'diffuseColor.rgb = splatGround(land0, diffuseColor.rgb, mix(dl, dot(gt, vec3(0.33)), green) * 0.5, vDetUV, green, natural);' : ''].join('\n'));
+        'diffuseColor.rgb = mix(noiseCol, grassCol, green);', splat ? 'diffuseColor.rgb = splatGround(land0, diffuseColor.rgb, mix(dl, dot(gt, vec3(0.33)), green) * 0.5, vDetUV, green, natural);' : '', 'diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * vec3(1.1, 1.06, 0.64), green * (0.34 + 0.4 * smoothstep(0.45, 0.75, dBig))) * (1.0 - 0.1 * green);' + (verge ? VERGE_SOIL : '')].join('\n'));
   };
-  mat.customProgramCacheKey = () => 'ground-detail' + (quality === 'low' ? 'l' : quality === 'med' ? 'm' : '');
+  mat.customProgramCacheKey = () => 'ground-detail' + (verge ? 'v' : '') + (quality === 'low' ? 'l' : quality === 'med' ? 'm' : '');
   return mat;
 }
 // Facade textures: an 8 x 8 grid of window bays, white walls (tinted by vertex colour), and a lit-window mask for night

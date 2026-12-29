@@ -438,13 +438,15 @@ function setupMapMaterials() {
   MM.roadTint = 1 / Math.max(0.05, (asphaltAvg.r + asphaltAvg.g + asphaltAvg.b) / 3);
   MM.road = low ? new THREE.MeshLambertMaterial({ map: MM.asphalt, vertexColors: true })
     : new THREE.MeshStandardMaterial({ map: MM.asphalt, normalMap: TEX.asphalt_n || null, roughnessMap: TEX.asphalt_m || null, vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.8 });
-  if (!low) addWetRoad(MM.road);
+  if (!low) addWetRoad(MM.road); else lowStreet(MM.road);
   // the road colours in CITIES are dark tints; scale so the photo keeps its own brightness: real dry asphalt is a
   // mid-dark grey (about 10% reflectance), not black
   MM.road.color.setScalar(Math.min(8, MM.roadTint * 1.95));
-  MM.walk = low ? new THREE.MeshLambertMaterial({ map: MM.concreteTex, vertexColors: true, side: THREE.DoubleSide })
+  const slab = slabCity();          // (poured concrete, or Miami's pavers: streets.js)
+  MM.walk = low ? lowStreet(new THREE.MeshLambertMaterial({ map: slab ? MM.asphalt : MM.concreteTex, vertexColors: true, side: THREE.DoubleSide }), true)
+    : slab ? new THREE.MeshStandardMaterial({ map: MM.asphalt, normalMap: TEX.asphalt_n || null, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: TEX.asphalt_m || null, vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.6 })
     : new THREE.MeshStandardMaterial({ map: MM.concreteTex, normalMap: TEX.sidewalk_n || null, roughnessMap: TEX.sidewalk_m || null, vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.6 });
-  if (!low) { addWetRoad(MM.walk, true); if (TEX.sidewalk_m) relief(MM.walk, 'sidewalk'); }
+  if (!low) { addWetRoad(MM.walk, true); if (TEX.sidewalk_m && !slab) relief(MM.walk, 'sidewalk'); }
   MM.curb = low ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
     : nearer(surface(new THREE.MeshStandardMaterial({ map: curbTexture(), vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0, envMapIntensity: 0.5 }), 'concrete', { s: 2, day: [0.28, 0.5], gum: 0.5 }), 0.9966);
   MM.decal = low ? null : roadDecalMat();        // manholes, drains, arrows, skid marks (roads.js)
@@ -507,10 +509,12 @@ function setupMapMaterials() {
 const NEON_COL = ['#ff2d8a', '#36e0ff', '#ffc23a', '#b45cff', '#ff5a2a', '#4dff8a', '#ffffff'].map((c) => new THREE.Color(c));
 const WET = { value: 0 };
 function addWetRoad(mat, walk) {
+  const slab = walk && slabCity();
   // Age (tools/fetch_assets.py draws the wear maps): asphalt gets cracks, square repair patches and oil, in some places
   // much more than others; pavements get gum, spills and a few cracks. Two sizes at two angles, so no pattern shows.
   const wear = [
-    'float big = texture2D(detailMap, vWetUV * 0.0123).g, mid = texture2D(detailMap, vWetUV.yx * 0.071).g; vec3 wa = texture2D(wearMap, vWetUV * 0.05).rgb, wb = texture2D(wearMap, vec2(vWetUV.x * 0.8 - vWetUV.y * 0.6, vWetUV.x * 0.6 + vWetUV.y * 0.8) * 0.0317 + 0.37).rgb;',
+    walk ? 'vec2 wo = vec2(0.0);' : STREET_AGE,
+    'float big = texture2D(detailMap, vWetUV * 0.0123).g, mid = texture2D(detailMap, vWetUV.yx * 0.071).g; vec3 wa = texture2D(wearMap, (vWetUV + wo) * 0.05).rgb, wb = texture2D(wearMap, vec2(vWetUV.x * 0.8 - vWetUV.y * 0.6, vWetUV.x * 0.6 + vWetUV.y * 0.8) * 0.0317 + 0.37 + wo * 0.05).rgb;',
     walk ? 'vec3 gr = texture2D(grimeMap, vWetUV * 0.167).rgb; float crack = max(wa.r, wb.r) * smoothstep(0.55, 0.75, big) * 0.8, oil = max(wa.b * 0.5, wb.b * 0.45) + gr.g * 0.75, patchK = 0.0;'
       : 'float crack = max(wa.r * smoothstep(0.36, 0.6, big), wb.r * smoothstep(0.62, 0.42, big) * 0.85), oil = max(wa.b, wb.b * 0.7), patchK = max(wa.g, wb.g * smoothstep(0.4, 0.6, mid));',
     // what the traffic does to it, lane by lane: tyres polish and darken two tracks, engines drip between them, dirt washes
@@ -520,7 +524,8 @@ function addWetRoad(mat, walk) {
       'float tr = exp(-t1 * t1) * inl * (0.45 + n1), ce = exp(-c1 * c1) * inl * (0.25 + n1 * 0.8 + n2 * 0.5); diffuseColor.rgb *= (1.0 - 0.2 * tr) * (1.0 - 0.26 * ce); roughnessFactor *= 1.0 - 0.18 * tr; oil = max(oil, ce * 0.3); crack *= 1.0 - 0.45 * tr;\n' +
       'float jd = (0.5 - abs(u - 0.5)) * lw, fw = fwidth(vLane.x) + 0.006; crack = max(crack, (1.0 - smoothstep(0.004, 0.012 + fw, jd)) * inl * smoothstep(0.42, 0.62, n1 * 0.6 + n2 * 0.4) * 0.9 * min(1.0, 0.03 / fw));\n' +
       'float sj = abs(fract(vLane.y / 4.6 + 0.5) - 0.5) * 4.6, fs = fwidth(vLane.y) + 0.006; crack = max(crack, pale * (1.0 - smoothstep(0.006, 0.014 + fs, sj)) * min(1.0, 0.04 / fs) * 1.3);\n' +
-      'float edge = smoothstep(1.1, 0.1, vLane.w - abs(o)) * (0.35 + 0.75 * n2); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.1, 0.08), edge * 0.5 * (1.0 - pale)); roughnessFactor = mix(roughnessFactor, 1.0, edge); }',
+      'float edge = smoothstep(1.1, 0.1, hwR - abs(o)) * (0.35 + 0.75 * n2); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.1, 0.08), edge * 0.5 * (1.0 - pale)); roughnessFactor = mix(roughnessFactor, 1.0, edge); }',
+    walk ? slab ? SLAB_JOINTS : '' : ROAD_TONE,
     'diffuseColor.rgb *= (0.8 + 0.4 * big) * (0.86 + 0.28 * mid) * (1.0 - 0.52 * crack) * (1.0 - 0.42 * patchK) * (1.0 - 0.45 * oil);',
     walk ? 'diffuseColor.rgb *= mix(1.0, 1.65, srDay);'
       // (footpaths and bridge decks use this material too, in pale colours: the brightening meant for dark asphalt is taken back)
@@ -531,6 +536,7 @@ function addWetRoad(mat, walk) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWetUV; attribute vec4 aLane; varying vec4 vLane;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = aLane; vWetUV = (modelMatrix * vec4(transformed, 1.0)).xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vLane; uniform float wetK, ssrOn, sheen, srDay; uniform sampler2D detailMap, wearMap, grimeMap; varying vec2 vWetUV;')
+      .replace('#include <map_fragment>', slab ? SLAB_PHOTO : walk || !TEX.asphalt_c ? '#include <map_fragment>\nfloat grainR = 1.0;' : ROAD_PHOTO)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + wear + '\nroughnessFactor *= 1.0 - 0.45 * oil * (1.0 - wetK);\nfloat puddle = smoothstep(0.52, 0.6, texture2D(detailMap, vWetUV * 0.035).g) * wetK;\nroughnessFactor = mix(0.55 + 0.45 * roughnessFactor, mix(0.32, 0.04, puddle), wetK);\ndiffuseColor.rgb *= 1.0 - 0.38 * wetK - 0.2 * puddle;')
       // dry asphalt and concrete barely mirror the sky; wet ones do
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= mix(0.22, 0.6, wetK) + 0.4 * puddle;\n#endif')
@@ -538,7 +544,7 @@ function addWetRoad(mat, walk) {
       // (how much of a mirror this spot is, kept in the picture's alpha for the reflections on Ultra: gfx.js)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 1.0 - step(0.5, ssrOn) * max(wetK * (0.42 + 0.55 * puddle), sheen);');
   };
-  mat.customProgramCacheKey = () => walk ? 'wet-walk' : 'wet-road';
+  mat.customProgramCacheKey = () => walk ? slab ? 'wet-slab' : 'wet-walk' : 'wet-road';
 }
 const SHEEN = { value: 0 };             // (street lamps have a faint shine on even a dry road)
 // (at night the streets stay a little damp: neon needs something to shine in)
@@ -745,6 +751,7 @@ function* baseSteps(t) {
   const addMesh = (geo, mat, opts = {}) => { const me = new THREE.Mesh(geo, mat); me.receiveShadow = true; if (opts.cast) me.castShadow = true; g.add(me); disp.push(geo); return me; };
 
   // Ground from the landcover raster (one texel per 4 m cell, smoothed)
+  const vb = new GeoBuf(false, true, true); let vergeMat = null, vergeBox = null;          // (its ragged edge over the paving: streets.js)
   {
     const S = TILE / m.res + 2, c0 = Math.floor((X0 - m.gx0) / m.res) - 1, r0 = Math.floor((Z0 - m.gz0) / m.res) - 1;
     const data = new Uint8Array(S * S * 4), cols = [MM.landCol.none, MM.landCol.water, MM.landCol.grass, MM.landCol.forest, MM.landCol.sand, MM.landCol.paved, MM.landCol.yard];
@@ -755,7 +762,8 @@ function* baseSteps(t) {
       data[o] = clamp(col.r * 255 * k, 0, 255); data[o + 1] = clamp(col.g * 255 * k, 0, 255); data[o + 2] = clamp(col.b * 255 * k, 0, 255); data[o + 3] = v === 5 || v === 1 ? 0 : v === 6 ? 60 : 255;          // (alpha: how much of it is natural ground, erosion.js)
     }
     const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
-    const mat = addGroundDetail(new THREE.MeshLambertMaterial({ map: tex })); disp.push(tex, mat);
+    const mat = addGroundDetail(new THREE.MeshLambertMaterial({ map: tex }), 1 / (S * m.res)); disp.push(tex, mat);
+    vergeMat = nearer(addGroundDetail(new THREE.MeshLambertMaterial({ map: tex }), 1 / (S * m.res), true), 0.9968); disp.push(vergeMat); vergeBox = [X0, Z0, c0, r0, S];
     // (a few cm down on the hills: roads and sidewalks bend over a crest with room to spare)
     const GY = typeof HGT !== 'undefined' && HGT.h ? -0.04 : 0;
     const gb = new GeoBuf(false, true), U0 = ((X0 - m.gx0) / m.res - c0) / S, V0 = ((Z0 - m.gz0) / m.res - r0) / S, dU = TILE / m.res / S;
@@ -789,11 +797,11 @@ function* baseSteps(t) {
   }
 
   // Roads and sidewalks
-  const rb = new GeoBuf(true, true, true), sw = new GeoBuf(true, true), rails = new GeoBuf(), fascia = new GeoBuf(), barr = new GeoBuf(), curb = new GeoBuf(true, quality !== 'low'), lineObs = [], ramps = [], fancy = quality !== 'low';
+  const rb = new GeoBuf(true, true, true), sw = new GeoBuf(true, true, true), rails = new GeoBuf(), fascia = new GeoBuf(), barr = new GeoBuf(), curb = new GeoBuf(true, quality !== 'low'), lineObs = [], ramps = [], fancy = quality !== 'low';
   // a stretch of road between two points of its middle line, right normals and distances along given
-  const roadQuad = (x0, z0, m0x, m0z, s0, x1, z1, m1x, m1z, s1, hw, y, col, pack) => {
+  const roadQuad = (x0, z0, m0x, m0z, s0, x1, z1, m1x, m1z, s1, hw, y, col, pack, len) => {
     const A = [x0 - m0x * hw, z0 - m0z * hw, -hw, s0], B = [x1 - m1x * hw, z1 - m1z * hw, -hw, s1], Cc = [x1 + m1x * hw, z1 + m1z * hw, hw, s1], D = [x0 + m0x * hw, z0 + m0z * hw, hw, s0];
-    for (const q of [A, Cc, B, A, D, Cc]) rb.v(q[0], y, q[1], 0, 1, 0, col, q[0] / 7, q[1] / 7, [q[2], q[3], pack, hw]);
+    for (const q of [A, Cc, B, A, D, Cc]) rb.v(q[0], y, q[1], 0, 1, 0, col, q[0] / 7, q[1] / 7, [q[2], q[3], pack, roadW(hw, len)]);
   };
   const colGutter = new THREE.Color(C.walk).lerp(new THREE.Color(C.concrete), 0.55), colStone = new THREE.Color(C.walk).multiplyScalar(1.15), colZone = { la: '#8e2f27', miami: '#b98f26', van: '#b08a2c', vegas: '#8e2f27', nyc: '' }[cityKey]
   const colCurb = new THREE.Color(C.walk).multiplyScalar(1.08);
@@ -818,7 +826,7 @@ function* baseSteps(t) {
         const f0 = k / n, f1 = (k + 1) / n, P = (f) => [ax + (bx - ax) * f, az + (bz - az) * f, amx + (bmx - amx) * f, amz + (bmz - amz) * f];
         const [x0, z0, m0x, m0z] = P(f0), [x1, z1, m1x, m1z] = P(f1), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, cmx = (m0x + m1x) / 2, cmz = (m0z + m1z) / 2;
         const midOver = overs[k];
-        if (!(R.path && midOver)) roadQuad(x0, z0, m0x, m0z, lerp(d0, d1, f0), x1, z1, m1x, m1z, lerp(d0, d1, f1), hw, y, tint, pack);
+        if (!(R.path && midOver)) roadQuad(x0, z0, m0x, m0z, lerp(d0, d1, f0), x1, z1, m1x, m1z, lerp(d0, d1, f1), hw, y, tint, pack, m.eLen[e]);
         for (const s of [-1, 1]) {
           if (open[s][k]) continue; const o = oMid;
           const r0x = x0 + m0x * o * s, r0z = z0 + m0z * o * s, r1x = x1 + m1x * o * s, r1z = z1 + m1z * o * s;
@@ -828,7 +836,12 @@ function* baseSteps(t) {
           fascia.wall(x0 + m0x * o2 * s, z0 + m0z * o2 * s, x1 + m1x * o2 * s, z1 + m1z * o2 * s, -1.6, y + 0.05, cmx * s, cmz * s);
         }
       }
-    } else roadQuad(ax, az, amx, amz, d0, bx, bz, bmx, bmz, d1, hw, y, tint, pack);
+    } else roadQuad(ax, az, amx, amz, d0, bx, bz, bmx, bmz, d1, hw, y, tint, pack, m.eLen[e]);
+    if (!R.walk && !(fl & (F_BRIDGE | F_TUNNEL))) {
+      // (no pavement: the ground creeps straight over the edge of the road, short of the junctions)
+      const L = m.eLen[e], lo = Math.max(d0, m.nodeDeg[m.eA[e]] >= 3 ? m.nodeHW[m.eA[e]] + 1.5 : 0), hi = Math.min(d1, L - (m.nodeDeg[m.eB[e]] >= 3 ? m.nodeHW[m.eB[e]] + 1.5 : 0));
+      if (hi > lo + 0.5) { const P = (s, off) => { const f = clamp((s - d0) / ((d1 - d0) || 1e-6), 0, 1); return [ax + (bx - ax) * f + (amx + (bmx - amx) * f) * off, az + (bz - az) * f + (amz + (bmz - amz) * f) * off]; }; for (const sd of [-1, 1]) vergeQuads(vb, m, e, P, lo, hi, sd, hw, y, vergeBox); }
+    }
     if (R.walk && !(fl & (F_BRIDGE | F_TUNNEL))) {
       const w = hw + 2.6;
       sw.flat(ax - amx * w, az - amz * w, bx - bmx * w, bz - bmz * w, bx + bmx * w, bz + bmz * w, ax + amx * w, az + amz * w, 0.03, colWalk, 1 / 5);
@@ -839,14 +852,15 @@ function* baseSteps(t) {
         const P = (s, off) => { const f = clamp((s - s0) / ((s1 - s0) || 1e-6), 0, 1), nx = amx + (bmx - amx) * f, nz = amz + (bmz - amz) * f; return [ax + (bx - ax) * f + nx * off, az + (bz - az) * f + nz * off]; };
         for (const sd of [-1, 1]) {
           const a0 = P(lo, sd * hw), a1 = P(hi, sd * hw), b0 = P(lo, sd * w), b1 = P(hi, sd * w);
-          sw.flat(a0[0], a0[1], a1[0], a1[1], b1[0], b1[1], b0[0], b0[1], CURB, colWalk, 1 / 5);
+          for (const [p, s, o] of [[a0, lo, 0], [b1, hi, 2.6], [a1, hi, 0], [a0, lo, 0], [b0, lo, 2.6], [b1, hi, 2.6]]) sw.v(p[0], CURB, p[1], 0, 1, 0, colWalk, p[0] / 5, p[1] / 5, [o, s, 1, 0]);
+          vergeQuads(vb, m, e, P, lo, hi, sd, w, CURB, vergeBox);
           // where the shops stand back from it a little, the paving runs on to their doors (and falls to their floor)
           const reach = m.eCls[e] <= 4 ? 7 : 3, np = Math.max(1, Math.round((hi - lo) / 5)), sg = 0.2;
           const paved = (s) => { const p = P(s, sd * (w + 0.05)), d = wallDist(m, p[0], p[1], reach); return d < reach - 0.05 && d > 0.25 ? d + 0.12 : 0; };
           for (let q = 0; q < np; q++) {
             const g0 = lerp(lo, hi, q / np), g1 = lerp(lo, hi, (q + 1) / np), d0 = paved(g0 + sg), d1 = paved(g1 - sg); if (!d0 || !d1) continue;
-            const c0 = P(g0, sd * w), c1 = P(g1, sd * w), f0 = P(g0, sd * (w + d0)), f1 = P(g1, sd * (w + d1)), V = (p, y) => sw.v(p[0], y, p[1], 0, 1, 0, colWalk, p[0] / 5, p[1] / 5);
-            V(c0, CURB); V(c1, CURB); V(f1, 0.035); V(c0, CURB); V(f1, 0.035); V(f0, 0.035);
+            const c0 = P(g0, sd * w), c1 = P(g1, sd * w), f0 = P(g0, sd * (w + d0)), f1 = P(g1, sd * (w + d1)), V = (p, y, o, s) => sw.v(p[0], y, p[1], 0, 1, 0, colWalk, p[0] / 5, p[1] / 5, [o, s, 1, 0]);
+            V(c0, CURB, 2.6, g0); V(c1, CURB, 2.6, g1); V(f1, 0.035, 2.6 + d1, g1); V(c0, CURB, 2.6, g0); V(f1, 0.035, 2.6 + d1, g1); V(f0, 0.035, 2.6 + d0, g0);
           }
           const cnx = -sd * (amx + bmx) / 2, cnz = -sd * (amz + bmz) / 2;
           if (!fancy) { curb.wall(a0[0], a0[1], a1[0], a1[1], y - 0.02, CURB, cnx, cnz, colCurb); continue; }
@@ -930,6 +944,7 @@ function* baseSteps(t) {
   }
   yield; if (!rb.empty) addMesh(rb.build(), MM.road);
   yield; if (!sw.empty) addMesh(sw.face().build(), MM.walk);
+  yield; if (!vb.empty) addMesh(vb.face().build(), vergeMat);
   yield; if (!curb.empty) addMesh(curb.face().build(), MM.curb);
   t.ramps = ramps;
   yield; if (!rails.empty) addMesh(rails.face().build(), MM.metal, { cast: true });
@@ -1486,11 +1501,11 @@ function* detailSteps(t) {
       im.castShadow = cast; im.receiveShadow = true; if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; g.add(im); disp.push(im);
     };
     // (the module runs along the street: its length is the z scale once turned to the street's heading)
-    put(hedgeCoreGeo, MM.hedge, yard.hedge.map((o) => [o[0], o[1], o[2], o[3], o[4] * 0.96, o[5] * 0.95, o[6] * 0.9]), true, (o) => ['#ffffff', '#e8f0d8', '#d8e4c4', '#f0f0dc'][Math.floor(Math.abs(o[0] * 7 + o[2] * 3)) % 4]);
-    put(hedgeLeafGeo, MM.leaf, yard.leaf, true, () => '#d8e8c4');
+    put(hedgeCoreGeo, MM.hedge, yard.hedge.map((o) => [o[0], o[1], o[2], o[3], o[4] * 0.96, o[5] * 0.95, o[6] * 0.9]), true, (o) => ['#d4d0b4', '#c4c4a4', '#b8bc98', '#ccc4a4'][Math.floor(Math.abs(o[0] * 7 + o[2] * 3)) % 4]);
+    put(hedgeLeafGeo, MM.leaf, yard.leaf, true, () => '#b8b898');
     put(gardenWallGeo, MM.gardenWall, yard.wall, true, (o) => wallPal[o[7] % wallPal.length]);
     put(gardenPillarGeo, MM.gardenWall, yard.pillar, true, (o) => wallPal[o[7] % wallPal.length]);
-    put(leafCrownGeo, MM.leaf, yard.bush, true, () => '#e0ecd0');
+    put(leafCrownGeo, MM.leaf, yard.bush, true, () => '#bcbc9c');
   }
   const inst = (geo, mat, list, cast, palette) => {
     if (!list.length) return;
@@ -1502,13 +1517,13 @@ function* detailSteps(t) {
     im.castShadow = cast; im.receiveShadow = true; if (mat.userData.depth) im.customDepthMaterial = mat.userData.depth; g.add(im); disp.push(im);
   };
   // tints over the real leaf colours: a little variety between trees
-  const leafPal = ['#ffffff', '#e8f0d8', '#f4f0d0', '#d8e8c8', '#fff4d8', '#e0e8e0'];
+  const leafPal = ['#c8c4a8', '#b4b894', '#c4b890', '#a4ac88', '#ccbc98', '#b0b09c'];
   inst(barkTrunkGeo, MM.trunk, trees.deci, true);
   inst(firTrunkGeo, MM.trunk, trees.con, true);
   inst(leafCrownGeo, MM.leaf, trees.deci, true, leafPal);
-  inst(firGeo, MM.conifer, trees.con, true, ['#b8c8b0', '#a8bca0', '#c8d4b8', '#9ab092']);
+  inst(firGeo, MM.conifer, trees.con, true, ['#c0b090', '#b0a484', '#c8b898', '#a09878']);
   inst(palmTrunkGeo, MM.palmTrunk, trees.palm, true);
-  inst(palmFrondGeo, MM.frond, trees.palm, true, ['#d8e0c0', '#c8d4b0', '#e0e4c8']);
+  inst(palmFrondGeo, MM.frond, trees.palm, true, ['#d0c8a0', '#c0b890', '#d8cca8']);
 
   // Traffic signals: a pole and three-lamp head facing each approach
   const lens = { m: [], mesh: null }, walks = { m: [], mesh: null };

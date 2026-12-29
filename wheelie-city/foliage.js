@@ -58,7 +58,7 @@ const FL_THROUGH = `
 void RE_Direct_Leaf( const in IncidentLight directLight, const in GeometricContext geometry, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
   RE_Direct_Physical( directLight, geometry, material, reflectedLight );
   float back = saturate( - dot( geometry.normal, directLight.direction ) * 0.7 + 0.3 ), look = pow( saturate( - dot( geometry.viewDir, directLight.direction ) ), 4.0 );
-  reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3( 0.85, 1.0, 0.35 ) * ( back * FL_THIN + look * FL_THIN * 1.6 );
+  reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3( 0.95, 0.95, 0.5 ) * ( back * FL_THIN + look * FL_THIN * 1.6 );
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Leaf`;
@@ -67,6 +67,8 @@ function flThin(mat, thin, edge = 0) {
   mat.onBeforeCompile = function (sh, r) {
     if (old) old.call(this, sh, r);
     let f = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal ); geometryNormal = normal;');
+    // (a leaf's own green is a dusty one: the photographs, lit by a strong sun, came out lime)
+    if (mat.map) { f = f.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) ) * vec3( 1.1, 1.02, 0.78 ), 0.42 ) * 0.86;'); if (!mat.isMeshStandardMaterial) sh.fragmentShader = f; }
     if (mat.isMeshStandardMaterial) f = f.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n#define FL_THIN ' + thin.toFixed(3) + FL_THROUGH);
     else f = sh.fragmentShader.replace(/\(\s*gl_FrontFacing\s*\)\s*\?\s*(vLightFront|vIndirectFront)\s*:\s*\w+/g, '$1');          // (Low: a blade's back is lit like its front)
     // (a card seen edge-on is a torn streak: it goes, and the ones facing you carry the crown)
@@ -144,7 +146,7 @@ float wide = ${low ? '1.7' : '1.0'} * ( 0.0075 + 0.004 * rnd ) * ( 1.0 + gD * 0.
 gPos = vec3( root + bend * gT * gT * gH * 0.62 + gSide * position.x * wide, 0.0 ).xzy; gPos.y = gH * gT * ( 1.0 - 0.36 * bL * gT ) * ( 1.0 - 0.72 * tr.z ) - 0.03; gPos += aAt.xyz; if ( gH < 0.004 ) gPos = aAt.xyz - vec3( 0.0, 0.2, 0.0 );
 vec3 objectNormal = normalize( vec3( gDir * 0.45 - bend * 0.35 + gSide * position.x * 0.55, 1.0 ).xzy );
 vec3 gc = aCol; ${eco ? `{ vec2 P = gXZ; float wild = texture2D( ecoMap, ( P - ecoBox.xy ) * ecoBox.zw ).a; vec3 seen = texture2D( ecoImg, ( P - ecoImgBox.xy ) * ecoImgBox.zw ).rgb; seen = seen * seen * ( seen * 0.3 + 0.7 ) * 1.15; gc = mix( gc, max( seen, gc * 0.55 ), 0.6 * wild * aHow.z * step( 1e-9, ecoImgBox.z ) ); }` : ''}
-gc *= 0.82 + 0.36 * rnd; gc = mix( gc, dot( gc, vec3( 0.3, 0.6, 0.1 ) ) * vec3( 1.75, 1.35, 0.6 ), step( 0.9 - aHow.w * 0.35, rnd ) * 0.7 );
+gc = mix( gc, dot( gc, vec3( 0.3, 0.6, 0.1 ) ) * vec3( 1.1, 1.06, 0.64 ), 0.42 ) * 0.92; gc *= 0.82 + 0.36 * rnd; gc = mix( gc, dot( gc, vec3( 0.3, 0.6, 0.1 ) ) * vec3( 1.75, 1.35, 0.6 ), step( 0.9 - aHow.w * 0.35, rnd ) * 0.7 );
 vGrass = gc * mix( 0.42, 1.42 + 0.28 * gust * flWind.z, gT ) * mix( vec3( 1.0 ), vec3( 1.1, 1.05, 0.72 ), gT );`)
       .replace('#include <begin_vertex>', 'vec3 transformed = gPos;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGrass;').replace('#include <map_fragment>', 'diffuseColor.rgb = vGrass;');
@@ -171,7 +173,7 @@ const _flc = [];
 // How tall the grass is here, or 0 where there's none: lawns short, parks longer with wild patches, forest floor longest
 function grassHere(x, z, lc) {
   if (lc !== 2 && lc !== 3 && lc !== 6) return 0;
-  const q = roadQuery(x, z, 14, null, RQB); if (q.e >= 0 && q.d < q.hw + (RC[MAP.eCls[q.e]].walk ? 3.3 : 0.7)) return 0;
+  const q = roadQuery(x, z, 14, null, RQB); if (q.e >= 0 && q.d < q.hw + (RC[MAP.eCls[q.e]].walk ? 2.85 : 0.35)) return 0;
   if (q.e >= 0) for (const n of [MAP.eA[q.e], MAP.eB[q.e]]) if (Math.hypot(MAP.nx[n] - x, MAP.nz[n] - z) < MAP.nodeHW[n] + 3.6) return 0;
   if (buildingAt(x, z, 0.45) >= 0) return 0;
   for (const p of PADS) if (p.y < 1 && Math.abs(p.x - x) < 9 && Math.abs(p.z - z) < 9 && Math.hypot(p.x - x, p.z - z) < 8.5) return 0;
