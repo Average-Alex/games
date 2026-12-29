@@ -40,7 +40,7 @@ function loadCars() {
   ]).then(([buf, cc, cm, tc, tm]) => {
     const n = new DataView(buf).getUint32(0, true); CARS.H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); CARS.buf = buf; CARS.base = 4 + n;
     CARS.tex = { cars: [cc, cm], trucks: [tc, tm] };
-    for (const [k, m] of Object.entries(CARS.H.models)) { m.name = k; m.T = { L: m.L, W: m.W, H: m.H, wb: m.wb, r: m.r, type: CAR_MODELS[k], model: k };
+    for (const [k, m] of Object.entries(CARS.H.models)) { m.name = k; if (m.sheet === 'trucks') cabinOf(buf, CARS.base, m); m.T = { L: m.L, W: m.W, H: m.H, wb: m.wb, r: m.r, type: CAR_MODELS[k], model: k };
       // where the driver sits: hands on the wheel, head just under the roof
       if (m.seat) m.sit = [m.seat[0], Math.min(m.seat[1] - 0.92, m.H - 1.55), m.seat[2] - 0.2]; }
     return (CARS.ok = true);
@@ -50,8 +50,8 @@ function loadCars() {
 function carGeometry3(D) {
   const g = new THREE.BufferGeometry(), b = CARS.buf, o = CARS.base, n = D.n, q = new Int16Array(b, o + D.p, n * 3), p = new Float32Array(n * 3), k = D.S / 32767;
   for (let i = 0; i < q.length; i++) p[i] = q[i] * k;
-  const qn = new Int8Array(b, o + D.nn, n * 3), nn = new Int8Array(n * 4), pt = new Uint8Array(b, o + D.pt, n), part = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) { nn[i * 4] = qn[i * 3]; nn[i * 4 + 1] = qn[i * 3 + 1]; nn[i * 4 + 2] = qn[i * 3 + 2]; part[i * 4] = pt[i]; }
+  const qn = new Int8Array(b, o + D.nn, n * 3), nn = new Int8Array(n * 4), pt = new Uint8Array(b, o + D.pt, n), part = new Uint8Array(n * 4), wb = D.win ? cabinBytes(D.win) : [0, 0, 0];
+  for (let i = 0; i < n; i++) { nn[i * 4] = qn[i * 3]; nn[i * 4 + 1] = qn[i * 3 + 1]; nn[i * 4 + 2] = qn[i * 3 + 2]; part[i * 4] = pt[i] === 10 && D.win && D.win.bus ? 15 : pt[i]; part[i * 4 + 1] = wb[0]; part[i * 4 + 2] = wb[1]; part[i * 4 + 3] = wb[2]; }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 4, true));
   g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b.slice(o + D.uv, o + D.uv + n * 4)), 2, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 4));
   g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(b.slice(o + D.ix, o + D.ix + D.i * 4)) : new Uint16Array(b.slice(o + D.ix, o + D.ix + D.i * 2)), 1));
@@ -63,8 +63,9 @@ function carGeometry3(D) {
 // iA: paint colour, dust · iB: headlamps, tail, left and right signals · iC: reversing, red and blue beacons,
 // (half length in cm + a number of its own) · iD: dents at the front, back, left and right
 const CAR_VERT = `
-attribute float aPart; attribute vec4 iA, iB, iC, iD;
-varying vec4 vA, vK, vQ; varying vec3 vLC, vO; varying vec2 vDS;
+attribute vec4 aPart, iA, iB, iC, iD;
+varying vec4 vA, vK, vQ, vE, vWn; varying vec3 vLC, vO; varying vec2 vDS;
+mat3 transpose3( mat3 m ) { return mat3( m[0].x, m[1].x, m[2].x, m[0].y, m[1].y, m[2].y, m[0].z, m[1].z, m[2].z ); }
 float cn( vec3 p ) { return sin( p.x * 5.0 + p.y * 2.0 ) * sin( p.y * 7.0 - p.z * 2.0 + 0.7 ) * sin( p.z * 4.6 + p.x * 3.0 ); }
 void carDent( inout vec3 p, float seed ) {
   float hl = floor( iC.w ) * 0.01; float a = cn( p + seed * 17.0 ), b = cn( p * 2.3 + 4.0 + seed );
@@ -74,21 +75,26 @@ void carDent( inout vec3 p, float seed ) {
   p.x += ( q - l ) * ( 0.13 + 0.13 * a + 0.05 * b ); vDS.y = max( max( f, r ), max( l, q ) * smoothstep( -0.35, 0.3, a ) );
 }`;
 const CAR_VERT2 = `
-{ float seed = fract( iC.w ), pt = floor( aPart + 0.5 ); vO = transformed; vDS = vec2( seed, 0.0 );
+{ float seed = fract( iC.w ), pt = floor( aPart.x + 0.5 ); vO = transformed; vWn = vec4( aPart.y * 0.05 - 6.4, aPart.z * 0.015, aPart.w * 0.015, pt == 15.0 ? 1.0 : 0.0 ); if ( pt == 15.0 ) pt = 10.0;
+  vE = vec4( transpose3( mat3( instanceMatrix ) ) * ( cameraPosition - instanceMatrix[3].xyz ), iC.x < -0.5 ? 1.0 : 0.0 ); vDS = vec2( seed, 0.0 );
   if ( iD.x + iD.y + iD.z + iD.w > 0.01 && pt != 13.0 ) carDent( transformed, seed );
-  float lit = pt == 2.0 ? iB.x : pt == 3.0 ? iB.y : pt == 4.0 ? iB.z : pt == 5.0 ? iB.w : pt == 6.0 ? iC.x : pt == 7.0 ? iC.y : pt == 8.0 ? iC.z : pt == 9.0 ? iB.x * 0.6 : 0.0;
+  float lit = pt == 2.0 ? iB.x : pt == 3.0 ? iB.y : pt == 4.0 ? iB.z : pt == 5.0 ? iB.w : pt == 6.0 ? max( iC.x, 0.0 ) : pt == 7.0 ? iC.y : pt == 8.0 ? iC.z : pt == 9.0 ? iB.x * 0.6 : 0.0;
   vLC = pt == 3.0 || pt == 7.0 ? vec3( 1.0, 0.035, 0.02 ) : pt == 4.0 || pt == 5.0 ? vec3( 1.0, 0.36, 0.03 ) : pt == 8.0 ? vec3( 0.06, 0.2, 1.0 ) : vec3( 1.0, 0.93, 0.8 );
   vA = iA; vK = vec4( pt == 0.0 ? 1.0 : 0.0, pt == 0.0 || pt == 10.0 || pt == 11.0 ? 1.0 : pt >= 2.0 && pt < 10.0 ? 0.5 : 0.0, lit, pt == 10.0 ? 1.0 : 0.0 );
   vQ = vec4( pt == 11.0 ? 1.0 : 0.0, pt == 12.0 ? 1.0 : 0.0, pt == 13.0 ? 1.0 : 0.0, pt == 14.0 ? 1.0 : 0.0 ); }`;
 const CAR_FRAG = `
 uniform sampler2D cM, cN; uniform float srWet, cHi, cTruck;
 varying vec4 vA, vK, vQ; varying vec3 vLC, vO; varying vec2 vDS;
-vec3 cTx; vec2 cU; float cCoat, cAO, cMk;`;
+vec3 cTx; vec2 cU; float cCoat, cAO, cMk;` + CABIN_FRAG;
 const CAR_MAP = `
 { vec4 tx = mapTexelToLinear( texture2D( map, vUv ) ); cTx = tx.rgb; float lum = max( tx.r, max( tx.g, tx.b ) );
   // (the police cars' pictures are black where the city's own colour goes)
   vec3 livery = mix( vA.rgb, tx.rgb * 0.7, smoothstep( 0.004, 0.05, lum ) );
   vec3 col = mix( mix( tx.rgb * ( 1.0 - 0.24 * cTruck ), vA.rgb, vK.x ), livery, vQ.x ); col = mix( col, vec3( 0.012, 0.015, 0.017 ), vK.w );
+  // wheels: brake dust in every rim, and some rims are black
+  if ( vE.w > 0.5 ) { float rim = smoothstep( 0.03, 0.16, lum ); col *= mix( 1.0, vDS.x > 0.62 ? 0.13 : 0.74, rim ); }
+  // metallic paint is brightest looked at straight on and goes deep at a glancing angle
+  else { float nv = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ); col *= mix( 1.0, mix( 0.62, 1.16, smoothstep( 0.1, 0.95, nv ) ), max( vK.x, vQ.x ) ); }
   diffuseColor.rgb = col; diffuseColor.a = max( tx.a, max( vK.x, max( vQ.x, vK.w ) ) ); }`;
 // dust that settles low down and on the flat tops, road grime behind the wheels, scratches, rust on the oldest, rain
 const CAR_BODY = `
@@ -96,11 +102,15 @@ const CAR_BODY = `
   vec3 an = abs( normalize( cross( dFdx( vO ), dFdy( vO ) ) ) );
   cU = an.y > 0.65 ? vO.xz : an.x > an.z ? vO.zy : vO.xy; cU += seed * 7.0;
   float mid = texture2D( cN, cU * 0.45 ).g, fine = texture2D( cN, cU * 1.9 ).g, flat_ = smoothstep( 0.5, 0.95, an.y );
-  roughnessFactor = mix( max( mr.g, 0.12 ), 0.33, paint ); metalnessFactor = mix( mr.b, 0.42, paint * ( 1.0 - 0.7 * cTruck ) ); cCoat = vK.y; cAO = mix( mr.r, 1.0, paint );
+  roughnessFactor = mix( max( mr.g, 0.12 ), mix( 0.3, 0.42, fract( seed * 5.7 ) ), paint ); metalnessFactor = mix( mr.b, mix( 0.2, 0.55, step( 0.35, fract( seed * 5.7 ) ) ), paint * ( 1.0 - 0.7 * cTruck ) ); cCoat = vK.y; cAO = mix( mr.r, 1.0, paint );
   // (the bodywork of the service vehicles is painted in its picture)
   cCoat = max( cCoat, cTruck * ( 1.0 - vQ.z ) * 0.55 * ( 1.0 - smoothstep( 0.25, 0.6, mr.g ) ) );
   roughnessFactor = mix( roughnessFactor, 0.05, vK.w ); metalnessFactor *= 1.0 - vK.w;
   roughnessFactor = mix( roughnessFactor, 0.93, vQ.y ); metalnessFactor *= 1.0 - vQ.y; cAO *= 1.0 - 0.45 * vQ.y;
+  // (Low has no street to mirror: there the paint is plain, or it would be black)
+#ifndef CLEARCOAT
+  metalnessFactor *= 1.0 - paint; diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.012, paint );
+#endif
   float skin = 1.0 - max( vQ.y, vK.w );
   // scratches and dents
   float sc = smoothstep( 0.66, 0.9, fine ) * smoothstep( 0.45, 0.7, mid ) * vA.a * 0.5 * paint; cMk = vDS.y * ( 1.0 - vQ.z );
@@ -116,34 +126,37 @@ const CAR_NORM = `
   // metal flakes, seen from a few steps away
   float nearBy = cHi * vK.x * ( 1.0 - cMk ) * smoothstep( 7.0, 1.0, length( vViewPosition ) ); if ( nearBy > 0.0 ) normal = normalize( normal + ( texture2D( cN, cU * 9.0 ).rgb - 0.5 ) * 0.075 * nearBy ); }`;
 const CAR_EMIT = `
-totalEmissiveRadiance = vLC * vK.z * ( 0.22 + 1.5 * max( cTx.r, max( cTx.g, cTx.b ) ) ) * ( 1.0 - 0.9 * smoothstep( 0.5, 0.75, vDS.y ) );`;
+totalEmissiveRadiance = vLC * vK.z * ( 0.22 + 1.5 * max( cTx.r, max( cTx.g, cTx.b ) ) ) * ( 1.0 - 0.9 * smoothstep( 0.5, 0.75, vDS.y ) );
+if ( vK.w > 0.5 ) totalEmissiveRadiance = cabin( vO, normalize( vO - vE.xyz ), vDS.x );`;
 function carMaterial(sheet, glass) {
   const low = quality === 'low', [map, mr] = CARS.tex[sheet], P = { map, roughness: 1, metalness: 1, envMapIntensity: 1.2 };
   if (glass) Object.assign(P, { transparent: true, depthWrite: false }); else P.alphaTest = 0.42;
-  const m = low ? new THREE.MeshStandardMaterial(P) : new THREE.MeshPhysicalMaterial(glass ? P : { ...P, clearcoat: 1, clearcoatRoughness: 0.035 });
+  const m = low ? new THREE.MeshStandardMaterial(P) : new THREE.MeshPhysicalMaterial(glass ? P : { ...P, clearcoat: 1, clearcoatRoughness: 0.02 });
   m.onBeforeCompile = (sh) => {
-    const U = sh.uniforms; U.cM = { value: mr }; U.cN = { value: detailTex }; U.srWet = WET; U.cHi = { value: quality === 'ultra' || quality === 'high' ? 1 : 0 }; U.cTruck = { value: sheet === 'trucks' ? 1 : 0 };
+    const U = sh.uniforms; U.cM = { value: mr }; U.cN = { value: detailTex }; U.cbOut = CABIN.out; U.cbLamp = CABIN.lamp; U.srWet = WET; U.cHi = { value: quality === 'ultra' || quality === 'high' ? 1 : 0 }; U.cTruck = { value: sheet === 'trucks' ? 1 : 0 };
     const put = (s, at, add) => s.replace(at, at + '\n' + add);
     sh.vertexShader = put(put(sh.vertexShader, '#include <common>', CAR_VERT), '#include <begin_vertex>', CAR_VERT2);
     let f = put(sh.fragmentShader, '#include <common>', CAR_FRAG);
     f = f.replace('#include <map_fragment>', CAR_MAP); f = put(f, '#include <metalnessmap_fragment>', glass ? 'roughnessFactor = 0.04; metalnessFactor = 0.0; cMk = vDS.y; cCoat = 0.0; cAO = 1.0;' : CAR_BODY);
     f = put(f, '#include <normal_fragment_maps>', CAR_NORM); f = f.replace('#include <emissivemap_fragment>', CAR_EMIT);
     f = put(f, '#include <lights_physical_fragment>', '#ifdef CLEARCOAT\nmaterial.clearcoat *= cCoat;\n#endif');
+    // (lacquer mirrors the street sharply; the paint under it only shines)
+    if (!glass) f = put(f, '#include <lights_fragment_maps>', '#ifdef CLEARCOAT\nclearcoatRadiance *= 1.9; radiance *= mix( 1.0, 0.7, max( vK.x, vQ.x ) );\n#endif');
     f = put(f, '#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= cAO; reflectedLight.indirectSpecular *= cAO;');
     if (glass) {
       // windows: a dark tint you can see through (each car its own, the back ones darker), solid where they mirror the sky;
       // lamp covers: clear, or red and amber. A broken one goes white with cracks
       f = f.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
         float win = vQ.w, tint = win > 0.5 ? 0.3 + 0.34 * vDS.x * step( 0.45, vDS.x ) + ( vO.z < -0.25 ? 0.16 : 0.0 ) : mix( 0.2, 0.62, smoothstep( 0.3, 0.8, ( max( cTx.r, cTx.g ) - cTx.b ) * 4.0 ) );
-        vec3 sp = reflectedLight.directSpecular + reflectedLight.indirectSpecular; float s = clamp( max( sp.r, max( sp.g, sp.b ) ), 0.0, 1.0 );
-        vec3 body = win > 0.5 ? vec3( 0.004, 0.006, 0.006 ) : reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+        vec3 sp = ( reflectedLight.directSpecular + reflectedLight.indirectSpecular ) * ( win > 0.5 ? 1.5 : 1.0 ); float s = clamp( max( sp.r, max( sp.g, sp.b ) ), 0.0, 1.0 );
+        vec3 body = win > 0.5 ? vec3( 0.012, 0.017, 0.016 ) : reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
         float cr = smoothstep( 0.35, 0.6, vDS.y ) * smoothstep( 0.52, 0.6, texture2D( cN, vO.xy * 2.7 + vO.z ).g );
         float al = clamp( tint + s * ( 1.0 - tint ) + cr * 0.6, 0.0, 1.0 );
         gl_FragColor = vec4( ( body * tint + sp + totalEmissiveRadiance * 0.8 + cr * 0.25 * ( ambientLightColor + 0.1 ) ) / max( al, 0.05 ), al );`);
     }
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `cars${glass ? 'g' : 's'}${low ? 'l' : ''}`;
+  m.customProgramCacheKey = () => `cars4${glass ? 'g' : 's'}${low ? 'l' : ''}`;
   return shiny(m);
 }
 // the people behind the wheel: seated, hands up, each in their own shirt
@@ -210,8 +223,8 @@ function carLook(model, colour, o = {}) {
   const shirt = new THREE.Color(['#e8e6e0', '#20242c', '#7a2f2a', '#36506e', '#5d6b4c', '#8d8f92', '#b98f4a', '#2f6d73'][Math.floor(seed * 97) % 8]).convertSRGBToLinear();
   const M = CARS.H.models[model];
   // real paint is never as white, or as loud, as a screen can show
-  { const l = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b, top = Math.max(c.r, c.g, c.b), low = Math.min(c.r, c.g, c.b), k = (top - low) / (top + 0.01) * Math.min(1, top * 1.6) * 0.28; c.r += (l - c.r) * k; c.g += (l - c.g) * k; c.b += (l - c.b) * k; const m = 0.66 / Math.max(0.66, c.r, c.g, c.b); c.multiplyScalar(m); }
-  return { model, M, seed, dmg: [0, 0, 0, 0], a: [c.r, c.g, c.b, o.dust ?? 0.06 + 0.9 * hash2(Math.floor(seed * 9973), 7) ** 3], b: [0, 0, 0, 0], c: [0, 0, 0, Math.round(M.L * 50) + clamp(seed, 0.001, 0.98)], shirt: [shirt.r, shirt.g, shirt.b, 0], spin: 0, steer: 0, lv: 0, brake: 0, ly: null };
+  { const l = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b, top = Math.max(c.r, c.g, c.b), low = Math.min(c.r, c.g, c.b), k = (top - low) / (top + 0.01) * Math.min(1, top * 1.6) * 0.16; c.r += (l - c.r) * k; c.g += (l - c.g) * k; c.b += (l - c.b) * k; const m = 0.66 / Math.max(0.66, c.r, c.g, c.b); c.multiplyScalar(m); }
+  return { model, M, seed, dmg: [0, 0, 0, 0], a: [c.r, c.g, c.b, o.dust ?? 0.03 + 0.85 * hash2(Math.floor(seed * 9973), 7) ** 4], b: [0, 0, 0, 0], c: [0, 0, 0, Math.round(M.L * 50) + clamp(seed, 0.001, 0.98)], shirt: [shirt.r, shirt.g, shirt.b, 0], spin: 0, steer: 0, lv: 0, brake: 0, ly: null };
 }
 // bend the bodywork where it was hit: (dx, dz) points from the car to what it hit, in the world
 function dentCar(u, dx, dz, hard) {
@@ -252,6 +265,7 @@ function carsFrame() {
   if (!CARS.ok || !MAP) return; tuckLegs();
   const dt = clamp(simTime - CARS.t, 0, 0.1); CARS.t = simTime;
   const mats = carMats3(), H = CARS.H.models, q = quality, dark = DAY.lit, B = CARS.batches; for (const b of B.values()) b.n = 0;
+  CABIN.out.value.copy(scene.fog.color).multiplyScalar(lerp(1, 0.5, dark)); CABIN.lamp.value = dark;
   camera.updateMatrixWorld(); _cm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()); CARS.frustum.setFromProjectionMatrix(_cm);
   const cp = camera.position, zoom = Math.tan(camera.fov * Math.PI / 360) / 0.6, near = (q === 'ultra' ? 17 : q === 'high' ? 13 : q === 'med' ? 8 : 0), mid = q === 'ultra' ? 62 : q === 'high' ? 50 : q === 'med' ? 34 : 20, far = q === 'low' ? 190 : 420; let drawn = 0;
   const draw = (c, g, body, driver, up = 0) => {
@@ -264,7 +278,7 @@ function carsFrame() {
     if (d < 130 && up < 0.6) { _cq.makeScale(M.W * 1.16, 1, M.L * 1.07); _cq.elements[13] = 0.05 - up; putCar(underBatch(), _cw.multiplyMatrices(g, _cq), v); }
     if (lod === 2) return;
     if (M.glass) putCar(carBatch(`${c.model}|g${lod}`, M.glass[lod], mats.glass, false, true), body, v);
-    const wb = carBatch(`${c.model}|w${lod}`, M.wheel[lod], mats[sheet], true), wv = [c.a, _zero4, c.c, hit ? _zero4 : c.dmg];
+    const wb = carBatch(`${c.model}|w${lod}`, M.wheel[lod], mats[sheet], true), wv = [c.a, _zero4, [-1, 0, 0, c.c[3]], _zero4];
     for (let i = 0; i < M.wheels.length; i++) {
       const [x, y, z, k, w] = M.wheels[i], st = z > 0.3 ? c.steer : 0, a = (x < 0 ? -c.spin : c.spin) + i, cs = Math.cos(st + (x < 0 ? Math.PI : 0)), sn = Math.sin(st + (x < 0 ? Math.PI : 0)), ca = Math.cos(a), sa = Math.sin(a);
       // turn to face out and steer, roll, size

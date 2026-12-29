@@ -130,9 +130,9 @@ function paintScene() {
   // (green: the walls; red: their lit windows; clear above the roofs)
   for (let x = 0; x < 1024;) { const w = 18 + r() * 46, h = 22 + r() * r() * 96, v = 70 + r() * 150; g.fillStyle = `rgb(0,${v | 0},0)`; g.fillRect(x, 128 - h, w, h); for (let y = 131 - h; y < 120; y += 6) for (let q = x + 3; q < x + w - 4; q += 6) if (r() < 0.42) { g.fillStyle = `rgb(${120 + r() * 135 | 0},${v * 0.5 | 0},0)`; g.fillRect(q, y, 3.4, 3.6); } x += w + (r() < 0.3 ? 14 + r() * 26 : 0); }
   const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.repeat.set(2, 1);
-  SHINY.city = new THREE.ShaderMaterial({ uniforms: { t: { value: t }, wall: { value: new THREE.Color() }, lamp: { value: new THREE.Color() } }, side: THREE.BackSide, transparent: false, toneMapped: false, fog: false,
-    vertexShader: 'varying vec2 vUv; void main() { vUv = vec2(uv.x * 2.0, uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D t; uniform vec3 wall, lamp; varying vec2 vUv; void main() { vec4 c = texture2D(t, vUv); if (c.a < 0.5) discard; gl_FragColor = linearToOutputTexel(vec4(wall * (0.35 + c.g) + lamp * c.r, 1.0)); }' });
+  SHINY.city = new THREE.ShaderMaterial({ uniforms: { t: { value: t }, wall: { value: new THREE.Color() }, lamp: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 0, 1) }, sunK: { value: 0 } }, side: THREE.BackSide, transparent: false, toneMapped: false, fog: false,
+    vertexShader: 'varying vec2 vUv; varying vec3 vP; void main() { vUv = vec2(uv.x * 2.0, uv.y); vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D t; uniform vec3 wall, lamp, sun; uniform float sunK; varying vec2 vUv; varying vec3 vP; void main() { vec4 c = texture2D(t, vUv); if (c.a < 0.5) discard; gl_FragColor = linearToOutputTexel(vec4(wall * (0.35 + c.g) * (1.0 + sunK * (1.9 * max(0.0, dot(normalize(vP.xz), -normalize(sun.xz + 1e-4))) - 0.35)) + lamp * c.r, 1.0)); }' });
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(300, 300, 150, 48, 1, true), SHINY.city); ring.position.y = 62; s.add(ring);
   SHINY.road = new THREE.MeshBasicMaterial({ color: '#333', fog: false, toneMapped: false }); const rd = new THREE.Mesh(new THREE.CircleGeometry(320, 32).rotateX(-Math.PI / 2), SHINY.road); rd.position.y = -12; s.add(rd);
   return s;
@@ -142,6 +142,8 @@ function updatePaintEnv() {
   if (!SHINY.scene) SHINY.scene = paintScene();
   const f = scene.fog.color, sunny = DAY.dyn ? smooth(-2, 14, DAY.el) : C.night ? 0 : C.dusk ? 0.3 : 1, L = DAY.lit;
   SHINY.city.uniforms.wall.value.copy(f).multiplyScalar(0.42).lerp(_dt.set('#c9b8a2').multiplyScalar(0.5), sunny * 0.5); SHINY.city.uniforms.lamp.value.setRGB(0.9 * L, 0.68 * L, 0.36 * L);
+  // (one side of the street stands in the sun, the other in its own shade)
+  SHINY.city.uniforms.sun.value.copy(SUN); SHINY.city.uniforms.sunK.value = sunny * (1 - WX.cloud);
   SHINY.road.color.copy(f).multiplyScalar(0.16).addScalar(0.012);
   const rt = pmrem.fromScene(SHINY.scene, 0, 1, 4000); for (const m of SHINY.set) m.envMap = rt.texture; if (SHINY.rt) SHINY.rt.dispose(); SHINY.rt = rt;
 }
