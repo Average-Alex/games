@@ -46,5 +46,28 @@ sub('tiny', 'ri.copy(e.boundingSphere).applyMatrix4(t.matrixWorld),this.intersec
 
 // 5. A camera can have its picture's depth turned round (revP, made by wheelie-city/depth.js).
 sub('turned round', 'y.setValue(pt,"projectionMatrix",t.projectionMatrix)', 'y.setValue(pt,"projectionMatrix",t.revP||t.projectionMatrix)');
+
+// 6. Whoever is asleep (out of the picture, their shadow too: crowdSleep in perf.js) and bones with nothing hanging on them
+// (o.carries, kept by perf.js) are passed over.
+sub('asleep', 'if(Ce.rendering&&(this.still||!this.visible))return;', 'if(Ce.rendering&&(this.still||this.asleep||!this.visible))return;');
+sub('asleep group', 't.shadowOnly||t.still&&', 't.shadowOnly||t.asleep||t.isBone&&!t.carries||t.still&&');
+sub('asleep shadow', 'if(!1===n.visible||n.still&&', 'if(!1===n.visible||n.asleep||n.isBone&&!n.carries||n.still&&');
+
+// 7. Fewer orders to the graphics card for the same picture. A set of copies was laid out for it again at every draw; now only
+// when the copies' own data is a different one. A picture that already lies in its slot isn't announced, and the list of
+// slots for the shadows is sent when it changes.
+sub('copies once', '!0===r.isInstancedMesh&&(_=!0)', '!0===r.isInstancedMesh&&_i(r)&&(_=!0)');
+sub('copies same', 'return{setup:function(r,l,u,y,x){let _=!1;', 'function _i(r){const e=n.get(r.instanceMatrix),t=null!==r.instanceColor?n.get(r.instanceColor):null,i=e&&e.buffer,s=t&&t.buffer;return(c.iM!==i||c.iC!==s||!i)&&(c.iM=i,c.iC=s,!0)}return{setup:function(r,l,u,y,x){let _=!1;');
+sub('slot state', 'activeTexture:W,bindTexture:function(e,n){', 'activeTexture:W,holds:function(e,n,i){const r=P[33984+e];return void 0!==r&&r.type===n&&r.texture===i&&void 0!==i},bindTexture:function(e,n){');
+sub('slot arg', 'function V(t,e){const r=i.get(t);if(t.isVideoTexture', 'function V(t,e,_h){const r=i.get(t);if(t.isVideoTexture');
+sub('slot 2d', 'n.activeTexture(33984+e),n.bindTexture(3553,r.__webglTexture)}', '_h&&n.holds(e,3553,r.__webglTexture)||(n.activeTexture(33984+e),n.bindTexture(3553,r.__webglTexture))}');
+sub('slot shader', 't=t.texture),V(t,e)}', 't=t.texture),V(t,e,1)}');
+sub('slot cube', '(n.activeTexture(33984+r),n.bindTexture(34067,a.__webglTexture))}', '(n.holds(r,34067,a.__webglTexture)||(n.activeTexture(33984+r),n.bindTexture(34067,a.__webglTexture)))}');
+sub('slot list', 'function br(t,e,n){const i=e.length,r=Ui(n,i);t.uniform1iv(this.addr,r);', 'function br(t,e,n){const i=e.length,r=Ui(n,i);this.was===r[0]&&this.wasN===i||(t.uniform1iv(this.addr,r),this.was=r[0],this.wasN=i);');
+// ... and how somebody stands (a small picture of numbers, new at every step) is written over the last one instead of being made
+// from nothing each time.
+sub('write over', 't.version>0&&r.__version!==t.version){const n=t.image;if(void 0===n)', 't.version>0&&r.__version!==t.version){const n=t.image;if(t.isDataTexture&&r.__over&&r.__over===n.data&&r.__ow===n.width&&r.__oh===n.height){_S(r,t,e);return}if(void 0===n)');
+sub('write over how', 'function V(t,e,_h){', 'function _S(r,e,i){const s=e.image;n.activeTexture(33984+i),n.bindTexture(3553,r.__webglTexture),t.pixelStorei(37440,!1),t.pixelStorei(37441,!1),t.pixelStorei(3317,e.unpackAlignment),t.pixelStorei(37443,0),t.texSubImage2D(3553,0,0,0,s.width,s.height,6408,5126,s.data),r.__version=e.version,e.onUpdate&&e.onUpdate(e)}function V(t,e,_h){');
+sub('write over when', 'e.__version=i.version,i.onUpdate&&i.onUpdate(i),Ce.onUpload', 'e.__version=i.version,o&&3553===a&&i.isDataTexture&&i.type===b&&i.format===E&&!i.generateMipmaps&&!i.flipY&&!i.premultiplyAlpha&&i.image.data&&(e.__over=i.image.data,e.__ow=i.image.width,e.__oh=i.image.height),i.onUpdate&&i.onUpdate(i),Ce.onUpload');
 writeFileSync('wheelie-city/lib/three.r128.js', s);
 console.log('written', s.length);

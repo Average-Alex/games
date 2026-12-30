@@ -130,13 +130,13 @@ function seatAdd(x, z, yaw, y) { SEATS.set(Math.round(x * 2) + ',' + Math.round(
 function seatFind() {
   const L = []; for (const [k, s] of SEATS) { const d = Math.hypot(s.x - S.x, s.z - S.z); if (d > 420) SEATS.delete(k); else if (d > 26 && d < 130 && !(s.who && s.who.seat === s && s.who.on) && !(s.chair && STREET.gone.has(s.chair))) L.push(s); } if (C.lively && L.length) return livelySeat(L); return L.length ? L[Math.floor(Math.random() * L.length)] : null;
 }
-function seatTake(p) {
-  if (!p.model || !p.model.folk || p.model.kid || WX.rain > 0.15) return false; const s = seatFind(); if (!s) return false; const o = s.act || s.chair ? 0 : Math.random() < 0.5 ? 0.44 : -0.44, q = roadQuery(s.x, s.z, 30, pedEdge); if (q.e < 0) return false;
+function seatTake(p, at) {
+  if (!p.model || !p.model.folk || p.model.kid || WX.rain > 0.15) return false; const s = at || seatFind(); if (!s) return false; const o = s.act || s.chair ? 0 : Math.random() < 0.5 ? 0.44 : -0.44, q = roadQuery(s.x, s.z, 30, pedEdge); if (q.e < 0) return false;
   Object.assign(p, { on: true, seat: s, e: q.e, s: q.s, dir: 1, side: q.side || 1, off: 2.3, knock: null, dodge: 0, idle: 30 + Math.random() * 90, pose: 'stand', watch: null, busy: '', dance: false, hp: 100, dead: false, flee: null, robbed: false, stagger: 0, mate: null, chat: null, jx: 0, jz: 0, want: 0, slow: 1, lat: 0, leapT: 0, x: s.x + Math.cos(s.yaw) * o, z: s.z - Math.sin(s.yaw) * o, yaw: s.yaw });
   carryPick(p); p.run = false; p.model.folk.hold = s.act ? null : s.chair && Math.random() < 0.6 ? 'cup' : p.has === 'cup' ? 'cup' : Math.random() < 0.45 ? 'text' : null; s.who = p; p.g.visible = true; p.g.position.set(p.x, s.y, p.z); p.g.rotation.set(0, p.yaw, 0); p.model.cur = null; p.model.mixer.stopAllAction(); return true;
 }
 function seatStep(p, d, dist) {
-  const s = p.seat, up = () => { s.who = null; p.seat = null; snapPed(p); p.idle = 0; };
+  const s = p.seat, up = () => { s.who = null; p.seat = null; snapPed(p); p.idle = 0; }; if (s.chair && !p.robbed) { p.watch = null; if (p.reg) p.idle = 60; cafeTalk(p, s, d); }          // (they've a table: they stay at it, and watch from there)
   if (p.watch || p.robbed || p.calling || COMING.v > 4 && dist < (s.act || s.chair ? 5 : 14) || s.chair && STREET.gone.has(s.chair)) { const w = p.watch; up(); p.watch = w; p.idle = w ? 5 : 0; return; } p.idle -= d; if (p.idle <= 0 || WX.rain > 0.2) { up(); return; }
-  personPlay(p.model, s.act ? livelyAct(p, s, d) : 'Sit_Loop', 0.4, 1); p.animT = (p.animT || 0) + d; if (dist < 70 || p.animT > 0.1) { p.model.mixer.update(p.animT); p.animT = 0; } p.body.rotation.set(0, 0, 0); p.g.position.set(p.x, s.y, p.z); p.g.rotation.set(0, p.yaw, 0);
+  personPlay(p.model, s.act ? livelyAct(p, s, d) : 'Sit_Loop', 0.4, 1); p.animT = (p.animT || 0) + d; if (dist < (s.chair ? 28 : 70) || p.animT > (s.chair && dist > 45 ? 0.16 : 0.1)) { p.model.mixer.update(p.animT); p.animT = 0; } p.body.rotation.set(0, 0, 0); p.g.position.set(p.x, s.y, p.z); p.g.rotation.set(0, p.yaw, 0);
 }

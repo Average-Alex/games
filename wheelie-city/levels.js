@@ -7,7 +7,7 @@
 function goLevel(build, spawn, back) {
   clearRoom(); build();
   ROOM.door.z = ROOM.box.z0 + 0.4; ROOM.back = back || null;
-  FOOT.x = spawn ? spawn.x : 0; FOOT.z = spawn ? spawn.z : ROOM.door.z + 0.8; FOOT.yaw = spawn ? spawn.yaw : 0; FOOT.camYaw = FOOT.yaw; FOOT.v = 0;
+  FOOT.x = spawn ? spawn.x : 0; FOOT.z = spawn ? spawn.z : ROOM.door.z + 0.8; FOOT.yaw = spawn ? spawn.yaw : 0; FOOT.camYaw = FOOT.yaw; FOOT.v = 0; if (spawn && spawn.y) FOOT.ry = spawn.y;
   camSnap = true;
 }
 const lvPick = (r, a) => a[Math.floor(r() * a.length)];
@@ -91,7 +91,7 @@ function rideElevator(b, f, cur = 0, leaves = null) {
     if (t > 0.45) { FOOT.x += (ex - FOOT.x) * Math.min(1, d * 6); FOOT.yaw = 0; FOOT.walkIn = 0.1; } if (t > 1.15 && ROOM.visit === visit) { t = -1e9; setTimeout(() => ROOM.visit === visit && go(), 0); } });
 }
 function buildCab(b, from, to) {
-  ROOM.kind = 'cab'; ROOM.box = { x0: -1.5, x1: 1.5, z0: -1.35, z1: 1.35 }; ROOM.openCam = true;
+  ROOM.kind = 'cab'; ROOM.lv = 'c' + from + '-' + to; ROOM.box = { x0: -1.5, x1: 1.5, z0: -1.35, z1: 1.35 }; ROOM.openCam = true;
   const top = b.floors + 1, n = (f) => f === 'roof' ? top : f || 1, A = n(from), B = n(to), N = Math.abs(A - B), T = Math.min(16, 2.2 + N * 0.55), H = 2.6, { x0, x1, z0, z1 } = ROOM.box, r = mulberry(b.bi * 7 + 5), warm = r() < 0.5;
   roomShell(b.bi + 3, '#4a4744', warm ? '#8a6a48' : '#b4b8ba', { front: 'wall', door: 'steel', H, floor: 'marble', lights: '#fff4e2', fit: 'down', power: 1.1, trim: '#5a5e64' });
   const out = new THREE.MeshBasicMaterial({ color: '#0b0a09', side: THREE.BackSide, fog: false }); ROOM.disp.push(out); roomAdd(new THREE.BoxGeometry(9, 7, 9), out, 0, 1.5, 0);          // (the shaft: nothing of the city shows past the car)
@@ -129,7 +129,7 @@ function stairDoor(x, z, ry, act) {
 function stairFlight(b, f, down) {
   const below = () => { if (f <= 1) toLobby(b, { x: 1.3, z: 6.6, yaw: Math.PI }); else toHall(b, f, { x: -1.3, z: -3.6, yaw: 0 }); }, above = () => { toHall(b, f + 1, { x: -1.3, z: -3.6, yaw: 0 }); };
   goLevel(() => {
-    ROOM.kind = 'stairs'; ROOM.box = { x0: -1.5, x1: 1.5, z0: -4.2, z1: 4.2 }; const H = 3.2, r = mulberry(b.bi + f);
+    ROOM.kind = 'stairs'; ROOM.lv = 's' + f; ROOM.box = { x0: -1.5, x1: 1.5, z0: -4.2, z1: 4.2 }; const H = 3.2, r = mulberry(b.bi + f);
     roomShell(b.bi * 3 + f, '#8a8a86', '#c8c8c0', { front: 'wall', door: 'steel', H: 6.2, floor: 'concrete', lights: false, trim: '#5a5e64' });
     addSteps(0, -1.9, 0, 1, 5.0, 2.9, H, '#9a9a96'); addFlight(0, -1.9, 0, 1, 5.0, 2.98, H, above); ixBox(3, 0.02, 1.2, '#9a9a96', 0, H, 3.65, false);
     // a door at the head, lights, pipes, the floor painted on the wall
@@ -142,7 +142,7 @@ function stairFlight(b, f, down) {
 }
 // a floor: a corridor from the elevator, doors down both sides
 function buildHall(b, f) {
-  ROOM.kind = 'hall'; ROOM.box = { x0: -2.4, x1: 2.4, z0: -5, z1: 19 };
+  ROOM.kind = 'hall'; ROOM.lv = 'h' + f; ROOM.box = { x0: -2.4, x1: 2.4, z0: -5, z1: 19 };
   const r = mulberry(b.bi * 131 + f), { x0, x1, z0, z1 } = ROOM.box;
   roomShell(b.bi * 100 + f, lvPick(r, ['#5a4a5a', '#3a4a5a', '#6a5a4a', '#4a3a3a']), lvPick(r, ['#e8e2d4', '#d8d4c8', '#c8ccc8', '#e0d4c0']), { front: 'wall', door: 'steel', H: 2.9, floor: 'carpet', glow: 0.4, lights: '#fff4e0', fit: 'down' });
   ixSign([`${f}`], 0.6, 0.4, '#14151a', '#f2efe6', 1.9, 2.2, z0 + 0.03, 0);
@@ -176,7 +176,7 @@ function enterUnit(b, f, idx, side, z, L) {
     // (an apartment's as well off as its building's area, and the top floors are the penthouses)
     const tier = clamp((typeof homeWealth === 'function' ? homeWealth(b.bi) : 1) + (f >= b.floors - 1 ? 2 : f > b.floors * 0.7 ? 1 : 0), 0, 3);
     if (b.offices) buildOffice(seed); else if (typeof buildHouse === 'function') buildHouse({ bi: seed, shell: { front: 'wall' } }, tier); else buildHomeRoom({ bi: seed, shell: { front: 'wall' } });
-    if (mulberry(seed)() < 0.5) mirrorRoom();
+    if (mulberry(seed)() < 0.5) mirrorRoom();  ROOM.lv = 'a' + seed;
   }, null, back);
   if (b.offices) {
     popup(`Office ${f}${L} · E to take things, a weapon out to rob people`, 'bad');
@@ -232,25 +232,29 @@ function buildMall(b) {
   roomShell(b.bi, lvPick(r, ['#e8e4dc', '#d8d0c4', '#c8ccd0', '#ece6da']), lvPick(r, ['#f2efe8', '#e8e4dc', '#dfe4e8']), { floor: lvPick(r, ['marble', 'tiles']), power: 0.8, H: 9, lights: '#fff6e8', fit: 'down' });
   // the upper level: walkways along both sides with glass rails, columns, shops up there too
   for (const s of [-1, 1]) {
-    ixBox(4.2, 0.35, 36, '#d8d4ca', s * 12.9, 4.6, 13, false, 0.45); RP('steel').cyl(0.025, 0.025, 36, s * 10.8, 5.85, 13, Math.PI / 2); for (let q = -4; q < 31; q += 1.8) RP('steel').box(0.03, 1.05, 0.05, s * 10.8, 5.3, q);
+    ixBox(4.2, 0.35, 36, '#d8d4ca', s * 12.9, 4.6, 13, false, 0.45); for (const [z0, z1] of [[-5, 18.2], [21.4, 31]]) { RP('steel').cyl(0.025, 0.025, z1 - z0, s * 10.8, 5.85, (z0 + z1) / 2, Math.PI / 2); for (let q = z0 + 0.03; q <= z1 + 0.01; q += (z1 - z0 - 0.06) / Math.round((z1 - z0) / 1.8)) RP('steel').box(0.03, 1.05, 0.05, s * 10.8, 5.3, q); }
     const rail = new THREE.MeshBasicMaterial({ color: '#cfe4ee', transparent: true, opacity: 0.25 }); ROOM.disp.push(rail);
-    roomAdd(new THREE.PlaneGeometry(36, 1.0), rail, s * 10.8, 5.3, 13).rotation.y = Math.PI / 2;
+    for (const [z0, z1] of [[-5, 18.2], [21.4, 31]]) roomAdd(new THREE.PlaneGeometry(z1 - z0, 1.0), rail, s * 10.8, 5.3, (z0 + z1) / 2).rotation.y = Math.PI / 2;          // (open where the bridge comes in)
     for (let z = -2; z <= 28; z += 7.5) ixCyl(0.3, 0.3, 4.6, '#f2efe8', s * 10.8, 2.3, z, true, 0.45, 14);
   }
   // escalators up the middle, planters and benches
   const rise = 4.775, run = 8.2, sl = Math.hypot(rise, run), an = -Math.atan2(rise, run), slab = (w, h, x, up, P) => P(new THREE.BoxGeometry(w, h, sl + 0.3).rotateX(an).toNonIndexed(), x, rise / 2 + up, 10 + run / 2);
   for (const ex of [-2.2, 2.2]) {
     slab(1.5, 0.5, ex, -0.42, RP('steel')); slab(1.1, 0.1, ex, -0.12, RP('dark')); for (const q of [-0.62, 0.62]) { slab(0.2, 0.12, ex + q, -0.08, RP('steel')); slab(0.02, 1.0, ex + q, 0.4, RP('glass')); slab(0.09, 0.07, ex + q, 0.92, RP('black')); }
-    for (let n = 0; n < 27; n++) { const f = (n + 0.5) / 27; RP('dark').box(1.02, 0.19, 0.31, ex, f * rise - 0.06, 10 + f * run); RP('steel').box(1.0, 0.012, 0.03, ex, f * rise + 0.04, 10 + f * run - 0.14); }
+    // the steps, going round: up on the right as you come in, down on the left
+    const way = ex < 0 ? 1 : -1, N = 27, treads = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 0.19, 0.31), roomMat('#24262a', 0, { rough: 0.42, metal: 0.35 }), N), lips = new THREE.InstancedMesh(new THREE.BoxGeometry(1.0, 0.012, 0.03), roomMat('#d8b23a', 0, { rough: 0.5 }), N), mt = new THREE.Matrix4(); let q = 0;
+    for (const m of [treads, lips]) { m.frustumCulled = false; m.receiveShadow = true; ROOM.g.add(m); ROOM.disp.push(m.geometry); }
+    const move = (d) => { q = (q + way * 0.8 * d / run + 1) % 1; for (let n = 0; n < N; n++) { const f = (n / N + q) % 1, h = clamp((f - 0.02) / 0.96, 0, 1) * rise; treads.setMatrixAt(n, mt.makeTranslation(ex, h - 0.06, 10 + f * run)); lips.setMatrixAt(n, mt.makeTranslation(ex, h + 0.04, 10 + f * run - 0.14)); } treads.instanceMatrix.needsUpdate = lips.instanceMatrix.needsUpdate = true; }; move(0); ROOM.anim.push(move);
+    addFlight(ex, 10, 0, 1, run, 1.04, rise, null).ride = way; ixSign([way > 0 ? 'UP' : 'DOWN'], 0.6, 0.2, way > 0 ? '#1c5a34' : '#6a2420', '#ffffff', ex + 0.95, 1.25, 9.9);
     RP('steel').box(1.5, 0.03, 1.0, ex, 0.015, 9.5); }
+  ROOM.decks = [{ x0: -11.2, x1: 11.2, z0: 18.5, z1: 21.05, y: rise }, { x0: 11.1, x1: 14.68, z0: -4.5, z1: 30.68, y: rise }, { x0: -14.68, x1: -11.1, z0: -4.5, z1: 30.68, y: rise }];
   // the bridge they climb to
   ixBox(21.6, 0.35, 3.2, '#d8d4ca', 0, 4.6, 19.8, false, 0.45); for (const [q, gap] of [[18.24, 1], [21.36, 0]]) for (const [a, e] of gap ? [[-10.8, -3], [-1.4, 1.4], [3, 10.8]] : [[-10.8, 10.8]]) { RP('glass').box(e - a, 0.95, 0.02, (a + e) / 2, 5.28, q); RP('steel').box(e - a, 0.05, 0.06, (a + e) / 2, 5.82, q); for (let x = a; x <= e + 0.01; x += (e - a) / Math.max(1, Math.round((e - a) / 1.8))) RP('steel').box(0.05, 1.05, 0.04, x, 5.3, q); }
-  ROOM.solids.push({ x0: -3.0, x1: -1.4, z0: 9.8, z1: 18.2 }, { x0: 1.4, x1: 3.0, z0: 9.8, z1: 18.2 });
   for (const z of [3, 24]) { RP('stone')(latheG([[0, 0], [1.5, 0], [1.52, 0.05], [1.52, 0.5], [1.46, 0.56], [1.3, 0.56], [1.3, 0.48], [0, 0.48]], 48), 0, 0, z); ROOM.solids.push({ x0: -1.5, x1: 1.5, z0: z - 1.5, z1: z + 1.5 }); for (let q = 0; q < 7; q++) prop(q % 2 ? 'potted_plant_02' : 'potted_plant_01', Math.sin(q * 0.9) * (q ? 0.8 : 0), 0.2, z + Math.cos(q * 0.9) * (q ? 0.8 : 0), q * 2, { s: 1.1 + (q % 3) * 0.3 }); }
   for (const [bx, bz] of [[-5, 6], [5, 6], [-5, 21], [5, 21]]) ixBox(2.0, 0.45, 0.6, '#6a4a30', bx, 0.25, bz);
   // the shops: real ones from the map in this building where there are, made-up ones to fill the rest
-  const seen = new Set(), real = shopsInBuilding(b.bi).filter((s) => !seen.has(s.name) && seen.add(s.name)).slice(0, 8), fill = MALL_FILL.filter((f) => !seen.has(f[0])).sort(() => r() - 0.5);
-  const shops = []; for (let i = 0; i < 8; i++) { const f = fill[i % fill.length]; shops.push(real[i] || { name: f[0], kind: f[1] }); }
+  const seen = new Set(), real = shopsInBuilding(b.bi).filter((s) => !seen.has(s.name) && seen.add(s.name)).slice(0, 16), fill = MALL_FILL.filter((f) => !seen.has(f[0])).sort(() => r() - 0.5);
+  const shops = []; for (let i = 0; i < 16; i++) { const f = fill[i % fill.length]; shops.push(real[i] || { name: f[0], kind: f[1] }); }
   let i = 0;
   for (const side of [-1, 1]) for (const z of [1.5, 9, 16.5, 24]) {
     const sh = shops[i], si = i++, wx = side * (x1 - 0.04), col = lvPick(r, ['#ffd24a', '#ff3d7f', '#3de0ff', '#3dff8a', '#ffffff', '#ff8a3a']);
@@ -259,8 +263,11 @@ function buildMall(b) {
     const gl = new THREE.MeshBasicMaterial({ color: '#cfe4ee', transparent: true, opacity: 0.18 }); ROOM.disp.push(gl);
     roomAdd(new THREE.PlaneGeometry(5.6, 3.1), gl, wx - side * 0.05, 1.65, z).rotation.y = -side * Math.PI / 2;
     ixSign([sh.name], 4.6, 0.7, '#14151a', col, wx - side * 0.16, 3.66, z, -side * Math.PI / 2);
-    // and a closed shop above, for the look of it
-    roomAdd(new THREE.PlaneGeometry(5.6, 3.1), shopPane(5.6, 3.1, (si + 5) % 12), wx, 6.45, z).rotation.y = -side * Math.PI / 2;
+    // and another one upstairs
+    const up = shops[si + 8], c2 = lvPick(r, ['#ffd24a', '#ff3d7f', '#3de0ff', '#3dff8a', '#ffffff', '#ff8a3a']); roomAdd(new THREE.PlaneGeometry(5.6, 3.1), shopPane(5.6, 3.1, shopRoomOf(up.kind, si + 5)), wx, 6.45, z).rotation.y = -side * Math.PI / 2;
+    inGroup(wx, 4.775, z, -side * Math.PI / 2, (P) => { const D = P(si % 3 ? 'dark' : 'walnut'); D.box(5.9, 0.1, 0.14, 0, 0.05, 0.05); D.box(5.9, 0.7, 0.16, 0, 3.58, 0.06); for (const q of [-2.88, -1.0, 1.0, 2.88]) D.box(0.09, 3.2, 0.12, q, 1.6, 0.05); });
+    ixSign([up.name], 4.2, 0.6, '#14151a', c2, wx - side * 0.16, 8.36, z, -side * Math.PI / 2);
+    const upShop = { name: up.name, kind: up.kind, bi: (b.bi * 31 + (si + 8) * 7) % 1e7 }; addSpot(side * (x1 - 1.4), z, `Enter ${up.name}`, () => enterMallShop(b, upShop, side, z, rise), null, rise);
     const shop = { name: sh.name, kind: sh.kind, bi: (b.bi * 31 + si * 7) % 1e7 };
     addSpot(side * (x1 - 1.4), z, `Enter ${sh.name}`, () => enterMallShop(b, shop, side, z));
   }
@@ -271,11 +278,12 @@ function buildMall(b) {
     if (sit) addRoomPerson(7200 + b.bi + n, bx + 0.3, bz + 0.05, Math.PI, 'shopper', 'Sitting_Idle_Loop');
     else addRoomPerson(7200 + b.bi + n, (r() - 0.5) * 16, 1 + r() * 26, r() * 6.3, 'shopper', r() < 0.5 ? 'Idle_Loop' : 'Idle_Talking_Loop');
   }
+  for (let n = 0; n < 4; n++) addRoomPerson(7250 + b.bi + n, (n % 2 ? 1 : -1) * (11.7 + r() * 1.2), [-1, 6, 14, 27][n] + r() * 2, r() * 6.3, 'shopper', r() < 0.5 ? 'Idle_Loop' : 'Idle_Talking_Loop', rise).calm = true;          // (some upstairs)
   const g = addRoomPerson(7300 + b.bi, 4, -3.4, Math.PI * 0.85, 'guard'); g.hp = 140; ixArmGuard(g);
   void x0;
 }
-function enterMallShop(b, shop, side, z) {
-  const back = () => goLevel(() => buildMall(b), { x: side * 12.6, z, yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
-  goLevel(() => { buildStoreRoom(shop); if (mulberry(shop.bi)() < 0.5) mirrorRoom(); }, null, back);
+function enterMallShop(b, shop, side, z, y = 0) {
+  const back = () => goLevel(() => buildMall(b), { x: side * 12.6, y, z, yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
+  goLevel(() => { buildStoreRoom(shop); ROOM.lv = 'm' + shop.bi; if (mulberry(shop.bi)() < 0.5) mirrorRoom(); }, null, back);
   popup(`${shop.name} · walk out the door to go back to the mall`, '');
 }

@@ -103,7 +103,8 @@ class GlowPass {
     this.mix = fsMat(u, head + 'void main() { vec4 c = texture2D(t2, vUv); gl_FragColor = vec4(c.rgb + texture2D(t, vUv).rgb * k, c.a); }');
     this.u = u;
   }
-  setSize(w, h) { this.levels.forEach(([a, b], i) => { const x = Math.max(2, w >> (i + 1)), y = Math.max(2, h >> (i + 1)); a.setSize(x, y); b.setSize(x, y); }); }
+  setSize(w, h) { const f = Math.min(1, maxPixelRatio() / renderer.getPixelRatio()); w = Math.round(w * f); h = Math.round(h * f);          // (the glow reaches as far on a finer picture)
+    this.levels.forEach(([a, b], i) => { const x = Math.max(2, w >> (i + 1)), y = Math.max(2, h >> (i + 1)); a.setSize(x, y); b.setSize(x, y); }); }
   render(r, write, read) {
     const u = this.u, L = this.levels, go = (m, src, src2, dst) => { u.t.value = src.texture; u.t2.value = src2 ? src2.texture : null; u.px.value.set(1 / src.width, 1 / src.height); drawFull(m, dst); };
     u.expo.value = LIGHT.exp; go(this.pick, read, null, L[0][0]); for (let i = 1; i < BLOOM_N; i++) go(this.down, L[i - 1][0], null, L[i][0]);

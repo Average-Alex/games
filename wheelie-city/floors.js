@@ -50,17 +50,39 @@ function flightAt(x, z) {
 }
 // (you can't step up or down more than a step and a half at a time: the rail and the wall side of the flight)
 function stairBlocked(x, z) {
-  if (!ROOM.flights.length) return false; const a = flightAt(x, z), y = a ? a.h : 0;
+  if (!ROOM.flights.length) return false; const a = flightAt(x, z), y = a ? a.h : 0; if (ROOM.decks) return deckBlocked(a, x, z);
   if (Math.abs(y - (FOOT.ry || 0)) > 0.42) return true;
   if (!a) return ROOM.flights.some((f) => { const s = (x - f.x) * f.dx + (z - f.z) * f.dz, c = Math.abs((x - f.x) * f.dz - (z - f.z) * f.dx); return s > 0.3 && s < f.len && c < f.w / 2 + 0.25; });
-  if (a.s > 0.5 && Math.abs((x - a.f.x) * a.f.dz - (z - a.f.z) * a.f.dx) > a.f.w / 2 - 0.18) return true;
+  if (a.s > 0.5 && offLine(a.f, x, z) > Math.max(a.f.w / 2 - 0.18, offLine(a.f, FOOT.x, FOOT.z) - 0.001)) return true;          // (already over the side: only further over is stopped)
   return a.s > a.f.len + 0.32;
 }
+const offLine = (f, x, z) => Math.abs((x - f.x) * f.dz - (z - f.z) * f.dx);
+// Rooms on two levels with escalators between them (the mall). ROOM.decks: upper floors, { x0, x1, z0, z1, y }. You're on
+// whichever floor is at your feet; there's a rail round the edge of each
+const atLevel = (y) => !ROOM.decks || Math.abs((y > 2 ? y : 0) - (FOOT.ry || 0)) < 1.6;
+const onDeck = (x, z, y) => ROOM.decks.find((D) => x > D.x0 && x < D.x1 && z > D.z0 && z < D.z1 && Math.abs(D.y - y) < 0.5);
+function deckBlocked(a, x, z) {
+  const y = FOOT.ry || 0; if (a && Math.abs(a.h - y) < 0.5) return a.s > 0.3 && a.s < a.f.len && offLine(a.f, x, z) > Math.max(a.f.w / 2 - 0.2, offLine(a.f, FOOT.x, FOOT.z) - 0.001);
+  if (onDeck(x, z, y)) return false; if (y > 0.5) return true;
+  return ROOM.flights.some((f) => { const s = (x - f.x) * f.dx + (z - f.z) * f.dz; return s > 0.3 && s < f.len && s / f.len * f.H < 2.5 && offLine(f, x, z) < f.w / 2 + 0.55; });          // (you can walk under the high end)
+}
+// steps line you up with them: walking at a flight a bit to one side, or up it at a slant, doesn't leave you against its side
+function stairLine(d) {
+  const F = FOOT; if (F.v < 0.3) return; const m = F.back ? -1 : 1, vx = Math.sin(F.yaw) * m, vz = Math.cos(F.yaw) * m, y = F.ry || 0;
+  for (const f of ROOM.flights) {
+    const s = (F.x - f.x) * f.dx + (F.z - f.z) * f.dz, c = (F.x - f.x) * f.dz - (F.z - f.z) * f.dx, k = vx * f.dx + vz * f.dz, on = s > -0.05 && s < f.len + 0.05 && Math.abs(c) < f.w / 2 + 0.04 && Math.abs(clamp(s / f.len, 0, 1) * f.H - y) < 0.5;
+    const foot = k > 0.6 && s > -1.3 && s < 0.4 && y < 0.5, head = ROOM.decks && k < -0.6 && s > f.len - 0.2 && s < f.len + 1.3 && y > f.H - 0.5, off = Math.abs(c) - (f.w / 2 - 0.24); if (off <= 0 || !(on || (foot || head) && off < 0.95)) continue;
+    const q = Math.min(off, d * (on ? 1.4 : 2.2)) * -Math.sign(c), nx = F.x + f.dz * q, nz = F.z - f.dx * q; if (!footBlocked(nx, nz)) { F.x = nx; F.z = nz; } return;
+  }
+}
 function stairStep(d) {
-  if (!ROOM.flights.length) return 0; const a = flightAt(FOOT.x, FOOT.z), want = a ? a.h : 0, y = FOOT.ry || 0;
+  if (!ROOM.flights.length) return 0; stairLine(d); const y = FOOT.ry || 0; let a = flightAt(FOOT.x, FOOT.z); if (ROOM.decks && a && Math.abs(a.h - y) > 0.6) a = null;
+  // an escalator takes you along, whether you walk or stand
+  if (a && a.f.ride && a.s > 0 && a.s < a.f.len) { const q = a.f.ride * 0.8 * d, nx = FOOT.x + a.f.dx * q, nz = FOOT.z + a.f.dz * q; if (!footBlocked(nx, nz)) { FOOT.x = nx; FOOT.z = nz; a = flightAt(nx, nz) || a; } }
+  const D = !a && ROOM.decks && onDeck(FOOT.x, FOOT.z, y), want = a ? a.h : D ? D.y : 0;
   if (a && FOOT.v > 0.3) {         // climbing is slower than walking, and you hear each step
     FOOT.v = Math.min(FOOT.v, 2.6); const n = Math.floor(a.h / 0.19); if (n !== ROOM.stepN) { ROOM.stepN = n; sfx.thump && sfx.thump(0.07); }
-    if (a.s > a.f.len - 0.12 && Math.sin(FOOT.yaw) * a.f.dx + Math.cos(FOOT.yaw) * a.f.dz > 0.2) { const f = a.f; setTimeout(() => { if (FOOT.store && ROOM.flights.includes(f)) f.top(); }, 0); }
+    if (a.f.top && a.s > a.f.len - 0.12 && Math.sin(FOOT.yaw) * a.f.dx + Math.cos(FOOT.yaw) * a.f.dz > 0.2) { const f = a.f; setTimeout(() => { if (FOOT.store && ROOM.flights.includes(f)) f.top(); }, 0); }
   }
   return y + (want - y) * Math.min(1, d * 14);
 }
@@ -100,7 +122,7 @@ function upstairsArrive() {
 function buildUpstairs(st, k) {
   const mine = st.type === 'myhome', seed = st.bi * 7 + 11, r = mulberry(seed), P = (a) => a[Math.floor(r() * a.length)];
   const tier = mine ? ({ house: 1, villa: 2, mansion: 3 }[st.b.prop.cat] ?? 1) : (k.wealth ?? st.b.tier ?? 1);
-  ROOM.kind = mine ? 'myhome' : 'home'; ROOM.wealth = tier;
+  ROOM.lv = 'up'; ROOM.kind = mine ? 'myhome' : 'home'; ROOM.wealth = tier;
   const big = tier >= 3, x0 = big ? -12 : -8, x1 = -x0, z0 = -5, z1 = big ? 9 : 7, H = 2.8;
   ROOM.box = { x0, x1, z0, z1 };
   const sty = P(HM_STYLES), wallC = P(sty.wall), wood = sty.wood, acc = P(sty.accent), soft = P(sty.soft);

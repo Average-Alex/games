@@ -71,7 +71,7 @@ function padMode() {
   if (mapOpen) return 'map';
   if (FOOT.menu) return 'menu';
   if (WALK.on || (S.riding && RIDE.train)) return 'rail';
-  if (FOOT.on) return FOOT.car ? 'car' : FOOT.air ? 'air' : 'foot';
+  if (FOOT.on) return FOOT.car || FOOT.pass ? 'car' : FOOT.air ? 'air' : 'foot';
   return 'bike';
 }
 // the keyboard's two keys, or the stick if it's being pushed

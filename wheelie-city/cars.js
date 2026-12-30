@@ -197,10 +197,12 @@ function growBatch(b, cap) {
   for (const k of CAR_ATTR) { b.a[k] = at(4, b.a[k]); b.geo.setAttribute(k, b.a[k]); }
   b.cap = cap;
 }
+// (only what's different from last time goes to the card: paint and dirt hardly ever are, and a parked car stays where it is)
+function carDiff(A, v, at, n) { let d = false; for (let j = 0; j < n; j++) { const q = Math.fround(v[j]); if (A[at + j] !== q) { A[at + j] = q; d = true; } } return d; }
 function putCar(b, m, v) {
   if (b.n >= b.cap) growBatch(b, b.cap * 2);
-  const i = b.n++; b.mesh.instanceMatrix.array.set(m.elements, i * 16);
-  for (let k = 0; k < 4; k++) b.a[CAR_ATTR[k]].array.set(v[k], i * 4);
+  const i = b.n++; if (carDiff(b.mesh.instanceMatrix.array, m.elements, i * 16, 16)) b.new |= 16;
+  for (let k = 0; k < 4; k++) if (carDiff(b.a[CAR_ATTR[k]].array, v[k], i * 4, 4)) b.new |= 1 << k;
 }
 function carMats3() {
   if (CARS.mats && CARS.mats.q === quality) return CARS.mats;
@@ -295,13 +297,16 @@ function carsFrame() {
   for (const p of parkedCars) if (p.look) draw(p.look, p.m, p.m, null);
   for (const b of B.values()) {
     b.mesh.count = b.n; b.mesh.visible = b.n > 0; if (!b.n) continue;
-    const im = b.mesh.instanceMatrix; im.updateRange.count = b.n * 16; im.needsUpdate = true; for (const k of CAR_ATTR) { b.a[k].updateRange.count = b.n * 4; b.a[k].needsUpdate = true; }
+    const im = b.mesh.instanceMatrix; if (b.new & 16) { im.updateRange.count = b.n * 16; im.needsUpdate = true; } for (let k = 0; k < 4; k++) if (b.new & 1 << k) { const a = b.a[CAR_ATTR[k]]; a.updateRange.count = b.n * 4; a.needsUpdate = true; } b.new = 0;
   }
   CARS.drawn = drawn;
 }
 // your own legs, while you're in a car: folded away (they'd come out through the floor of the lower ones)
 function tuckLegs() {
-  const f = typeof FOOT !== 'undefined' && FOOT.fig, m = f && FOOT.car && FOOT.car.g.userData.car, k = m ? (m.M.H < 1.36 ? 2 : 1) : 0; if (!f || (f.tuck || 0) === k) return; f.tuck = k;
+  const f = typeof FOOT !== 'undefined' && FOOT.fig, u = f && (FOOT.car || FOOT.pass && FOOT.pass.u); if (f) tuckFig(f, u && u.g.userData.car);
+}
+function tuckFig(f, m) {
+  const k = m ? (m.M.H < 1.36 ? 2 : 1) : 0; if ((f.tuck || 0) === k) return; f.tuck = k;
   for (const s of ['l', 'r']) { const c = f.root.getObjectByName('calf_' + s), t = f.root.getObjectByName('thigh_' + s); if (c) c.scale.setScalar(k ? 0.001 : 1); if (t) t.scale.setScalar(k === 2 ? 0.001 : 1); }
 }
 const COP_SHIRT = [0.012, 0.018, 0.045, 0];

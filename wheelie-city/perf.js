@@ -4,7 +4,7 @@
 //   settle(g)           a finished city tile: it never moves again, so nobody has to work out where it is every frame,
 //                       (shadowShape: its shadows are one shape)
 //                       and each batch of copies in it (trees, poles) knows how far it reaches, so it's skipped behind you
-//   governFrame(ms)     aims for 60 frames a second: eases resolution, then draw distance, and gives them back
+//   governFrame(ms)     aims for 60 frames a second: times the graphics card, and draws finer or coarser, nearer or further
 //   perfFrame()         sends pictures to the graphics card before they're first seen, one a frame, and squeezes the big
 //                       ones there to a quarter of the memory (BC7)
 // The three.js side of this is in lib/three.r128.js (made by tools/patch_three.mjs).
@@ -88,33 +88,111 @@ function underFrame() {
 }
 
 // ---------------------------------------------------------------- sixty frames a second
-// When frames run long: a little less resolution (0.9 of the screen's, down to 0.8 if it's bad, less only when it's very
-// bad), and a shorter draw distance. Each step is a trial: one that didn't help is taken back and left alone for a few
-// minutes (then something else was holding it up, or the screen itself runs at 30), and one that had to be repeated soon
-// after it was undone is undone less eagerly each time, so the picture doesn't keep changing.
-const GOVN = { trial: null, no: { res: 0, far: 0 }, up: 0, wait: 4, calm: 0 };
+// Two things can hold a frame up: the processor (working out the city, giving orders) and the graphics card (filling in the
+// pixels). The card is timed (GPUT), so each gets the cure that helps:
+//   the card has time to spare     the picture is drawn finer than the screen and shrunk to fit: smooth edges, clear detail
+//                                  far off. A step at a time, up to finest(), and it's remembered for next time
+//   the card is busy, frames long  less resolution: back to the screen's own, then 0.9 of it, 0.8 if it's bad, less if very bad
+//   the processor is the slow one  resolution wouldn't help, so it stays; the draw distance comes in
+// Each step is a trial: one that didn't help is taken back and left alone for a few minutes (then something else was holding
+// it up, or the screen itself runs at 30), and one that had to be repeated soon after it was undone is undone less eagerly
+// each time, so the picture doesn't keep changing.
+const GPUT = { ext: undefined, q: null, on: false, n: 0, none: 0, list: [], slope: null };
+// (one frame in eight. The time runs from the first order to the last pixel, waiting for orders included: never less than the
+// card's own. What one more million pixels costs, slope, is learnt when the resolution changes, and is the card's alone)
+function gpuStart() {
+  const G = GPUT; if (G.ext === null || G.on) return; const gl = renderer.getContext();
+  if (G.ext === undefined) { G.ext = renderer.capabilities.isWebGL2 && gl.getExtension('EXT_disjoint_timer_query_webgl2') || null; if (!G.ext) return; }
+  if (G.q) {
+    if (!gl.getQueryParameter(G.q, gl.QUERY_RESULT_AVAILABLE)) return;
+    const ms = gl.getQueryParameter(G.q, gl.QUERY_RESULT) / 1e6, bad = gl.getParameter(G.ext.GPU_DISJOINT_EXT); gl.deleteQuery(G.q); G.q = null;
+    if (!bad && ms > 0 && ms < 500) { G.list.push(ms); if (G.list.length > 9) G.list.shift(); }
+  }
+  if (++G.n % 8) return; G.q = gl.createQuery(); if (!G.q) return; gl.beginQuery(G.ext.TIME_ELAPSED_EXT, G.q); G.on = true;
+}
+function gpuStop() { if (!GPUT.on) return; GPUT.on = false; renderer.getContext().endQuery(GPUT.ext.TIME_ELAPSED_EXT); }
+const gpuTime = () => (GPUT.list.length < 5 ? 0 : [...GPUT.list].sort((a, b) => a - b)[GPUT.list.length >> 1]);          // (0: not known)
+const stageMP = () => Math.max(0.01, stage.clientWidth * stage.clientHeight / 1e6);
+// the most it's ever drawn at, in pixels for each of the page's: [how much finer than the screen, how many million in all]
+const FINE = { low: null, med: [1.25, 3], high: [1.75, 5], ultra: [2, 6.5] };
+function finest() { const own = maxPixelRatio(), F = FINE[quality]; return F ? Math.max(own, Math.min(F[0] * own, Math.sqrt(F[1] / stageMP()))) : own; }
+function startFine() {          // where it got to last time
+  const v = store.get('wc-fine', null); GPUT.list = []; GPUT.slope = null; if (!v || v.q !== quality || !(v.pr > 0) || stageMP() < 0.1) return 0;
+  GPUT.slope = v.slope >= 0 ? v.slope : null; return Math.min(v.pr, finest());
+}
+const GOVN = { trial: null, no: { res: 0, far: 0, fine: 0 }, up: 0, wait: 4, calm: 0, warm: 0 };
 function governFrame(ms, active) {
   if (!renderer) return;
   GOV.ema += (Math.min(ms, 100) - GOV.ema) * 0.05; GOV.t += ms / 1000;
   if (!active || GOV.t < 1.5) return;
-  GOV.t = 0; const now = performance.now() / 1000, e = GOV.ema, maxPr = maxPixelRatio(), dpr = devicePixelRatio || 1;
+  GOV.t = 0; const now = performance.now() / 1000, e = GOV.ema, maxPr = maxPixelRatio(), top = finest(), dpr = devicePixelRatio || 1;
   const at = (k) => Math.min(maxPr, k * dpr), soft = at(dpr > 1.6 ? 0.8 : 0.9), hard = at(dpr > 1.6 ? 0.7 : 0.8), last = at(dpr > 1.6 ? 0.55 : 0.66); let pr = GOV.pr;
+  const G = GPUT, g = gpuTime(), mp = (r) => stageMP() * r * r, per = Math.min(16.7, PACE.per || 16.7), own = G.slope !== null ? Math.min(g, G.slope * mp(pr)) : g, busy = !g || own > per * 0.6, keep = (r) => store.set('wc-fine', { q: quality, pr: r, slope: G.slope });
+  // (the first seconds of a ride stutter while the card's driver settles in, and mean nothing; and with no timing yet, wait for it)
+  if ((GOVN.warm += 1.5) < 12 && e < 28) return;
+  if (!g && G.ext) { if ((G.none += 1.5) > 9) { G.ext = null; G.on = false; } return; } G.none = 0;
   const T = GOVN.trial; GOVN.trial = null;
-  if (T && e > 18.5 && e > T.was * 0.96) { if (T.what === 'res') pr = T.pr; else GOV.dropRadius = T.far; GOVN.no[T.what] = now + 180; }
+  if (T && T.g && g && T.what !== 'far') G.slope = Math.max(0, (g - T.g) / (mp(pr) - mp(T.pr)));
+  if (T && T.what === 'fine') {
+    if (e > Math.max(per * 1.1, T.was * 1.06) || g > per * 0.85) { pr = T.pr; GOVN.no.fine = now + 240; }
+    keep(pr);
+  }
+  else if (T && e > 18.5 && e > T.was * 0.96) { if (T.what === 'res') pr = T.pr; else GOV.dropRadius = T.far; GOVN.no[T.what] = now + 180; }
+  else if (pr > top + 0.01) pr = top;
+  else if (pr > maxPr + 0.01 && (e > 18.5 ? busy : g > per * 0.95 && own > per * 0.6)) { pr = maxPr; GOVN.no.fine = now + 240; GOVN.calm = 0; if (g) keep(pr); }
   else if (e > 18.5) {
     if (GOVN.up && now - GOVN.up < 15) GOVN.wait = Math.min(120, GOVN.wait * 2.5);
     GOVN.up = GOVN.calm = 0;
     const to = e > 32 ? last : e > 22 ? hard : soft;
-    if (pr > to + 0.01 && now > GOVN.no.res) { GOVN.trial = { what: 'res', was: e, pr }; pr = to; }
+    if (busy && pr > to + 0.01 && now > GOVN.no.res) { GOVN.trial = { what: 'res', was: e, pr, g }; pr = to; }
     else if (GOV.dropRadius < 2 && e > 20 && now > GOVN.no.far) { GOVN.trial = { what: 'far', was: e, far: GOV.dropRadius }; GOV.dropRadius++; }
+    else if (!busy && pr < maxPr) pr = maxPr;
   } else if (e < 17.6 && (GOVN.calm += 1.5) > GOVN.wait) {
     GOVN.calm = 0; const p0 = pr, d0 = GOV.dropRadius;
-    if (pr < soft - 0.01) pr = Math.min(soft, pr * 1.08);
+    if (pr < maxPr - 0.01 && !busy) pr = maxPr;
+    else if (pr < soft - 0.01) pr = Math.min(soft, pr * 1.08);
     else if (GOV.dropRadius > 0) GOV.dropRadius--;
     else if (pr < maxPr) pr = Math.min(maxPr, pr * 1.12);
-    if (pr !== p0 || GOV.dropRadius !== d0) GOVN.up = now;
+    else if (pr < top - 0.04 && g && now > GOVN.no.fine && e < per * 1.08) {
+      const to = Math.min(top, pr + 0.25 * maxPr); if (g + (G.slope ?? g * 0.6 / mp(pr)) * (mp(to) - mp(pr)) < per * 0.8) { GOVN.trial = { what: 'fine', was: e, pr, g }; pr = to; }
+    }
+    if ((pr !== p0 || GOV.dropRadius !== d0) && !GOVN.trial) GOVN.up = now;
   }
-  if (Math.abs(pr - GOV.pr) > 0.01) { GOV.pr = pr; renderer.setPixelRatio(pr); resize(); }
+  if (Math.abs(pr - GOV.pr) > 0.01) { GOV.pr = pr; G.list = []; renderer.setPixelRatio(pr); resize(); }
+}
+
+// ---------------------------------------------------------------- sparing the processor
+// how many pictures a second: a whole number of the screen's own beats, so they come evenly (240 Hz: every fourth, 144: every
+// second). Half as many while you're in a menu, on the map or in another window
+const PACE = { cap: 60, iv: 16.7, seen: 0, last: 0, ease: 1 }; { const c = store.get('wc-fps', 60); if ([60, 120, 0].includes(c)) PACE.cap = c; }
+function paceDue(now) {
+  const P = PACE, d = now - P.seen; P.seen = now; if (d > 1 && d < 60) P.iv += (d - P.iv) * (d < P.iv ? 0.2 : 0.003);          // (the shortest gaps are the screen's; longer ones are ours)
+  const idle = !(state === 'play' && !mapOpen || state === 'wardrobe') || !document.hasFocus(), cap = idle ? 30 : P.cap; if (!cap) { P.last = now; P.ease = 1; return true; }
+  const n = Math.max(1, Math.round(1000 / cap / P.iv)), per = n * P.iv; if (!idle) P.per = per; P.ease = Math.min(1, 1000 / 60 / per); if (now - P.last < per - P.iv * 0.5) return false; P.last = now; return true;
+}
+// a bone is never drawn, only what hangs on it (a cup, a hat): the renderer passes by those with nothing on them
+{ const O = THREE.Object3D.prototype, add = O.add, remove = O.remove, drawn = (o) => o.isMesh || o.isSprite || o.isLight || o.isLine || o.isPoints || o.carries || o.children.some(drawn);
+  const mark = (o) => { for (; o && (o.isBone || o.parent && o.parent.isBone); o = o.parent) { const c = o.children.some(drawn); if (!!o.carries === c) break; o.carries = c; } };
+  O.add = function (...a) { add.apply(this, a); if (this.isBone || this.parent && this.parent.isBone) mark(this); return this; }; O.remove = function (...a) { remove.apply(this, a); if (this.isBone || this.parent && this.parent.isBone) mark(this); return this; }; }
+// whoever is out of the picture, and whose shadow is too, isn't walked through, posed or sent to the card
+const _csF = new THREE.Frustum(), _csM = new THREE.Matrix4(), _csS = new THREE.Sphere();
+function crowdSleep() {
+  camera.updateMatrixWorld(); _csF.setFromProjectionMatrix(_csM.multiplyMatrices(camera.projectionMatrix, _csM.copy(camera.matrixWorld).invert()));
+  const len = quality === 'low' ? 0 : Math.min(14, 1.9 * Math.hypot(SUN.x, SUN.z) / Math.max(0.12, SUN.y)), h = Math.hypot(SUN.x, SUN.z) || 1, sx = -SUN.x / h * len / 2, sz = -SUN.z / h * len / 2;
+  for (const p of peds) { if (!p.on) continue; const g = p.g.position; _csS.center.set(g.x, g.y + 0.9, g.z); _csS.radius = 2.2; let see = _csF.intersectsSphere(_csS); if (!see && len) { _csS.center.set(g.x + sx, g.y, g.z + sz); _csS.radius = 1.5 + len / 2; see = _csF.intersectsSphere(_csS); } const F = p.model && p.model.folk; p.g.asleep = !see && !(F && F.rag);
+    // sitting, and between two steps of the movement: every bone is where it was
+    if (F && see) { F.bones[0].still = !!p.seat && !F.rag && F.poses === F.shown && F.at === g.x + g.z; F.shown = F.poses; F.at = g.x + g.z; } }
+}
+// a body that hasn't moved since the last picture isn't worked out or sent to the card again (hips, head, hands and a foot tell)
+const _bsAt = ['pelvis', 'Head', 'wrist_l', 'wrist_r', 'neck_01'];
+function boneSaver(sk, bones) {
+  const w = _bsAt.map((n) => bones.find((b) => b.name === n)).filter((b) => b).concat(bones[bones.length - 1]), was = new Float64Array(w.length * 16), upd = sk.update;
+  sk.update = function () { let same = !!sk.boneTexture && sk._sent; for (let i = 0, o = 0; i < w.length; i++) { const e = w[i].matrixWorld.elements; for (let j = 0; j < 16; j++, o++) if (was[o] !== e[j]) { was[o] = e[j]; same = false; } } if (!same) { upd.call(sk); sk._sent = !!sk.boneTexture; } };
+}
+// how much of a movement to do now (-1: none yet): asleep, four times a second; far off, twenty-five
+function folkRest(m, d) {
+  const F = m.folk, g = m.root.parent && m.root.parent.parent, gap = g && g.asleep ? 0.25 : F.lod === 2 && !F.near ? 0.038 : 0; if (!gap || !(d > 0)) { d += F.owed || 0; F.owed = 0; F.poses = (F.poses || 0) + 1; return d; }
+  F.owed = (F.owed || 0) + d; if (F.owed < gap) return -1; d = F.owed; F.owed = 0; F.poses = (F.poses || 0) + 1; return d;
 }
 
 // ---------------------------------------------------------------- pictures, sent ahead and squeezed

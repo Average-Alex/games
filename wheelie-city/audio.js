@@ -17,7 +17,7 @@ class EngineGen {
     this.bal = Float32Array.from({ length: 16 }, () => 0.86 + this.rnd() * 0.28);
   }
   rnd() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0; return this.seed / 4294967296; }
-  set(p) { for (const k in p) this.tg[k] = p[k]; }
+  set(p) { for (const k in p) if (Number.isFinite(p[k])) this.tg[k] = p[k]; }
   bp(i, x, f, Q) {           // band-pass, state slot i
     const s = this.f[i], w = 6.283185 * Math.min(f, this.sr * 0.45) / this.sr, al = Math.sin(w) / (2 * Q), a0 = 1 + al;
     const y = (al * x - al * s[1] + 2 * Math.cos(w) * s[2] - (1 - al) * s[3]) / a0; s[1] = s[0]; s[0] = x; s[3] = s[2]; s[2] = y; return y;
@@ -29,7 +29,8 @@ class EngineGen {
     const on = p.on > 0.5 ? 1 : 0, thr = Math.max(0, Math.min(1.5, p.thr));
     if (c.type === 'e') {
       // the motor and gears sing low and soft, a pair of tones a hair apart; the chain and tyres are a dull patter under it
-      const w = p.speed / (6.2832 * c.R), m = w * c.ratio, f1 = m * c.poles * 0.5, f2 = m * c.mesh * 0.5, fk = w * 30, soft = (f) => 1 / (1 + Math.pow(f / 520, 1.6));
+      const w = Math.abs(p.speed) / (6.2832 * c.R)          // (rolling backwards sounds the same; a negative number here once silenced the whole game)
+        , m = w * c.ratio, f1 = m * c.poles * 0.5, f2 = m * c.mesh * 0.5, fk = w * 30, soft = (f) => 1 / (1 + Math.pow(f / 520, 1.6));
       const spin = c.tyres ? 0 : Math.min(1, p.speed / 2.5), a1 = spin * (0.08 + 0.42 * thr) * soft(f1), a2 = spin * (0.03 + 0.2 * thr) * soft(f2), aT = Math.min(1, p.speed / 14) * (c.knobby ? 0.5 : 0.3), hum = c.tyres ? 0 : 0.05 * thr, k1 = K(170), k2 = K(900);
       for (let i = 0; i < n; i++) {
         this.vol += (on - this.vol) * 0.0012; this.t += 1 / sr; const vib = 1 + 0.003 * Math.sin(this.t * 5.1);
@@ -86,7 +87,7 @@ class EngineGen {
 const WORKLET_SRC = ENGINE_GEN + `
 registerProcessor('wc-engine', class extends AudioWorkletProcessor {
   constructor(o) { super(); this.g = new EngineGen(sampleRate, o.processorOptions); this.port.onmessage = (e) => { if (e.data.cfg) this.g = new EngineGen(sampleRate, e.data.cfg); else this.g.set(e.data); }; }
-  process(inp, out) { const o = out[0]; if (!o || !o[0]) return true; this.g.render(o[0], o[0].length); for (let c = 1; c < o.length; c++) o[c].set(o[0]); return true; }
+  process(inp, out) { const o = out[0]; if (!o || !o[0]) return true; this.g.render(o[0], o[0].length); if (!Number.isFinite(o[0][o[0].length - 1])) { o[0].fill(0); this.g = new EngineGen(sampleRate, this.g.cfg); } for (let c = 1; c < o.length; c++) o[c].set(o[0]); return true; }
 });`;
 
 const sfx = (() => {
@@ -216,7 +217,7 @@ const sfx = (() => {
   }
   const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3();
   function listener() {
-    const L = ctx.listener, p = camera.position;
+    const L = ctx.listener, p = camera.position; if (!Number.isFinite(p.x + p.y + p.z + camera.quaternion.x)) return;
     camera.getWorldDirection(tmpV); tmpU.set(0, 1, 0).applyQuaternion(camera.quaternion);
     if (L.positionX) {
       const t = ctx.currentTime;
@@ -236,7 +237,7 @@ const sfx = (() => {
     if (!ctx || !ready) return;
     const t = ctx.currentTime, play = state === 'play', live = play && !S.crashed && !S.riding;
     listener();
-    const v = live ? S.v : 0, onFoot = typeof FOOT !== 'undefined' && FOOT.on, inRoom = onFoot && !!FOOT.store;
+    const v = live ? Math.abs(S.v) || 0 : 0, onFoot = typeof FOOT !== 'undefined' && FOOT.on, inRoom = onFoot && !!FOOT.store;
     // the bike's engine only runs while you're riding it (not on foot, in a car, in a room, or on the menu)
     const bikeOn = live && !onFoot;
     engine.post({ rpm: S.rpm || 0, thr: live ? S.thr : 0, speed: v, on: bikeOn ? 1 : 0, lim: S.limiter ? 1 : 0 });
@@ -290,6 +291,7 @@ const sfx = (() => {
     const hOn = play && heli && heli.on;
     heliG.gain.setTargetAtTime(hOn ? 1.1 : 0, t, 0.3);
     if (hOn) setPos(heliP, heli.x, heli.y, heli.z);
+    boomStep(dt);
   }
   // ---- one-shots
   function env(node, peak, attack, decay, t0) { const g = gain(0); const t = t0 ?? ctx.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay); node.connect(g); return g; }
@@ -365,6 +367,13 @@ const sfx = (() => {
       if (o.mega) { for (const f of [filt('highpass', 480), filt('peaking', 1700, 1.1), shaper(3.5), filt('lowpass', 3400)]) { if (f.type === 'peaking') f.gain.value = 9; n.connect(f); n = f; } g.gain.value *= 0.55; } else if (o.muffle) { const f = filt('lowpass', 1900, 0.6); n.connect(f); n = f; }
       n.connect(g); g.connect(p); p.connect(master); s.start(0, at, dur); return { s, g, p };
     },
+    // a boombox (boombox.js): a loop from a place in the world, through a small loud speaker
+    boomStart(buf, x, y, z) {
+      if (!can()) return null; const s = ctx.createBufferSource(), hp = filt('highpass', 85, 0.6), lp = filt('lowpass', 700, 0.5), g = gain(0), p = panner(); s.buffer = buf; s.loop = true; setPos(p, x, y, z); p.refDistance = 7; p.rolloffFactor = 1.25;
+      s.connect(hp); hp.connect(lp); lp.connect(g); g.connect(p); p.connect(master); s.start(0, Math.random() * buf.duration); return { s, g, p, lp };
+    },
+    boomSet(c, vol, cut) { const t = ctx.currentTime; c.g.gain.setTargetAtTime(vol, t, 0.12); c.lp.frequency.setTargetAtTime(cut, t, 0.15); },
+    boomEnd(c, slow) { try { const t = ctx.currentTime; c.g.gain.cancelScheduledValues(t); c.g.gain.setTargetAtTime(0, t, slow); c.s.stop(t + slow * 6); c.s.onended = () => c.p.disconnect(); } catch { /* already over */ } },
     clipAt(c, x, y, z) { if (c && ctx) setPos(c.p, x, y, z); },
     hush(c) { if (!c || !ctx) return; try { c.g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); c.s.stop(ctx.currentTime + 0.15); } catch { /* already over */ } },
     horn(u) {

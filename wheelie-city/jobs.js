@@ -65,6 +65,7 @@ function jobsApp() {
   phoneBtn(ic('food') + 'Food delivery', JOB.on ? '' : 'Start', { sub: 'A real restaurant near you to someone\'s door · by bike, car or on foot · tips for speed', dis: JOB.on, fn: startDelivery });
   phoneBtn(ic('taxi') + 'Taxi fares', JOB.on ? '' : inCar ? 'Start' : 'need a car', { sub: 'Pick up, drive them across town · drive nicely: speeding and dents cost you the tip', dis: JOB.on || !inCar, fn: startTaxi });
   phoneBtn(ic('wrench') + 'Chop shop', JOB.on ? '' : stolen ? 'Start' : 'need a stolen car', { sub: stolen ? `They'll pay about ${money(chopValue(FOOT.car))} for this one · lose the cops first` : 'Steal a car, drive it in, get paid in cash (better cars pay more)', dis: JOB.on || !stolen || FOOT.car.kind === 'cop', fn: startChop });
+  storeMenu.insertAdjacentHTML('beforeend', '<h3 style="margin-top:14px">With a friend</h3>'); duoRows();          // (online.js)
 }
 function chopValue(u) { return Math.round((CHOP_PRICE[u.T.type] || 1500) * clamp((DRIVE.hp ?? 100) / 100, 0.2, 1) / 10) * 10; }
 

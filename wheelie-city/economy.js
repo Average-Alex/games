@@ -87,7 +87,7 @@ function phoneBtn(label, right, opts = {}) {
   return b;
 }
 function phoneScreen(title, sub, back = true) {
-  FOOT.menu = true; storeMenu.className = 'phone'; storeMenu.innerHTML = '';
+  FOOT.menu = true; storeMenu.className = 'phone'; storeMenu.innerHTML = ''; storeMenu.dataset.app = '';
   const t = new Date();
   storeMenu.insertAdjacentHTML('beforeend', `<div class="ph-bar"><span>${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</span><span><span>${ic('cash')} ${money(cash)}</span><span>${ic('bank')} ${money(bank)}</span></span></div>`);
   if (back) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ph-back'; b.innerHTML = '<span>‹ Phone</span><span></span>'; b.onclick = () => { sfx.tap && sfx.tap(); openPhone(); }; storeMenu.appendChild(b); }
@@ -102,7 +102,7 @@ function openPhone() {
   const grid = document.createElement('div'); grid.className = 'ph-apps'; storeMenu.appendChild(grid);
   const app = (icon, bg, label, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<i style="background:${bg}">${icon}</i><span>${label}</span>`; b.disabled = !!dis; b.onclick = () => { sfx.tap && sfx.tap(); fn(); }; grid.appendChild(b); };
   app(ic('people'), '#6d3b46', 'My guys', () => (typeof guysApp === 'function' ? guysApp() : null));
-  app(ic('wave'), '#4a5a7a', 'Online', () => { closeStoreMenu(); netPanelShow(true); });
+  app(ic('wave'), '#4a5a7a', 'Friends', partyApp);
   app(ic('jobs'), '#3c5f50', 'Jobs', () => (typeof jobsApp === 'function' ? jobsApp() : null));
   app(ic('market'), '#8a5638', 'Market', openMarket);
   app(ic('bank'), '#3a4e6c', 'Bank', bankApp);

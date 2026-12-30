@@ -61,6 +61,7 @@ function setPov(p) {
 povSel.addEventListener('change', () => setPov(povSel.value));
 $('#sens').value = sens;
 $('#sens').addEventListener('input', (e) => { sens = parseFloat(e.target.value); store.set('wc-sens', sens); });
+const fpsSel = $('#fpsSel'); fpsSel.value = String(PACE.cap); fpsSel.addEventListener('change', () => { PACE.cap = +fpsSel.value; store.set('wc-fps', PACE.cap); });
 const qualSel = $('#quality'); qualSel.value = quality;
 qualSel.addEventListener('change', () => { quality = qualSel.value; store.set('wc-quality3', quality); applyQuality(); srfRebuild(); setupSky(); if (MAP) { clearTiles(); setupMapMaterials(); setupWorld(); applyWeather(0, true); updateTiles(S.x, S.z, true); } });
 const daySel = $('#daySel'); daySel.value = DAY.mode;
@@ -1324,11 +1325,11 @@ function updateHUD(dt) {
 
 // ---------------------------------------------------------------- main loop
 function frame(now) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); if (!paceDue(now)) return;          // (no more pictures than asked for: perf.js)
   const rawMs = now - last, dt = clamp(rawMs / 1000, 0, 0.05); last = now;
   padFrame(dt);          // an Xbox controller (pad.js)
   if (!MAP || !rig) { if (renderer) { renderer.skipUnready = 1; drawCity(); renderer.skipUnready = 0; } return; }
-  governFrame(rawMs, state === 'play' && !mapOpen && rawMs < 500);
+  governFrame(rawMs * PACE.ease, state === 'play' && !mapOpen && rawMs < 500);
   if (state === 'play' && !mapOpen && FOOT.menu) { /* a menu (store, market) is open: the world waits */ }
   else if (state === 'play' && !mapOpen) {
     if (S.hitStop > 0) { S.hitStop -= dt; }

@@ -624,7 +624,11 @@ function freeStationStep(d) {
   if (gate) { if (nearGate && gate.want < 1) { gate.want = 1; sfx.beep && sfx.beep(); popup((W2.u - F.gateU) * F.su < 0 ? 'Tapped in' : 'Tapped out', 'good'); } else if (!nearGate && gate.want > 0) gate.want = 0; }
   const gateOpen = !gate || gate.open > 0.55;
   const tryMove = (nu, nv) => { const y = stationFloorY(F, nu, nv, doors, gateOpen); if (y === null) return false; W2.u = nu; W2.v = nv; W2.y = y; return true; };
-  if (!tryMove(W2.u + du, W2.v + dv)) { if (!tryMove(W2.u + du, W2.v)) tryMove(W2.u, W2.v + dv); }
+  if (!tryMove(W2.u + du, W2.v + dv)) {
+    // (walking at the escalator a bit to one side: you line up with it, instead of standing against its side)
+    const end = Math.min(Math.abs(W2.u - F.eBot), Math.abs(W2.u - F.eTop)) < 1.4 || onEsc, toEsc = ESC_V - W2.v; if (end && Math.abs(du) > Math.abs(dv) && Math.abs(toEsc) > 0.05 && tryMove(W2.u, W2.v + clamp(toEsc, -d * 2.4, d * 2.4))) tryMove(W2.u + du, W2.v);
+    else if (!tryMove(W2.u + du, W2.v)) tryMove(W2.u, W2.v + dv);
+  }
   WALK.bob += (fw || st) ? d * (speed / 1.5) : 0;
   W2.spd = (fw || st) ? speed : 0;
   // out of the street end of the hall: back outside, on foot
@@ -952,7 +956,7 @@ function stationFigure(d) {
 let walkInT = 0;
 function stationWalkIn(dt) {
   walkInT -= dt; if (walkInT > 0) return; walkInT = 0.2;
-  if (!MAP || !MAP.lines || !FOOT.on || FOOT.store || FOOT.car || FOOT.air || FOOT.roof || FOOT.busy || WALK.on || RIDE.on) return;
+  if (!MAP || !MAP.lines || !FOOT.on || FOOT.store || FOOT.car || FOOT.air || FOOT.pass || FOOT.roof || FOOT.busy || WALK.on || RIDE.on) return;
   const st = stationNear(FOOT.x, FOOT.z, 70); if (!st) return;
   const F = stationFrame(st), dx = FOOT.x - F.P.px, dz = FOOT.z - F.P.pz, u = dx * F.ux + dz * F.uz, v = dx * F.vx + dz * F.vz;
   // (only walking in: well inside the entrance, moving, and heading for the gates; passing by on the sidewalk does nothing)

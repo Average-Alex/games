@@ -161,3 +161,30 @@ function livelySeat(L) {
 function livelyAct(p, s, d) { p.poseT = (p.poseT || 0) - d; if (p.poseT <= 0 || !s.act.includes(p.act)) { p.poseT = 5 + Math.random() * 8; p.act = s.act[Math.floor(Math.random() * s.act.length)]; } return p.act; }
 // out for a run (by the look of them they could be)
 function livelyRun(p) { const F = p.model && p.model.folk; p.run = false; if (!C.lively || !F || F.W.role !== 'street' || p.model.age === 'old' || p.mate || p.idle > 0 || Math.random() > 0.22) return; p.run = true; p.busy = ''; p.has = F.hold = null; p.v = 2.7 + Math.random() * 0.6; }
+
+// ---------------------------------------------------------------- the cafés' own customers
+// a crowd besides the passers-by, who only ever sit at the tables near you: the nearest empty chair first, so tables fill in
+// pairs; once you've ridden on they turn up at the next café. (Medium and up: there are no tables on Low)
+const CAFE = { n: 0, t: 0, fresh: 0, x: 0, z: 0 };
+function cafeFolk() {
+  CAFE.n = 0; CAFE.fresh = 4; if (!C.lively || quality === 'low') return; const n = quality === 'ultra' ? 34 : quality === 'high' ? 26 : 14;
+  for (let i = 0; i < n; i++) { const r = mulberry(i * 1301 + 77), m = makePed(r, {}), g = new THREE.Group(), body = new THREE.Group(), o = () => new THREE.Object3D(); g.add(body); body.add(m.root); g.scale.setScalar(m.size); g.visible = false; scene.add(g); peds.push({ g, body, model: m, legL: o(), legR: o(), armL: o(), armR: o(), on: false, x: 0, z: 0, yaw: 0, phase: r() * TAU, knock: null, dodge: 0, hitCd: 0, reg: true }); CAFE.n++; }
+}
+const _cfV = new THREE.Vector3();
+const cafeSeen = (x, z) => { const d = camera.getWorldDirection(_cfV), a = x - camera.position.x, b = z - camera.position.z, l = Math.hypot(a, b) || 1, k = Math.hypot(d.x, d.z) || 1; return (d.x * a + d.z * b) / (l * k) > 0.45; };
+// too far behind to matter: free to sit somewhere else
+function cafeGone(p, dist) {
+  if (p.dead || p.knock || p.fight || p.robbed || p.mate || dist < (p.seat ? 88 : 60) || !p.seat && dist < 110 && cafeSeen(p.x, p.z)) return false; if (p.seat) p.seat.who = null; p.seat = null; p.flee = null; p.on = false; p.g.visible = false; return true;
+}
+function cafeFill(d) {
+  const A = CAFE; if (Math.hypot(S.x - A.x, S.z - A.z) > 60) A.fresh = 4; A.x = S.x; A.z = S.z; A.fresh -= d; A.t -= d; if (A.t > 0 || WX.rain > 0.15) return; A.t = 0.07;
+  const p = peds.find((q) => q.reg && !q.on), fx = Math.sin(S.psi), fz = Math.cos(S.psi); let b = null, bd = 1e9, far = null, fd = 0;
+  for (const s of SEATS.values()) {
+    if (!s.chair) continue; const dx = s.x - S.x, dz = s.z - S.z, l = Math.hypot(dx, dz); if (l > 84) continue; const on = s.who && s.who.on && s.who.seat === s, w = l * (dx * fx + dz * fz < -6 ? 1.8 : 1);          // (ahead of you before behind you)
+    if (on) { if (s.who.reg && w > fd) { fd = w; far = s; } continue; } if (w >= bd || STREET.gone.has(s.chair) || l < 26 && A.fresh <= 0 && cafeSeen(s.x, s.z)) continue; bd = w; b = s;
+  }
+  if (!b) return; let q = p; if (!q) { if (!far || fd < bd + 25 || cafeSeen(far.x, far.z) && Math.hypot(far.x - S.x, far.z - S.z) < 60) return; q = far.who; far.who = null; q.seat = null; }
+  q.hp = 100; q.bleedT = 0; q.hits = 0; if (q.model.folk.rag) { q.model.folk.rag = null; q.model.cur = q.model.curA = null; } if (!seatTake(q, b)) { q.on = false; q.g.visible = false; }
+}
+// two at a table take turns to talk
+function cafeTalk(p, s, d) { p.talkT = (p.talkT ?? Math.random() * 8) - d; if (p.talkT <= 0) { p.talkT = 4 + Math.random() * 7; p.model.folk.talk = 1.5 + Math.random() * 3; } }

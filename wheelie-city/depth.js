@@ -27,10 +27,10 @@ else THREE.ShaderChunk.logdepthbuf_fragment = THREE.ShaderChunk.logdepthbuf_frag
 
 function makeRenderer(canvas) {
   THREE.Object3D.tiny = 0; THREE.Object3D.eye = new THREE.Vector3();
-  const R = new THREE.WebGLRenderer({ canvas, antialias: !RZ.on, depth: !RZ.on, logarithmicDepthBuffer: !RZ.on }); R.setOpaqueSort(frontFirst);
-  // (in the city, what's under three pixels or so is left out; not in its shadows)
+  const R = new THREE.WebGLRenderer({ canvas, antialias: !RZ.on, depth: !RZ.on, logarithmicDepthBuffer: !RZ.on, powerPreference: 'high-performance' }); R.setOpaqueSort(frontFirst);
+  // (in the city, what's under three pixels or so is left out, seven behind a shop window; not in its shadows)
   const all = R.render, shade = R.shadowMap.render, O = THREE.Object3D;
-  R.render = (s, c) => { O.tiny = c === camera ? 0.003 * Math.tan(c.fov * Math.PI / 360) / 0.5 : 0; if (O.tiny) O.eye.setFromMatrixPosition(c.matrixWorld); try { all.call(R, s, c); } finally { O.tiny = 0; } };
+  R.render = (s, c) => { O.tiny = c === camera || c === WIN.cam ? (c === camera ? 0.003 : 0.007) * Math.tan(camera.fov * Math.PI / 360) / 0.5 : 0; if (O.tiny) O.eye.setFromMatrixPosition(c.matrixWorld); try { all.call(R, s, c); } finally { O.tiny = 0; } };
   R.shadowMap.render = (l, s, c) => { const t = O.tiny; O.tiny = 0; shade.call(R.shadowMap, l, s, c); O.tiny = t; };
   if (!RZ.on) return R;
   const gl = R.getContext(); RZ.ext = gl.getExtension('EXT_clip_control'); gl.getExtension('EXT_color_buffer_float'); if (!RZ.ext) throw new Error('clip control');

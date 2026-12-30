@@ -87,6 +87,10 @@ function buildFootFigure() {
   if (FOOT.fig || !PEOPLE.ready) return FOOT.fig;
   // dressed as you chose in the wardrobe (wardrobe.js)
   const base = makeFigure(LOOK); if (!base) return null;
+  return (FOOT.fig = armFigure(base));
+}
+// what someone can carry, in their right hand (yours, and other players': online.js)
+function armFigure(base) {
   const root = base.root;
   // a pistol in the right hand (shown when it's out)
   const gun = new THREE.Group(); const gm = surfaceFor(new THREE.MeshStandardMaterial({ color: '#1c1d20', roughness: 0.4, metalness: 0.7 }));
@@ -116,8 +120,7 @@ function buildFootFigure() {
   for (const [grp, z] of [[gun, 0.16], [smg, 0.27], [rifle, 0.72], [shotgun, 0.75]]) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), flashM); f.position.set(0, 0.03, z); f.visible = false; grp.add(f); flashes.push(f); }
   const flash = { set visible(v) { for (const f of flashes) f.visible = v; } };
   const g = new THREE.Group(); g.add(root); g.visible = false; scene.add(g);
-  FOOT.fig = { g, root, mixer: base.mixer, actions: base.actions, folk: base.folk, cur: null, gun, guns, knife, flash, hand, holder };
-  return FOOT.fig;
+  return { g, root, mixer: base.mixer, actions: base.actions, folk: base.folk, cur: null, gun, guns, knife, flash, hand, holder };
 }
 
 // ---------------------------------------------------------------- getting off and on
@@ -139,6 +142,7 @@ function hopOff() {
   popup('On foot · F near the bike to ride · E to rob or enter shops', '');
 }
 function hopOn() {
+  FOOT.pass = null;
   if (FOOT.car) { const u = FOOT.car; u.player = false; u.parked = true; u.v = 0; FOOT.car = null; speedo.hidden = true; }
   const P = FOOT.park;
   Object.assign(S, { vb: null, x: P.x, z: P.z, y: P.y, psi: P.psi, v: 0, theta: 0, omega: 0, spawnGrace: 1 });
@@ -156,12 +160,14 @@ function footKey(code) {
   if (code === 'KeyF') {
     if (FOOT.car) { leaveCar(); return true; }
     if (FOOT.air) { leaveAir(); return true; }
+    if (FOOT.pass) { passOut(); return true; }
     if (FOOT.store) { popup('Leave the store first (walk out the door)'); return true; }
     // whatever's closest: an aircraft, your bike, a bike or scooter on the street, or a car
     const plane = aircraftNear();
     if (plane) { boardAir(plane); return true; }
     if (FOOT.vb && FOOT.vb.air) return true;
     const bikeD = Math.hypot(FOOT.x - FOOT.park.x, FOOT.z - FOOT.park.z) + Math.abs(FOOT.y - (FOOT.park.y || 0)) * 2;
+    const lift = typeof rideWith === 'function' && rideWith(); if (lift && lift.d < bikeD) { passIn(lift); return true; }          // (in with a friend: online.js)
     if (FOOT.roof && bikeD >= 2.6) { popup('Nothing to ride up here · Space jumps'); return true; }
     const ride = rideableNear(), car = carToTake();
     if (bikeD < 2.6) hopOn();
@@ -172,7 +178,7 @@ function footKey(code) {
   }
   if (code === 'KeyT') { typeof openPhone === 'function' ? openPhone() : openMarket(); return true; }    // your phone (economy.js): works from the driver's seat too
   if (FOOT.air && FOOT.air.fighter && code === 'KeyE' && !FOOT.air.needsStart) { fireMissile(FOOT.air); return true; }
-  if (FOOT.car || FOOT.air) return code === 'KeyE' || code.startsWith('Digit');   // (no fighting from the driver's seat)
+  if (FOOT.car || FOOT.air || FOOT.pass) return code === 'KeyE' || code.startsWith('Digit');   // (no fighting from the driver's seat)
   // on a roof: E takes the elevator back down (levels.js)
   if (FOOT.roof && code === 'KeyE' && !aircraftNear() && FOOT.roof.tower) { roofToElevator(); return true; }
   if (code === 'Digit1') { FOOT.weapon = 'fists'; return true; }
@@ -229,7 +235,8 @@ function footStep(d) {
     if (F.downT <= 0) footRecover();
     syncPlayerState(); return;
   }
-  if (F.car || F.air || F.store) F.vb = null;
+  if (F.car || F.air || F.store || F.pass) F.vb = null;
+  if (F.pass) { F.v = 0; F.fire = false; return; }          // (somebody else is driving: passFrame, online.js)
   if (F.car) { driveStep(d); syncPlayerState(); return; }
   if (F.air) { airStep(d); if (F.air) syncPlayerState(); return; }
   // on your way through a door (doors.js), or the first steps inside
@@ -333,7 +340,7 @@ function footRecover() {
   const P = FOOT.park; if (FOOT.store) clearRoom(); FOOT.store = null; FOOT.roof = null; FOOT.air = null; FOOT.vb = null; FOOT.y = P.y || 0; FOOT.chute = false;
   FOOT.x = P.x + 1; FOOT.z = P.z; personPlay(FOOT.fig, 'Idle_Loop', 0.2);
 }
-function busyAnim(name) { const fig = FOOT.fig; if (fig.actions[name]) { fig.cur = null; personPlay(fig, name, 0.08, 1.25); } }
+function busyAnim(name) { const fig = FOOT.fig; FOOT.actN = (FOOT.actN || 0) + 1; if (fig.actions[name]) { fig.cur = null; personPlay(fig, name, 0.08, 1.25); } }
 
 // ---------------------------------------------------------------- fighting
 // Everyone you can hit: people on the street, and the people in the room you're in
@@ -341,17 +348,18 @@ function targets() {
   const cops = FCOPS.filter((p) => !!p.inRoom === !!FOOT.store);
   // (never children: they can't be hit, robbed or shot)
   const list = FOOT.store ? (cops.length ? ROOM.people.concat(cops) : ROOM.people) : cops.length ? peds.concat(cops) : peds;
-  return list.some((p) => p.kid) ? list.filter((p) => !p.kid) : list;
+  const own = list.some((p) => p.kid) ? list.filter((p) => !p.kid) : list, others = netTargets(); return others.length ? own.concat(others) : own;          // (and other players: online.js)
 }
-function personPos(p) { return FOOT.store ? new THREE.Vector3(p.x, STORE_Y + 1.15, p.z) : new THREE.Vector3(p.x, (p.g.position.y || 0) + 1.15, p.z); }
+function personPos(p) { return p.net ? new THREE.Vector3(p.x, p.g.position.y + 1.15, p.z) : FOOT.store ? new THREE.Vector3(p.x, STORE_Y + 1.15 + (p.y0 > 2 ? p.y0 : 0), p.z) : new THREE.Vector3(p.x, (p.g.position.y || 0) + 1.15, p.z); }
 function hitPerson(p, dmg, how) {
+  if (p.net) { netHit(p, dmg, how); return; }
   if (FOOT.store) roomHurt(p, dmg, how); else if (p.isCop) copHurt(p, dmg, how); else hurtPed(p, dmg, FOOT.x, FOOT.z, how);
 }
 function attack() {
   const F = FOOT, w = WEAPONS[F.weapon];
   if (isGun(F.weapon)) {
     if (F.clip <= 0) { if (F.ammo > 0) reload(); else { popup('Out of ammo'); F.atkCd = 0.4; } return; }
-    F.clip--; F.atkCd = w.cd; F.flashT = 0.06; busyAnim('Pistol_Shoot'); sfx.gun && sfx.gun();
+    F.shots = (F.shots || 0) + 1; F.clip--; F.atkCd = w.cd; F.flashT = 0.06; busyAnim('Pistol_Shoot'); sfx.gun && sfx.gun();
     // each round (a shotgun fires a spread of pellets) goes where the crosshair points, give or take the weapon's
     // spread; whoever is closest to that line (within a small cone) is hit
     camera.updateMatrixWorld();
@@ -402,7 +410,7 @@ function nearestPersonInFront(maxD, any) {
   const fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);
   let best = null, bd = maxD;
   for (const p of targets()) {
-    if (!p.on || p.dead || (!any && p.robbed)) continue;
+    if (!p.on || p.dead || (!any && p.robbed) || (FOOT.store && !atLevel(p.y0))) continue;
     const dx = p.x - FOOT.x, dz = p.z - FOOT.z, dd = Math.hypot(dx, dz);
     if (dd < bd && (dx * fx + dz * fz) / (dd || 1) > 0.3) { bd = dd; best = p; }
   }
@@ -473,6 +481,7 @@ function shopDirectory(b) {
 }
 // a hold-up: hands up, hands over the cash, then runs
 function robPerson(p) {
+  if (p.net) { netRob(p); return; }
   // on the street, not everyone hands it over (fight.js)
   if (!FOOT.store && typeof resistRobbery === 'function' && resistRobbery(p)) return;
   const amt =10 + Math.floor(Math.random() * (FOOT.weapon === 'fists' ? 50 : 120));
@@ -510,7 +519,7 @@ function clearRoom() {
   propClear(); ROOM.rp = ROOM.st = ROOM.shade = null;
   if (ROOM.g) { scene.remove(ROOM.g); for (const d of ROOM.disp) d.dispose && d.dispose(); }
   for (const p of ROOM.people) scene.remove(p.g);
-  Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false, stairs: null, flights: [], sway: 0, shut: false, openCam: false, ceil: null, winKey: null, view: null, walk: null }); FOOT.ry = 0;
+  Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false, stairs: null, flights: [], sway: 0, shut: false, openCam: false, decks: null, lv: '', ceil: null, winKey: null, view: null, walk: null }); FOOT.ry = 0;
   if (typeof FCOPS !== 'undefined') for (const p of FCOPS.slice()) if (p.inRoom) removeFootCop(p);
   ROOM.door.z = ROOM.box.z0 + 0.4;
 }
@@ -520,15 +529,15 @@ function addRoomPerson(seed, x, z, yaw, role, anim = 'Idle_Loop', y = 0) {
   const m = makePed(mulberry(seed), { kids: role === 'family' });
   const g = new THREE.Group(); g.add(m.root); g.position.set(x, STORE_Y + y, z); g.rotation.y = yaw; g.scale.setScalar(m.size); scene.add(g);
   personPlay(m, anim, 0.1);
-  const p = { on: true, x, z, yaw, hp: 100, dead: false, robbed: false, cower: false, role, model: m, g, body: g, idleAnim: anim, kid: m.kid };
+  const p = { on: true, x, z, yaw, hp: 100, dead: false, robbed: false, cower: false, role, model: m, g, body: g, idleAnim: anim, kid: m.kid, y0: y };
   ROOM.people.push(p);
   return p;
 }
 // things to use in a room: { x, z, label, act, ok } (a meal, a drink, the vault, a slot machine, the changing room)
-function addSpot(x, z, label, act, ok) { ROOM.spots.push({ x, z, label, act, ok: ok || (() => true) }); }
+function addSpot(x, z, label, act, ok, y = 0) { ROOM.spots.push({ x, z, y, label, act, ok: ok || (() => true) }); }
 function nearSpot() {
   let best = null, bd = 1.7;
-  for (const s of ROOM.spots) { if (!s.ok()) continue; const d = Math.hypot(s.x - FOOT.x, s.z - FOOT.z); if (d < bd) { bd = d; best = s; } }
+  for (const s of ROOM.spots) { if (!atLevel(s.y) || !s.ok()) continue; const d = Math.hypot(s.x - FOOT.x, s.z - FOOT.z); if (d < bd) { bd = d; best = s; } }
   return best;
 }
 function buildStoreRoom(shop) {
@@ -672,8 +681,8 @@ function storeBlocked(x, z) {
   if (x < b.x0 + FOOT_R || x > b.x1 - FOOT_R || z > b.z1 - FOOT_R) return true;
   if (z < b.z0 + FOOT_R) return ROOM.shut || Math.abs(x) > 1.2;          // the doorway (a lift's stays shut till it's there)
   if (stairBlocked(x, z)) return true;
-  if (ROOM.solids.some((s) => x > s.x0 - FOOT_R && x < s.x1 + FOOT_R && z > s.z0 - FOOT_R && z < s.z1 + FOOT_R)) return true;
-  return ROOM.people.some((p) => !p.dead && Math.hypot(p.x - x, p.z - z) < 0.5);
+  if (!(ROOM.decks && FOOT.ry > 2.2) && ROOM.solids.some((s) => x > s.x0 - FOOT_R && x < s.x1 + FOOT_R && z > s.z0 - FOOT_R && z < s.z1 + FOOT_R)) return true;
+  return ROOM.people.some((p) => !p.dead && atLevel(p.y0) && Math.hypot(p.x - x, p.z - z) < 0.5);
 }
 // E inside: the counter, a shelf, a valuable, or a person
 function nearCounter() { return ROOM.kind === 'store' && Math.hypot(FOOT.x - ROOM.counter.x, FOOT.z - (ROOM.counter.z - 1.3)) < 1.8; }
@@ -685,7 +694,7 @@ function roomInteract() {
   const s = nearSpot();
   if (s) { s.act(s); return; }
   // inside, holding someone up is a choice: only with a weapon out (walking in is just walking in)
-  const p = FOOT.weapon !== 'fists' && nearestPersonInFront(1.8, false);
+  const p = roomMark();
   if (p) { robPerson(p); return; }
   const l = nearLoot();
   if (l) {
@@ -705,6 +714,8 @@ function roomInteract() {
   }
   popup('Nothing to take here');
 }
+// (another player you can rob with your fists, as on the street)
+function roomMark() { const p = nearestPersonInFront(1.8, false); return p && (p.net || FOOT.weapon !== 'fists') ? p : null; }
 function openStoreMenu() {
   FOOT.menu = true;
   const key = FOOT.store.bi, robbed = robbedTills.has(key), cashier = ROOM.people.find((q) => q.role === 'cashier');
@@ -776,7 +787,7 @@ function updateRoom(d) {
     if (!p.dead && !busy) personPlay(m, guarding ? 'Pistol_Aim_Neutral' : p.cower ? 'Crouch_Idle_Loop' in m.actions ? 'Crouch_Idle_Loop' : 'Idle_Talking_Loop' : p.idleAnim || 'Idle_Loop', 0.3);
     if (!p.dead && (p.cower || guarding)) {
       // someone seated stands up (drops to the floor) when it kicks off
-      if (p.g.position.y !== STORE_Y) p.g.position.y = STORE_Y;
+      p.g.position.y = STORE_Y + (p.y0 > 2 ? p.y0 : 0);
       const want = Math.atan2(FOOT.x - p.x, FOOT.z - p.z); p.yaw += wrapPi(want - p.yaw) * Math.min(1, d * 4); p.g.rotation.y = p.yaw;
     }
     // a guard shoots back: about every second, more likely to hit the closer you are
@@ -823,6 +834,7 @@ function roomCrime() {
 function footCamera(dt) {
   if (FOOT.car) { driveCamera(dt); return; }
   if (FOOT.air) { airCamera(dt); return; }
+  if (FOOT.pass && passCamera(dt)) return;
   const F = FOOT, aimed = F.aiming && isGun(F.weapon);
   // not aiming, the camera swings round behind you as you turn
   if (!aimed) F.camYaw += PAD.on ? padFollow(dt) : wrapPi(F.yaw - F.camYaw) * Math.min(1, dt * 7);
@@ -887,11 +899,11 @@ function footFrame(dt = 1 / 60) {
     // out the door: back to where you came from (a mall concourse, a corridor) or out on the street
     if (FOOT.z < ROOM.box.z0 + 0.25 && !ROOM.shut) { if (ROOM.back) ROOM.back(); else leaveStore(); }
     else if (!FOOT.menu) {
-      const p = FOOT.weapon !== 'fists' && nearestPersonInFront(1.8, false), l = !p && nearLoot(), s = nearSpot();
+      const p = roomMark(), l = !p && nearLoot(), s = nearSpot();
       if (ROOM.hold) kb = ['E', `${ROOM.hold.label} ${Math.round(ROOM.hold.t / ROOM.hold.T * 100)}%`, V(ROOM.hold.x, STORE_Y + 1.8, ROOM.hold.z)];
-      else if (s) kb = ['E', typeof s.label === 'function' ? s.label() : s.label, V(s.x, STORE_Y + 1.6, s.z)];
+      else if (s) kb = ['E', typeof s.label === 'function' ? s.label() : s.label, V(s.x, STORE_Y + s.y + 1.6, s.z)];
       else if (nearCounter()) kb = ['E', 'Counter: buy · sell · rob', V(ROOM.counter.x, STORE_Y + 1.6, ROOM.counter.z - 0.6)];
-      else if (p) kb = ['E', 'Hold up', V(p.x, STORE_Y + 2.1, p.z)];
+      else if (p) kb = ['E', p.net ? `Rob ${p.net.meta.n}` : 'Hold up', V(p.x, STORE_Y + 2.1 + (p.y0 > 2 ? p.y0 : 0), p.z)];
       else if (l) kb = ['E', `Take ${l.name} ($${l.value})`, V(l.x, STORE_Y + 1.5, l.z)];
       else if (nearShelf()) kb = ['E', 'Pocket something', V(FOOT.x + Math.sin(FOOT.yaw) * 0.8, STORE_Y + 1.5, FOOT.z + Math.cos(FOOT.yaw) * 0.8)];
     }
@@ -901,6 +913,8 @@ function footFrame(dt = 1 / 60) {
     const u = FOOT.car;
     if (u.needsWire) kb = ['E', `Hold E: hotwire ${Math.round((u.wireT || 0) / (u.wireNeed || 4) * 100)}%`, V(u.x, 2.4, u.z)];
     else if (Math.abs(DRIVE.v) < 6) kb = ['F', 'Get out', V(u.x, 2.4, u.z)];
+  } else if (FOOT.pass) {
+    const u = FOOT.pass.u; if (u && Math.abs(u.v) < 6) kb = ['F', 'Get out', V(u.x, u.g.position.y + 2.4, u.z)];
   } else if (FOOT.air) {
     const a = FOOT.air;
     if (a.needsStart) kb = ['E', `Hold E: ${a.kind === 'heli' ? 'start the turbine' : 'start the engine'} ${Math.round((a.startT || 0) / (a.kind === 'heli' ? 3.2 : a.jet ? 5 : 3.8) * 100)}%`, V(a.x, a.y + 3.4, a.z)];
@@ -914,9 +928,11 @@ function footFrame(dt = 1 / 60) {
   } else if (!FOOT.menu) {
     const p = nearestPedInFront(2.2), b = !p && buildingInFront(), fx = Math.sin(FOOT.yaw), fz = Math.cos(FOOT.yaw);
     const bikeD = FOOT.park ? Math.hypot(FOOT.x - FOOT.park.x, FOOT.z - FOOT.park.z) : 99, ride = rideableNear(), car = !ride && carToTake();
-    if (bikeD < 2.6) kb = ['F', 'Ride', V(FOOT.park.x, 1.6, FOOT.park.z)];
+    const lift = rideWith();
+    if (lift && lift.d < bikeD) kb = ['F', `Ride with ${lift.p.meta.n}`, V(lift.p.car.x, lift.p.car.g.position.y + 2.3, lift.p.car.z)];
+    else if (bikeD < 2.6) kb = ['F', 'Ride', V(FOOT.park.x, 1.6, FOOT.park.z)];
     else if (ride) kb = ['F', `Take the ${BIKES[ride.key].name}`, V(ride.x, 1.5, ride.z)];
-    else if (p) kb = ['E', 'Rob', V(p.x, (p.g.position.y || 0) + 2.15, p.z)];
+    else if (p) kb = ['E', p.net ? `Rob ${p.net.meta.n}` : 'Rob', V(p.x, (p.g.position.y || 0) + 2.15, p.z)];
     else if (car) kb = ['F', typeof carPrompt === 'function' ? carPrompt(car) : car.parked ? 'Get in' : car.kind === 'cop' ? 'Steal the police car' : 'Hijack', V(car.x, 2.3, car.z)];
     else if (b) kb = ['E', b.type === 'myhome' ? 'Go home' : b.type === 'home' ? `Break into the ${b.name.toLowerCase()}` : b.type === 'shops' ? `${b.shops.length} shops: pick one` : `Enter ${b.name}`, V(FOOT.x + fx * 1.0, FOOT.y + 1.9, FOOT.z + fz * 1.0)];
   }

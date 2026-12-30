@@ -181,7 +181,11 @@ To use another recording: save it as `<freesound id>.mp3` or `.wav` in a folder,
 - There is no game server. Browsers connect straight to each other (WebRTC) and find each other through public Nostr relays (`NET_RELAYS`). The relays see scrambled topic names, city counts, and friend messages locked with the friend code.
 - Players who are connected can work out each other's internet address. The screen says so before you go online; Party only avoids it with strangers.
 - There is no TURN server, so some pairs of home networks can't connect.
-- Only the players are shared. Traffic, police, time and weather are each player's own, and nobody can hurt anybody.
+- Only the players are shared. Traffic, police, time and weather are each player's own.
+- **On your phone (T, Friends):** the party, friends, invites, teleport, and the jobs for two, which are in the Jobs app as well. Teleporting to a friend who isn't in your party asks them first (`friendGo`, `friendComes`).
+- **Riding along:** F by a party member's or friend's car (`rideWith`, `passFrame`). Sports cars and pickups take one passenger, the rest three.
+- **Indoors:** players in the same room of the same building see each other (`netRoomNo`).
+- **Fighting and robbing (`netFought`):** each player's own computer decides what happens to them, and only for someone allowed, close by and in the same place. A robbery takes 10% of the cash on you, $1,000 at most, and no more than once in 45 seconds. "Who can fight and rob you" is anyone, party and friends, or nobody.
 - A block lasts until that player reloads the game.
 - [Trystero](https://github.com/dmotz/trystero) and noble-secp256k1 are MIT; see `wheelie-city/lib/LICENSES.txt`.
 
@@ -395,3 +399,11 @@ Speed (`depth.js`, `perf.js`, `fittings.js`, `windows.js`, `transit.js`): the sa
 `tools/build_lods.mjs` uses [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT); only its results are in the game.
 
 **Los Angeles streets (`lively.js`)**: cafés with parasols, food trucks, ice cream and coffee carts, dancers with a crowd, joggers, banners on the lamp posts and stars in the pavement of Hollywood Boulevard; more people, traffic and parked cars. Any city gets the same with `lively: 1.55` in its entry in `core.js`. The trucks, carts, furniture and boombox are models the game already had; the parasols, awnings, signs and banners are drawn in code.
+
+- **Cafés and music:** regulars fill the café chairs from the start (`cafeFolk`). The dancers' boomboxes play three tunes made by the browser itself, no recordings (`boombox.js`): they fade with distance, are muffled indoors, and stop if you knock the box over.
+
+**Sparing the processor (`perf.js`)**: a frame limit (60 unless you choose 120 or none; 30 in menus, on the map and in another window), and people out of view, bones and cars that haven't changed are not worked out or sent to the graphics card again.
+
+**Using the graphics card (`perf.js`)**: one frame in eight is timed on the card (`GPUT`). If it has time to spare, the picture is drawn finer than the screen and shrunk to fit, a step at a time (Ultra up to twice, High 1.75, Medium 1.25, with a cap on the total; Low never), and where it got to is remembered. If the processor is what's slow, the resolution stays and only the draw distance comes in. Browsers without the timer (Firefox, Safari) work as before. `tools/patch_three.mjs` section 7 cuts the orders sent to the card by about a third: copies aren't laid out again at every draw, and poses are written over the last ones.
+
+**Two-level rooms (`floors.js`, `levels.js`)**: the mall's escalators run, up on the right and down on the left, to a second floor with eight more shops (`ROOM.decks`). Stairs and escalators line you up with them if you come at them from the side.

@@ -153,7 +153,7 @@ function folkMake(parts, opt = {}) {
   const W0 = parts[0][0], names = FOLK.moves.H.bones, par = FOLK.moves.H.parents, root = new THREE.Group(), bones = W0.H.bones.map((b, i) => { const o = new THREE.Bone(); o.name = names[i]; o.position.set(b[0], b[1], b[2]); o.quaternion.set(b[3], b[4], b[5], b[6]); return o; });
   bones.forEach((b, i) => (par[i] < 0 ? root : bones[par[i]]).add(b)); root.updateMatrixWorld(true);
   if (!W0.inv) W0.inv = bones.map((b) => b.matrixWorld.clone().invert());
-  const sk = new THREE.Skeleton(bones, W0.inv), meshes = [], id4 = new THREE.Matrix4();
+  const sk = new THREE.Skeleton(bones, W0.inv); boneSaver(sk, bones); const meshes = [], id4 = new THREE.Matrix4();
   for (const [W, what, paint] of parts) for (const hair of what === 'all' || what === 'head' ? [0, 1] : [0]) {
     if (hair && (!W.tex.h || opt.noHair)) continue;
     const kind = hair ? 'hair' : what, m = new THREE.SkinnedMesh(folkGeo(W, 0, kind), folkMat(W, paint, hair)); m.name = 'folk_' + kind; m.bind(sk, id4); m.castShadow = !hair && quality !== 'low'; m.receiveShadow = quality !== 'low'; m.userData.lod = [W, kind, 0]; root.add(m); meshes.push(m);
@@ -162,7 +162,7 @@ function folkMake(parts, opt = {}) {
   const grip = FOLK.moves.H.grip[W0.H.sex]; ['l', 'r'].forEach((s, i) => { const h = new THREE.Object3D(); h.name = 'hand_' + s; h.quaternion.fromArray(grip[i]); bones[names.indexOf('wrist_' + s)].add(h); });
   const mixer = new THREE.AnimationMixer(root), [actions, vars] = folkActions(mixer, W0.H.sex, W0.hip), seed = opt.seed ?? Math.random();
   const model = { root, mixer, actions, cur: null, folk: { W: W0, meshes, vars, seed, bones, names, blink: 1 + seed * 4, gaze: 0, talk: 0, t: seed * 50, lod: 0, near: !!opt.near } };
-  const upd = mixer.update; mixer.update = function (d) { upd.call(mixer, d); folkAlive(model, d); return mixer; };
+  const upd = mixer.update; mixer.update = function (d) { d = folkRest(model, d); if (d < 0) return mixer; upd.call(mixer, d); folkAlive(model, d); return mixer; };
   return model;
 }
 // which way to walk, stand or talk: each person has their own walk, and changes how they stand

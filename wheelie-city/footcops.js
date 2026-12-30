@@ -111,7 +111,7 @@ function updateFootCops(d) {
   if (state !== 'play') return;
   const onFoot = FOOT.on && !FOOT.store, st = stars();
   // more officers the hotter you are
-  const want = onFoot && !FOOT.car && !FOOT.air && !FOOT.roof && st >= 1 && FOOT.downT <= 0 ? Math.min(6, 1 + st) : 0;
+  const want = onFoot && !FOOT.car && !FOOT.air && !FOOT.pass && !FOOT.roof && st >= 1 && FOOT.downT <= 0 ? Math.min(6, 1 + st) : 0;
   fcopSpawnT -= d;
   if (FCOPS.filter((p) => !p.dead && !p.inRoom).length < want && fcopSpawnT <= 0) fcopSpawnT = spawnFootCop() ? 2.5 : 0.5;
   if (FOOT.on && FOOT.store) raidRoom(d);
