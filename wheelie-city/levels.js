@@ -284,6 +284,6 @@ function buildMall(b) {
 }
 function enterMallShop(b, shop, side, z, y = 0) {
   const back = () => goLevel(() => buildMall(b), { x: side * 12.6, y, z, yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
-  goLevel(() => { buildStoreRoom(shop); ROOM.lv = 'm' + shop.bi; if (mulberry(shop.bi)() < 0.5) mirrorRoom(); }, null, back);
+  goLevel(() => { buildStoreRoom(shop); sfx.ding && sfx.ding(); ROOM.lv = 'm' + shop.bi; if (mulberry(shop.bi)() < 0.5) mirrorRoom(); }, null, back);
   popup(`${shop.name} · walk out the door to go back to the mall`, '');
 }

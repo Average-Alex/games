@@ -168,7 +168,6 @@ function buildShop(shop) {
   for (let i = 0; i < n; i++) addShopper(4250 + shop.bi * 3 + i, aisles[i % aisles.length] + (i % 2 ? -1.3 : 1.35), azc + (r() - 0.5) * 3);
   ROOM.shopSeed = shop.bi; ROOM.shopperT = 8 + r() * 10;
   ROOM.anim.push(shopTraffic);
-  sfx.ding && sfx.ding();
 }
 
 // ---------------------------------------------------------------- the details that make a shop a shop
@@ -253,5 +252,5 @@ function shopTraffic(d) {
   if (ROOM.people.filter((q) => q.wander).length >= 4) return;
   const p = addShopper((ROOM.shopSeed || 1) * 7 + Math.floor(Math.random() * 1e5), (Math.random() - 0.5) * 1.2, ROOM.box.z0 + 0.6);
   p.yaw = 0; p.g.rotation.y = 0; p.wander.wait = 0;
-  sfx.ding && sfx.ding();
+  sfx.ding && sfx.ding(0.3);          // (somebody else coming in: softly)
 }

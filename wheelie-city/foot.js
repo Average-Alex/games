@@ -649,7 +649,7 @@ function enterRoom(b, at) {
   if (at) Object.assign(FOOT.store.door, { x: at.x + Math.sin(at.yaw) * 0.9, z: at.z + Math.cos(at.yaw) * 0.9, yaw: at.yaw });
   FOOT.walkIn = at ? 0.55 : 0; FOOT.x = 0; FOOT.z = ROOM.door.z + (at ? 0.25 : 0.8); FOOT.yaw = 0; FOOT.camYaw = 0;
   camSnap = true;
-  if (b.type === 'store') greet();
+  if (b.type === 'store') { sfx.ding && sfx.ding(); greet(); }          // (the door chime: for you, not for rooms built behind the windows)
   if (b.type === 'store') popup(ROOM.kind === 'store' ? `${b.name} · E at the counter, E at a shelf to pocket something` : `${b.name} · walk up to things: the key to press shows over them`, '');
   else if (b.type === 'mall') popup(`${b.name} · walk up to a shop to go in`, '');
   else if (b.type === 'tower') popup(`${b.name} · take the elevator up (E)`, '');

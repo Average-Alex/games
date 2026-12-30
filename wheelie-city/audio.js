@@ -408,7 +408,7 @@ const sfx = (() => {
       if (ok) tone('triangle', 58, 120, 0.3, 0.03, 0.4, null, t + 0.4);
     },
     // a shop's door chime, and a tap on your phone
-    ding() { if (!can()) return; const t = ctx.currentTime; tone('sine', 1319, null, 0.1, 0.005, 0.5, null, t); tone('sine', 1047, null, 0.1, 0.005, 0.7, null, t + 0.22); },
+    ding(k = 1) { if (!can()) return; const t = ctx.currentTime; tone('sine', 1319, null, 0.1 * k, 0.005, 0.5, null, t); tone('sine', 1047, null, 0.1 * k, 0.005, 0.7, null, t + 0.22); },
     tap() { if (!can()) return; tone('sine', 2200, 1800, 0.05, 0.002, 0.03); },
     // fare gate accepting your card
     beep() { if (!can()) return; const t = ctx.currentTime; tone('sine', 1760, null, 0.16, 0.004, 0.09, null, t); tone('sine', 2350, null, 0.12, 0.004, 0.12, null, t + 0.1); },
