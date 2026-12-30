@@ -203,12 +203,16 @@ async function decodeMap(meta, b64) {
         if (before > 0 && before === after && len < 600) for (let k = i; k < j; k++) fl[k] = before;
         i = j;
       }
+      m.lines.push({ xs, zs, cs, fl, hs, len: cs[cnt - 1], stations: [] });
+    }
+    raiseDips(m);          // (tracks.js)
+    for (const { fl, cs, hs } of m.lines) {
+      const cnt = fl.length;
       // height: elevated 7.5 m, underground -9 m; ramps on the elevated/tunnel side of each change, ground stays at 0
       const dGround = new Float32Array(cnt).fill(1e9);
-      let last = -1e9; for (let i = 0; i < cnt; i++) { if (fl[i] === 0) last = cs[i]; dGround[i] = cs[i] - last; }
-      last = 1e9; for (let i = cnt - 1; i >= 0; i--) { if (fl[i] === 0) last = cs[i]; dGround[i] = Math.min(dGround[i], last - cs[i]); }
+      let last = -1e9; for (let i = 0; i < cnt; i++) { if (fl[i] === 0 || (i && fl[i] !== fl[i - 1])) last = cs[i]; dGround[i] = cs[i] - last; }
+      last = 1e9; for (let i = cnt - 1; i >= 0; i--) { if (fl[i] === 0 || (i && fl[i] !== fl[i - 1])) last = cs[i]; dGround[i] = Math.min(dGround[i], last - cs[i]); }
       for (let i = 0; i < cnt; i++) hs[i] = fl[i] === 1 ? 7.5 * clamp(dGround[i] / 90, 0, 1) : fl[i] === 2 ? -9 * clamp(dGround[i] / 70, 0, 1) : 0;
-      m.lines.push({ xs, zs, cs, fl, hs, len: cs[cnt - 1], stations: [] });
     }
     // snap each station to the lines that pass it
     const skip = /bus (loop|exchange|bay)|terminal|pacific central|amtrak|greyhound|via rail|park ?& ?ride/i;
@@ -272,7 +276,7 @@ async function decodeMap(meta, b64) {
   m.places = meta.places.filter((p) => ['neighbourhood', 'suburb', 'quarter', 'borough', 'village'].includes(p[1]));
   m.towns = meta.places.filter((p) => p[1] === 'city' || p[1] === 'town');
   lap('end');
-  MAP = m;
+  MAP = m; await planTrackRamps(m); lap('ramps');
   return m;
 }
 
@@ -1189,9 +1193,11 @@ function* baseSteps(t) {
     strip(0, 1.5, ballast); strip(0.72, 0.05, steel); strip(-0.72, 0.05, steel);
     if (h0 > 0.4 || h1 > 0.4) {
       // (the girder, the rails on it and its piers: trains.js)
-      const D = 1.7; guideway(rail, track, x0, z0, x1, z1, nx, nz, Math.max(0, h0), Math.max(0, h1));
+      const D = 1.7; for (const [f0, f1, open] of trackCuts(m, code >> 16, ln.cs[i], ln.cs[i + 1])) guideway(rail, track, x0 + (x1 - x0) * f0, z0 + (z1 - z0) * f0, x0 + (x1 - x0) * f1, z0 + (z1 - z0) * f1, nx, nz, Math.max(0, h0 + (h1 - h0) * f0), Math.max(0, h0 + (h1 - h0) * f1), open);
       for (let s = Math.ceil(ln.cs[i] / 25) * 25; s < ln.cs[i + 1]; s += 25) {
-        const f = (s - ln.cs[i]) / L, hh = h0 + (h1 - h0) * f; if (hh < D + 0.5) continue;
+        // (a pier that would stand in a street moves along to the side of it, or is left out)
+        const free = [0, 4, -4, 8, -8, 11, -11].find((k) => { const f = (s + k - ln.cs[i]) / L; if (f < 0 || f > 1) return false; const q = roadQuery(x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, 14, drivable, RQP); return q.e < 0 || q.d > q.hw + 1; }); if (free === undefined) continue;
+        const f = (s + free - ln.cs[i]) / L, hh = h0 + (h1 - h0) * f; if (hh < D + 0.5) continue;
         const px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f; guidePier(rail, px, pz, (x1 - x0) / L, (z1 - z0) / L, nx, nz, hh);
         obs.push([px, pz, 1.0, 'Hit a pillar']);
       }
@@ -1211,6 +1217,7 @@ function* baseSteps(t) {
       }
     }
   }
+  for (const r of (m.tRamp && m.tRamp.get(t.key)) || []) { trackRampMesh(m, r, rail, track, tlamp, obs, g, disp); labels.push({ text: 'Track ramp', sub: 'Ride up onto the rails', x: r.x, z: r.z, y: 9, k: 0.42, col: '#c98a00' }); }          // (tracks.js)
   yield; if (!track.empty) addMesh(track.build(), MM.track);
   yield; if (!rail.empty) addMesh(rail.build(), MM.concrete, { cast: true });
   yield; if (!tun.empty) addMesh(tun.build(), MM.tunnel);
@@ -1236,7 +1243,7 @@ function* baseSteps(t) {
   }
   for (const l of labels) { yield;
     const tex = labelTexture(l.text, l.sub, l.col), mat = new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true });
-    const sp = new THREE.Sprite(mat); sp.scale.set(22, 5.5, 1); sp.position.set(l.x, l.y, l.z); sp.renderOrder = 4; g.add(sp); disp.push(tex, mat);
+    const sp = new THREE.Sprite(mat); sp.scale.set(22 * (l.k || 1), 5.5 * (l.k || 1), 1); sp.position.set(l.x, l.y, l.z); sp.renderOrder = 4; g.add(sp); disp.push(tex, mat);
   }
 
   near.userData.mergeRoot = true;

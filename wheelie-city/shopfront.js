@@ -46,12 +46,12 @@ function shopRoomOf(kind, i) {
 }
 // a shop window by itself (the mall): w x h metres, room n
 function shopPane(w, h, n) {
-  shopRooms(); const m = new THREE.ShaderMaterial({ uniforms: { shC: SHOPW.c, shOk: SHOPW.ok, sz: { value: new THREE.Vector2(w, h) }, n: { value: n } }, side: THREE.DoubleSide,
+  shopRooms(); const m = new THREE.ShaderMaterial({ uniforms: { shC: SHOPW.c, shOk: SHOPW.ok, sz: { value: new THREE.Vector2(w, h) }, n: { value: n }, lk: { value: 0 }, winT: WIN.u.winT, winRes: WIN.u.winRes, winG: WIN.u.winG }, side: THREE.DoubleSide,
     vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec2 vU; varying vec3 vV; varying mat3 vB; void main() { vU = uv; vec4 p = modelViewMatrix * vec4( position, 1.0 ); vV = -p.xyz; vB = mat3( normalize( mat3( modelViewMatrix ) * vec3( 1.0, 0.0, 0.0 ) ), normalize( mat3( modelViewMatrix ) * vec3( 0.0, 1.0, 0.0 ) ), normalize( mat3( modelViewMatrix ) * vec3( 0.0, 0.0, 1.0 ) ) ); gl_Position = projectionMatrix * p;\n#include <logdepthbuf_vertex>\n}',
     fragmentShader: `#include <logdepthbuf_pars_fragment>
-varying vec2 vU; varying vec3 vV; varying mat3 vB; uniform vec2 sz; uniform float n;\n${SHOP_GLSL}\nvoid main() {
+varying vec2 vU; varying vec3 vV; varying mat3 vB; uniform vec2 sz, winRes; uniform float n, lk, winG; uniform sampler2D winT;\n${SHOP_GLSL}\nvoid main() {
 #include <logdepthbuf_fragment>
-vec3 V = normalize( vV ); float turn = dot( cross( vB[ 0 ], vB[ 1 ] ), V ) < 0.0 ? -1.0 : 1.0; vec2 g1 = dFdx( vU ) * vec2( 0.25, 0.33 ), g2 = dFdy( vU ) * vec2( 0.25, 0.33 ); vec3 c = shopRoom( ( vU.x - 0.5 ) * min( sz.x, 5.9 ) * turn, vU.y * min( sz.y, 3.18 ), n, g1, g2 ); gl_FragColor = vec4( c * 1.15, 1.0 ); }` }); ROOM.disp.push(m); return m;
+vec3 V = normalize( vV ); float turn = dot( cross( vB[ 0 ], vB[ 1 ] ), V ) < 0.0 ? -1.0 : 1.0; vec2 g1 = dFdx( vU ) * vec2( 0.25, 0.33 ), g2 = dFdy( vU ) * vec2( 0.25, 0.33 ); vec3 c = shopRoom( ( vU.x - 0.5 ) * min( sz.x, 5.9 ) * turn, vU.y * min( sz.y, 3.18 ), n, g1, g2 ); gl_FragColor = vec4( mix( c * 1.15, texture2D( winT, gl_FragCoord.xy / winRes ).rgb * winG, lk ), 1.0 ); }` }); ROOM.disp.push(m); return m;
 }
 // the painted part: colour, lights and (red: painted wall, green: roughness, blue: glass you can see through)
 function shopTextures(city, seed) {

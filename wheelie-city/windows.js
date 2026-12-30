@@ -73,7 +73,7 @@ function winBuild(u) {
     if (role === 'guard') return person(seed, x, z, yaw, role, anim, y); const g = new THREE.Group(); g.position.set(x, STORE_Y + y, z); g.rotation.y = yaw; scene.add(g);
     const p = { on: true, x, z, yaw, hp: 100, dead: false, robbed: false, cower: false, role, model: { actions: {}, cur: null, root: g, mixer: { update() {}, stopAllAction() {} } }, g, body: g, idleAnim: anim, kid: false, later: seed }; ROOM.people.push(p); return p;
   };
-  try { RM.viewOk = false; buildBuildingRoom(u.b); ROOM.door.z = ROOM.box.z0 + 0.4; ROOM.winKey = u.key; roomSettle(); ROOM.stale = 0; c = Object.assign(winPut(), { u, k: 0, seen: performance.now(), fresh: true }); }
+  try { RM.viewOk = false; buildBuildingRoom(u.b); ROOM.door.z = ROOM.box.z0 + 0.4; ROOM.winKey = u.key; if (u.mall) dayOut(); roomSettle(); ROOM.stale = 0; c = Object.assign(winPut(), { u, k: 0, seen: performance.now(), fresh: true }); }
   catch (e) { console.warn('window', u.b, e); WIN.bad.add(u.key); }
   finally { addRoomPerson = person; RM.viewOk = look; for (const o of scene.children.slice()) if (!old.has(o)) scene.remove(o); if (!c && ROOM.g) winScrap(); winGet(was); }
   if (c) WIN.live.set(u.key, c); return c;
@@ -90,10 +90,11 @@ function winReset() { for (const c of [...WIN.live.values()]) winDrop(c); WIN.sh
 function winEnter(b) {
   const c = b.unit && WIN.live.get(b.unit.key); if (!c) return false;
   WIN.live.delete(c.u.key); winGet(c); scene.add(ROOM.g); for (const p of ROOM.people) scene.add(p.g);
-  for (const p of ROOM.people) if (p.later !== undefined) winFill(p); ROOM.stale = 2; ROOM.doorOpen = 1; ROOM.doorT = 1.2; ROOM.walk = null; streetLook(); return true;
+  for (const p of ROOM.people) if (p.later !== undefined) winFill(p); ROOM.stale = 2; ROOM.doorOpen = 1; ROOM.doorT = 1.2; ROOM.walk = null; if (c.u.mall) dayOut(); else streetLook(); return true;
 }
 // walking out: it stays standing
 function winLeave() {
+  viewBack();
   if (!winOn() || !ROOM.winKey || !ROOM.g) return; let u = null; for (const t of tiles.values()) if (t.winUnits) u = u || t.winUnits.find((q) => q.key === ROOM.winKey); if (!u) return;
   bloodRoomClear(); for (const p of FCOPS.slice()) if (p.inRoom) removeFootCop(p);
   Object.assign(ROOM, { hold: null, called: 0, raidT: 0, raidNext: 0, raided: false, reported: false });
@@ -106,16 +107,16 @@ function winLeave() {
 const _wf = new THREE.Frustum(), _wm = new THREE.Matrix4(), _wv = new THREE.Vector3(), _ws = new THREE.Sphere(new THREE.Vector3(), 1);
 function winDist(u, x, z) { const dx = x - u.x, dz = z - u.z, out = dx * u.nx + dz * u.nz, s = dx * u.X[0] + dz * u.X[1]; return out < 0.05 ? 1e9 : Math.hypot(out, Math.max(0, u.lo - s, s - u.hi)); }
 function winStep(d) {
-  if (!winOn() || !MAP || state !== 'play' || FOOT.store || !PEOPLE.ready) return;
+  if (!winOn() || !MAP || state !== 'play' || (FOOT.store && !ROOM.mallUnits) || !PEOPLE.ready) return; const M = FOOT.store && ROOM.mallUnits;          // (in a mall: its shops)
   const cx = camera.position.x, cz = camera.position.z, now = performance.now(), far = WIN_FAR[quality]; WIN.t -= d;
   if (WIN.t <= 0) {
-    WIN.t = 0.22; const L = [], high = camera.position.y > 45; camera.getWorldDirection(_wv);
-    if (!high) for (const t of tiles.values()) if (t.fronts && t.fronts.length) for (const u of winUnits(t)) {
+    WIN.t = 0.22; const L = [], high = !M && camera.position.y > 45; camera.getWorldDirection(_wv);
+    if (!high) for (const t of M ? [M] : tiles.values()) if (M || t.fronts && t.fronts.length) for (const u of M || winUnits(t)) {
       if (WIN.bad.has(u.key) || !u.b) continue; const D = winDist(u, cx, cz); if (D > far) continue; const mx = (u.lo + u.hi) / 2, ax = u.x + u.X[0] * mx - cx, az = u.z + u.X[1] * mx - cz, ahead = (ax * _wv.x + az * _wv.z) / (Math.hypot(ax, az) || 1), out = (cx - u.x) * u.nx + (cz - u.z) * u.nz;
       L.push([D * (ahead < 0.1 ? 2.2 : 1) * (1 + 0.35 * clamp(D / Math.max(out, 0.5) - 3, 0, 4)) * (WIN.live.has(u.key) ? 0.85 : 1), u]);
     }
     L.sort((p, q) => p[0] - q[0]); WIN.show = L.slice(0, WIN_MAX[quality]).map((q) => q[1]);
-    for (const u of WIN.show) { const c = WIN.live.get(u.key); if (c) c.seen = now; }
+    for (const u of WIN.show) { const c = WIN.live.get(u.key); if (c) { c.seen = now; c.u = u; } }
     // one new room at a time, and not while you're tearing past
     const want = WIN.show.find((u) => !WIN.live.has(u.key)), v = FOOT.on && FOOT.car ? Math.abs(DRIVE.v || 0) : FOOT.on ? 0 : Math.abs(S.v);
     if (want && v < 24 && !PERF.loading) { if (WIN.live.size >= WIN_MAX[quality] + 2) { const old = [...WIN.live.values()].filter((c) => !WIN.show.includes(c.u)).sort((p, q) => p.seen - q.seen)[0]; if (old) winDrop(old); } winBuild(want); }
@@ -138,7 +139,7 @@ function winPeople(d) {
   for (const f of ROOM.anim) f(d);
 }
 // a point on the street, as the room has it
-function winEye(u, box, p, out) { const dx = p.x - u.x, dz = p.z - u.z; return out.set(dx * u.X[0] + dz * u.X[1], p.y - (WIN.ground ?? 0) + STORE_Y, box.z0 - (dx * u.nx + dz * u.nz)); }
+function winEye(u, box, p, out) { const dx = p.x - u.x, dz = p.z - u.z; return out.set(dx * u.X[0] + dz * u.X[1], p.y - (u.mall ? u.y : WIN.ground ?? 0) + STORE_Y, box.z0 - (dx * u.nx + dz * u.nz)); }
 
 // ---------------------------------------------------------------- drawing them
 // just before the picture itself (core.js renderScene; the camera is already up on its hill): each room into one picture the size
@@ -159,7 +160,7 @@ function winReach(o) {          // how far a thing goes, or a whole set of copie
 }
 const _wc = new THREE.Color(), _wp = new THREE.Plane(), _wq = new THREE.Vector4(), _we = new THREE.Matrix4(), _wz = new THREE.Vector2(), _wold = new THREE.Color();
 function winFrame() {
-  const U = WIN.u; U.winN.value = 0; if (!WIN.show.length || !winOn() || camera.position.y < -400 || !MAP) return;
+  const U = WIN.u; U.winN.value = 0; if (!WIN.show.length || !winOn() || (camera.position.y < -400) !== !!ROOM.mallUnits || !MAP) return; const mall = ROOM.mallUnits; if (mall) for (const u of mall) u.pane.uniforms.lk.value = 0;
   camera.updateMatrixWorld(); _wf.setFromProjectionMatrix(_wm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const L = []; for (const u of WIN.show) {
     const c = WIN.live.get(u.key); if (!c) continue; const D = winDist(u, camera.position.x, camera.position.z); if (D > WIN_FAR[quality] + 8) continue;
@@ -193,9 +194,9 @@ function winFrame() {
       scene.children = lights.concat(ROOM.g, ROOM.people.map((p) => p.g)); RM.probe.value.set((b.x0 + b.x1) / 2, STORE_Y + 1.6, (b.z0 + b.z1) / 2 - 0.6); roomOn(); LIGHT.day = 0; SRF.day.value = 0;
       const lite = []; if (D > 5) for (const o of ROOM.g.children) if (o.userData.lite) { o.geometry = o.userData.lite[1]; lite.push(o); }          // (from out here the goods can be plainer)
       st.setTest(true); st.setFunc(514, n, 255); st.setOp(7680, 7680, 7680); st.setLocked(true);
-      try { R.render(scene, C); } finally { for (const o of gone) o.visible = true; for (const o of lite) o.geometry = o.userData.lite[0]; st.setLocked(false); st.setTest(false); scene.children = kids; roomAfter(); LIGHT.day = day; SRF.day.value = day; }
+      try { if (mall) noShade(() => R.render(scene, C)); else R.render(scene, C); } finally { for (const o of gone) o.visible = true; for (const o of lite) o.geometry = o.userData.lite[0]; st.setLocked(false); st.setTest(false); scene.children = kids; roomAfter(); LIGHT.day = day; SRF.day.value = day; }
       // (it comes up once everything in it has its shader)
-      const ready = R.waiting === waiting; R.waiting = waiting; if (ready || c.late > 4) c.k = Math.min(1, (c.k || 0) + dt * 2.5); else c.late = (c.late || 0) + dt;
+      const ready = R.waiting === waiting; R.waiting = waiting; if (ready || c.late > 4) c.k = Math.min(1, (c.k || 0) + dt * 2.5); else c.late = (c.late || 0) + dt; if (u.pane) u.pane.uniforms.lk.value = c.k;
       U.winA.value[n - 1].set(u.x, u.z, u.nx, u.nz); U.winB.value[n - 1].set(u.lo, u.hi, c.k, 0); if (u.top === undefined) { const at = (s) => GH(u.x + u.X[0] * s, u.z + u.X[1] * s) + 4.16; u.top = [at(u.lo), at(u.hi)]; } U.winC.value[n - 1].set(...u.top);
     }
   } finally {

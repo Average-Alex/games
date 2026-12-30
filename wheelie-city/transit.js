@@ -106,7 +106,8 @@ function nextStation(t) {
   return t.dir > 0 ? st.find((s) => stopAt(t, s) > t.s + 1) : [...st].reverse().find((s) => stopAt(t, s) < t.s - 1);
 }
 function updateTrains(d) {
-  if (!MAP || !MAP.lines.length) return;
+  if (!MAP || !MAP.lines.length) { TRK.on = TRK.hid = false; return; }
+  trackStep(d);          // (are you on the rails yourself? tracks.js)
   const L = LIVERY[cityKey] || LIVERY.van;
   // keep a train running on each line that passes near you
   for (const ln of MAP.lines) {
@@ -124,7 +125,10 @@ function updateTrains(d) {
     if (!t.on) continue;
     const ln = MAP.lines[t.line];
     if (!t.mine && Math.hypot(t.x - S.x, t.z - S.z) > 1100) { t.on = false; t.g.visible = false; continue; }
+    // somebody on the line: it sounds its horn and brakes, and once it has stopped it backs away. Right behind it, it gets going
+    const gap = t.mine ? null : trackAhead(t);
     if (t.dwell > 0) {
+      if (gap !== null && gap < 40 && gap > -150) t.dwell = Math.min(t.dwell, 0.5);
       t.stopT = (t.stopT || 0) + d;
       if (!t.hold) { t.dwell -= d; if (t.dwell <= 0) t.nextSt = null; }
       updateDoors(t, d); placeTrain(t); continue;
@@ -140,20 +144,19 @@ function updateTrains(d) {
       target = Math.min(target, Math.sqrt(2 * 1.1 * Math.max(0, rem - 1)) + 0.3);
       if (rem < 1.2) { t.s = stopAt(t, ns); t.v = 0; t.dwell = t.mine ? 9 : 12; t.atSt = ns; t.nextSt = null; placeTrain(t); continue; }
     }
+    const blocked = gap !== null && gap > 0 && gap < 170;
+    if (blocked) {
+      target = Math.min(target, Math.sqrt(2 * 2.6 * Math.max(0, gap - CAR_LEN / 2 - 9))); if (TRK.hornT <= 0 && gap < 130) { TRK.hornT = 2.6; sfx.horn({ x: t.x, z: t.z }); }
+      t.waitT = t.v < 0.6 && gap < 50 ? (t.waitT || 0) + d : 0; if (t.waitT > 1.2) { backTrain(t); continue; }
+    }
     // end of the line: reverse
     if (!ns && ((t.dir > 0 && t.s > ln.len - 30) || (t.dir < 0 && t.s < 30))) { t.dir = -t.dir; t.v = 0; t.dwell = 8; t.nextSt = null; t.atSt = null; }
-    t.v += clamp(target - t.v, -1.4 * d, 1.0 * d);
+    t.v += clamp(target - t.v, (blocked ? -3.4 : -1.4) * d, 1.0 * d);
     t.s = clamp(t.s + t.v * t.dir * d, 0, ln.len);
     t.atSt = null;
     updateDoors(t, d);
     placeTrain(t);
-    // a train will flatten you: at a level crossing, or up on its own tracks
-    if (!S.riding && !S.crashed && !FOOT.on && t.h > -0.6 && t.v > 2 && (S.y || 0) > t.h - 1.2 && (S.y || 0) < t.h + 3.4) {      // (a big enough jump clears it)
-      for (const cg of t.cars) {
-        const dx = S.x - cg.position.x, dz = S.z - cg.position.z, a = cg.rotation.y, lx = dx * Math.cos(a) - dz * Math.sin(a), lz = dx * Math.sin(a) + dz * Math.cos(a);
-        if (Math.abs(lx) < 1.6 && Math.abs(lz) < CAR_LEN / 2) { crash('Hit by a train', 'car', null, t.v + S.v); break; }
-      }
-    }
+    trainHitsYou(t);          // at a level crossing, or up on its own tracks, on a bike or in a car (tracks.js)
   }
 }
 
@@ -293,6 +296,8 @@ function buildStationHall(st, g, disp, lineObs) {
   const tex = shopSignTexture(`${TRANSIT[cityKey] || 'Transit'} · ${st.name}`, '#0d3b8c'), sm = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(HALL_V1 - HALL_V0 + 0.6, 0.38), sm);
   sign.position.set(-(HALL_V0 + HALL_V1) / 2, 3.2, h0 - su * 1.07); sign.rotation.y = su > 0 ? Math.PI : 0; grp.add(sign); disp.push(tex, sm, sign.geometry);
+
+  stationPylon(F, grp, h0, su);          // (tracks.js)
 
   // the platform itself: a screen along its back edge (glass up top, a tiled wall underground) with the station's name
   // on it every 18 m, strip lights overhead, and benches

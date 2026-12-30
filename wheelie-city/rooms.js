@@ -217,7 +217,7 @@ function streetView(x0, x1, z0, H) {
   const m = new THREE.MeshBasicMaterial({ color: ok ? new THREE.Color(1, 1, 1).multiplyScalar(composer ? 1.5 : 1) : L > 0.5 ? '#101620' : '#a8b8c4', map: ok ? RM.view.texture : null, side: THREE.DoubleSide, toneMapped: false, fog: false }); ROOM.disp.push(m);
   const geo = new THREE.CylinderGeometry(r, r, 8.4, 32, 1, true, Math.PI - w / 2, w), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); const me = roomAdd(geo, m, 0, 2.3, z0 + 3.4); me.frustumCulled = false; me.userData.sign = true;   // (from outside in, the picture reads the right way round)
   // daylight comes in with it
-  const day = (1 - L) * (1 - 0.6 * Math.max(WX.cloud * 0.5, WX.rain)); ROOM.view = { m, lamps: [] }; for (const x of [(x0 - 1.4) / 2, (x1 + 1.4) / 2]) { rmLamp(x, 1.9, z0 - 0.9, '#dfeaff', 9 * day, true); ROOM.view.lamps.push(RM.lamps[RM.lamps.length - 1]); if (day <= 0.05) RM.lamps.pop(); }
+  const day = (1 - L) * (1 - 0.6 * Math.max(WX.cloud * 0.5, WX.rain)); const pane = roomAdd(new THREE.PlaneGeometry(x1 - x0 + 1, 3.3), outMat(), (x0 + x1) / 2, 1.65, z0 - 0.07); pane.visible = false; ROOM.view = { m, me, pane, lamps: [] };          // (pane: the live view, outlook.js) for (const x of [(x0 - 1.4) / 2, (x1 + 1.4) / 2]) { rmLamp(x, 1.9, z0 - 0.9, '#dfeaff', 9 * day, true); ROOM.view.lamps.push(RM.lamps[RM.lamps.length - 1]); if (day <= 0.05) RM.lamps.pop(); }
 }
 
 // ---------------------------------------------------------------- once it's furnished: shade under things, wear where people walk

@@ -62,7 +62,7 @@ function stock() {
       const src = G[sh], g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, src.attributes[k]);
       const n = A.length, c = new Float32Array(n * 4), t = new Float32Array(n * 3), im = new THREE.InstancedMesh(g, mat, n);
       A.forEach((a, i) => { im.setMatrixAt(i, _pm.compose(_pp.set(a[0], a[1], a[2]), _pq.setFromEuler(_pe.set(a[14], a[6], a[15], 'YXZ')), _ps.set(a[3], a[4], a[5]))); c.set([a[7], a[8], a[9], a[10]], i * 4); t.set([a[11], a[12], a[13]], i * 3); });
-      g.setAttribute('iC', new THREE.InstancedBufferAttribute(c, 4)); g.setAttribute('iT', new THREE.InstancedBufferAttribute(t, 3)); im.frustumCulled = false; im.castShadow = im.receiveShadow = true; ROOM.g.add(im); ROOM.disp.push(g);
+      g.setAttribute('iC', new THREE.InstancedBufferAttribute(c, 4)); g.setAttribute('iT', new THREE.InstancedBufferAttribute(t, 3)); im.frustumCulled = false; im.castShadow = im.receiveShadow = true; if (ROOM.g.scale.x < 0) rightWay(im); ROOM.g.add(im); ROOM.disp.push(g);
       if (G[sh + 'L']) { const l = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) l.setAttribute(k, G[sh + 'L'].attributes[k]); l.setAttribute('iC', g.attributes.iC); l.setAttribute('iT', g.attributes.iT); im.userData.lite = [g, l]; ROOM.disp.push(l); }
     }
   };

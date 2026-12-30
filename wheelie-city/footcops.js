@@ -157,7 +157,7 @@ function updateFootCops(d) {
       if (p.leaveT > (p.inRoom ? 3 : 12)) { removeFootCop(p); continue; }
     } else {
       p.leaveT = 0;
-      if (dist < 60) unseenT = 0;                 // they've got eyes on you: the wanted level won't cool off
+      if (dist < 60 && !TRK.hid) unseenT = 0;                 // they've got eyes on you: the wanted level won't cool off
       const shooting = st >= 3 || p.hostile, sees = dist < 45 && fcopSees(p, tx, tz);
       if (shooting) {
         // hold a firing distance and shoot
@@ -195,7 +195,7 @@ function updateFootCops(d) {
     m.mixer.update(d);
   }
   // being cuffed: a couple of seconds next to an officer, unless you sprint off or knock them down
-  if (arresting && FOOT.v < 4.5 && FOOT.downT <= 0) {
+  if (arresting && !TRK.hid && FOOT.v < 4.5 && FOOT.downT <= 0) {
     FOOT.cuffT = (FOOT.cuffT || 0) + d;
     if (performance.now() - fcopArrestSaid > 4000) { fcopArrestSaid = performance.now(); say(arresting.p, pick(Math.random, FCOP_LINES.arrest), false); popup('Getting arrested: sprint away (Shift) or fight', 'cop'); }
     if (FOOT.cuffT > 2.4) { FOOT.cuffT = 0; clearFootCops(); busted(); }

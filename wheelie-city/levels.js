@@ -257,19 +257,21 @@ function buildMall(b) {
   const shops = []; for (let i = 0; i < 16; i++) { const f = fill[i % fill.length]; shops.push(real[i] || { name: f[0], kind: f[1] }); }
   let i = 0;
   for (const side of [-1, 1]) for (const z of [1.5, 9, 16.5, 24]) {
-    const sh = shops[i], si = i++, wx = side * (x1 - 0.04), col = lvPick(r, ['#ffd24a', '#ff3d7f', '#3de0ff', '#3dff8a', '#ffffff', '#ff8a3a']);
+    const sh = shops[i], si = i++, wx = side * (x1 - 0.04),
+      // (each front has its real shop behind it: windows.js)
+      front = (s, pane, y, n) => { const L = ROOM.mallUnits || (ROOM.mallUnits = []), key = `mall${b.bi}|${n}`; let u = L.find((q) => q.key === key); if (!u) L.push(u = { key, mall: true, b: { type: 'store', name: s.name, kind: s.kind, bi: s.bi }, bi: s.bi, x: wx, z, nx: -side, nz: 0, X: [0, -side], lo: -2.8, hi: 2.8, y: STORE_Y + y, pane }); return u; }, col = lvPick(r, ['#ffd24a', '#ff3d7f', '#3de0ff', '#3dff8a', '#ffffff', '#ff8a3a']);
     // a lit shop interior behind glass, its sign over the front
-    roomAdd(new THREE.PlaneGeometry(5.6, 3.1), shopPane(5.6, 3.1, shopRoomOf(sh.kind, si)), wx, 1.65, z).rotation.y = -side * Math.PI / 2; inGroup(wx, 0, z, -side * Math.PI / 2, (P) => { const D = P(si % 3 === 1 ? 'walnut' : 'dark'); D.box(5.9, 0.1, 0.14, 0, 0.05, 0.05); D.box(5.9, 0.9, 0.16, 0, 3.66, 0.06); for (const q of [-2.88, -1.0, 1.0, 2.88]) D.box(0.09, 3.2, 0.12, q, 1.6, 0.05); D.box(5.8, 0.05, 0.1, 0, 2.42, 0.05); for (const q of [-0.12, 0.12]) P('steel').cyl(0.012, 0.012, 0.5, q, 1.1, 0.13); });
+    const pane0 = shopPane(5.6, 3.1, shopRoomOf(sh.kind, si)); roomAdd(new THREE.PlaneGeometry(5.6, 3.1), pane0, wx, 1.65, z).rotation.y = -side * Math.PI / 2; inGroup(wx, 0, z, -side * Math.PI / 2, (P) => { const D = P(si % 3 === 1 ? 'walnut' : 'dark'); D.box(5.9, 0.1, 0.14, 0, 0.05, 0.05); D.box(5.9, 0.9, 0.16, 0, 3.66, 0.06); for (const q of [-2.88, -1.0, 1.0, 2.88]) D.box(0.09, 3.2, 0.12, q, 1.6, 0.05); D.box(5.8, 0.05, 0.1, 0, 2.42, 0.05); for (const q of [-0.12, 0.12]) P('steel').cyl(0.012, 0.012, 0.5, q, 1.1, 0.13); });
     const gl = new THREE.MeshBasicMaterial({ color: '#cfe4ee', transparent: true, opacity: 0.18 }); ROOM.disp.push(gl);
     roomAdd(new THREE.PlaneGeometry(5.6, 3.1), gl, wx - side * 0.05, 1.65, z).rotation.y = -side * Math.PI / 2;
     ixSign([sh.name], 4.6, 0.7, '#14151a', col, wx - side * 0.16, 3.66, z, -side * Math.PI / 2);
     // and another one upstairs
-    const up = shops[si + 8], c2 = lvPick(r, ['#ffd24a', '#ff3d7f', '#3de0ff', '#3dff8a', '#ffffff', '#ff8a3a']); roomAdd(new THREE.PlaneGeometry(5.6, 3.1), shopPane(5.6, 3.1, shopRoomOf(up.kind, si + 5)), wx, 6.45, z).rotation.y = -side * Math.PI / 2;
+    const up = shops[si + 8], c2 = lvPick(r, ['#ffd24a', '#ff3d7f', '#3de0ff', '#3dff8a', '#ffffff', '#ff8a3a']); const pane1 = shopPane(5.6, 3.1, shopRoomOf(up.kind, si + 5)); roomAdd(new THREE.PlaneGeometry(5.6, 3.1), pane1, wx, 6.45, z).rotation.y = -side * Math.PI / 2;
     inGroup(wx, 4.775, z, -side * Math.PI / 2, (P) => { const D = P(si % 3 ? 'dark' : 'walnut'); D.box(5.9, 0.1, 0.14, 0, 0.05, 0.05); D.box(5.9, 0.7, 0.16, 0, 3.58, 0.06); for (const q of [-2.88, -1.0, 1.0, 2.88]) D.box(0.09, 3.2, 0.12, q, 1.6, 0.05); });
     ixSign([up.name], 4.2, 0.6, '#14151a', c2, wx - side * 0.16, 8.36, z, -side * Math.PI / 2);
-    const upShop = { name: up.name, kind: up.kind, bi: (b.bi * 31 + (si + 8) * 7) % 1e7 }; addSpot(side * (x1 - 1.4), z, `Enter ${up.name}`, () => enterMallShop(b, upShop, side, z, rise), null, rise);
+    const upShop = { name: up.name, kind: up.kind, bi: (b.bi * 31 + (si + 8) * 7) % 1e7 }; addSpot(side * (x1 - 1.4), z, `Enter ${up.name}`, () => enterMallShop(b, front(upShop, pane1, rise, si + 8), side, z, rise), null, rise); front(upShop, pane1, rise, si + 8);
     const shop = { name: sh.name, kind: sh.kind, bi: (b.bi * 31 + si * 7) % 1e7 };
-    addSpot(side * (x1 - 1.4), z, `Enter ${sh.name}`, () => enterMallShop(b, shop, side, z));
+    addSpot(side * (x1 - 1.4), z, `Enter ${sh.name}`, () => enterMallShop(b, front(shop, pane0, 0, si), side, z)); front(shop, pane0, 0, si);
   }
   ixSign([b.name], 7, 1.1, '#14151a', '#f2efe6', 0, 6.4, z1 - 0.03);
   // shoppers about, a security guard by the doors
@@ -282,8 +284,9 @@ function buildMall(b) {
   const g = addRoomPerson(7300 + b.bi, 4, -3.4, Math.PI * 0.85, 'guard'); g.hp = 140; ixArmGuard(g);
   void x0;
 }
-function enterMallShop(b, shop, side, z, y = 0) {
-  const back = () => goLevel(() => buildMall(b), { x: side * 12.6, y, z, yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2 });
-  goLevel(() => { buildStoreRoom(shop); sfx.ding && sfx.ding(); ROOM.lv = 'm' + shop.bi; if (mulberry(shop.bi)() < 0.5) mirrorRoom(); }, null, back);
-  popup(`${shop.name} · walk out the door to go back to the mall`, '');
+function enterMallShop(b, u, side, z, y = 0) {
+  const at = { x: side * 12.6, y, z, yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2 };
+  const back = () => { if (mallShopOut(u)) { Object.assign(FOOT, { x: at.x, z: at.z, yaw: at.yaw, camYaw: at.yaw, ry: y }); } else goLevel(() => buildMall(b), at); };
+  mallShopIn(u); goLevel(() => { mallShopBuild(u); ROOM.lv = 'm' + u.bi; }, null, back); sfx.ding && sfx.ding();
+  popup(`${u.b.name} · walk out the door to go back to the mall`, '');
 }

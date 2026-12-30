@@ -73,6 +73,7 @@ function leaveCar() {
   const lx = Math.cos(u.yaw), lz = -Math.sin(u.yaw);
   let x = u.x + lx * 1.6, z = u.z + lz * 1.6;
   if (buildingAt(x, z, 0.3) >= 0) { x = u.x - lx * 1.6; z = u.z - lz * 1.6; }
+  if (u.vb && trackOn(u.x, u.z, carUp(u)) > 1) { const k = (u.T.L || 4.4) / 2 + 0.7; x = u.x - Math.sin(u.yaw) * k; z = u.z - Math.cos(u.yaw) * k; }          // (up on the railway there's only the track to stand on: behind it)
   u.player = false; u.parked = true; u.v = 0; u.carHp = DRIVE.hp;
   F.car = null; speedo.hidden = true; F.vb = null; F.y = Math.max(0, u.g.position.y - 0.05); F.x = x; F.z = z; F.yaw = u.yaw; F.camYaw = u.yaw;
   F.fig.g.visible = true; personPlay(F.fig, 'Idle_Loop', 0.2);
@@ -83,7 +84,7 @@ function carCorners(u, x, z, yaw) {
   const hw = (u.T.W || 1.9) / 2 - 0.05, hl = (u.T.L || 4.4) / 2 - 0.05, s = Math.sin(yaw), c = Math.cos(yaw);
   return [[hl, 0], [hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [0, hw], [0, -hw]].map(([f, l]) => [x + s * f + c * l, z + c * f - s * l]);
 }
-function carBlocked(u, x, z, yaw, h = 0) { return carCorners(u, x, z, yaw).some(([px, pz]) => !!hitAtH(px, pz, 0.05, h) || (h < 0.5 && landAt(px, pz) === 1 && !roadQuery(px, pz, 8).in)); }
+function carBlocked(u, x, z, yaw, h = 0) { if (trackOn(x, z, h)) return false; return carCorners(u, x, z, yaw).some(([px, pz]) => !!hitAtH(px, pz, 0.05, h) || (h < 0.5 && landAt(px, pz) === 1 && !roadQuery(px, pz, 8).in)); }
 function driveStep(d) {
   const F = FOOT, u = F.car, D = DRIVE, T = u.T;
   F.fire = false;
@@ -102,7 +103,7 @@ function driveStep(d) {
   if (hb) a -= Math.sign(D.v) * 7;
   a -= D.v * Math.abs(D.v) * 0.0025 + Math.sign(D.v) * 0.4;
   // the hill: it rolls away if you let it (Space, the handbrake, holds it). In the air the engine and brakes do nothing
-  const inAir = !!(u.vb && u.vb.air), upH = u.vb ? u.vb.Y - GH(u.x, u.z) : 0, hillA = 9.8 * Math.sin(upH > 1.8 ? 0 : carLie(u.x, u.z, D.yaw, T, _lie).p);
+  const inAir = !!(u.vb && u.vb.air), upH = u.vb ? u.vb.Y - GH(u.x, u.z) : 0, trS = u.vb && !rampFind(u.x, u.z) ? trackSlope(u.x, u.z, Math.sin(D.yaw), Math.cos(D.yaw), upH) : null, hillA = 9.8 * Math.sin(trS !== null ? Math.atan(trS) : upH > 1.8 ? 0 : carLie(u.x, u.z, D.yaw, T, _lie).p);
   if (inAir) a = -D.v * Math.abs(D.v) * 0.0025;
   else if (!hb && (gas || brake || Math.abs(D.v) > 0.5 || Math.abs(hillA) > 0.55)) a -= hillA;
   D.v += a * d; if (Math.abs(D.v) < 0.05 && !gas && !brake && (hb || Math.abs(hillA) <= 0.55)) D.v = 0;
@@ -121,8 +122,10 @@ function driveStep(d) {
   let yawRate = D.v * Math.tan(D.steer) / (T.wb || 2.7);
   if (inAir) yawRate *= 0.12;
   if (hb && !inAir && Math.abs(D.v) > 6) { yawRate *= 1.6; S.skid = 0.35; } else S.skid = !inAir && Math.abs(yawRate * D.v) > 12 ? 0.25 : 0; D.slip = S.skid;          // (foot.js clears S.skid)
-  const nyaw = D.yaw - yawRate * d;
-  const nx = u.x + Math.sin(nyaw) * D.v * d, nz = u.z + Math.cos(nyaw) * D.v * d;
+  let nyaw = D.yaw - yawRate * d;
+  let nx = u.x + Math.sin(nyaw) * D.v * d, nz = u.z + Math.cos(nyaw) * D.v * d;
+  // up on the railway: its parapets keep you on it (tracks.js)
+  if (trS !== null && !inAir) { const hd = D.v < 0 ? nyaw + Math.PI : nyaw, tk = trackKeep(nx, nz, hd, upH, (T.W || 1.9) / 2); if (tk) { nx += tk.dx; nz += tk.dz; if (tk.into > 0) { nyaw += wrapPi(tk.to - hd) * Math.min(1, d * 7); D.v *= 1 - Math.min(0.5, tk.into * d * 2.5); if (tk.into > 0.2 && Math.abs(D.v) > 5) { spawnSparks(nx, upH + 0.5, nz, Math.sin(nyaw) * D.v * 0.4, Math.cos(nyaw) * D.v * 0.4, 2); if (tk.into > 0.35 && (D.scrT || 0) < performance.now()) { D.scrT = performance.now() + 400; sfx.metal(0.25); } } } } }
   // the back or side of a ramp is a wall too
   const stepUp = !inAir && GH(nx, nz) + RH(nx, nz) - (u.vb ? u.vb.Y : 1e9) > 0.6 + Math.abs(D.v) * d * 1.6;
   if (stepUp || carBlocked(u, nx, nz, nyaw, upH)) {

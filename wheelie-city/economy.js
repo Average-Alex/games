@@ -111,6 +111,7 @@ function openPhone() {
   app(ic('heli'), '#46606e', 'Aircraft', airShopApp);
   app(ic('key'), '#55505f', 'My stuff', myStuffApp);
   app(ic('plane'), '#3f6f7c', 'Fly to…', travelApp);
+  app(ic('train'), '#2f57a8', TRANSIT[cityKey] || 'Trains', tracksApp);
   app(ic('map'), '#55614a', 'Map', () => { closeStoreMenu(); toggleMap(); });
   phoneBtn('Close', PAD.on ? 'B' : 'T', { fn: closeStoreMenu });
 }

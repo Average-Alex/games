@@ -143,11 +143,12 @@ function transitPersonDrop(g) { riders3.delete(g); const m = g.userData.m; if (!
 
 // ---------------------------------------------------------------- the guideway: a concrete girder on shaped piers
 // one length of it, from (x0, z0) at deck height a0 to (x1, z1) at a1; (nx, nz) is across
-function guideway(rail, track, x0, z0, x1, z1, nx, nz, a0, a1) {
+// (open: the side, 1 or -1, whose parapet is left out where a ramp joins: tracks.js)
+function guideway(rail, track, x0, z0, x1, z1, nx, nz, a0, a1, open = 0) {
   { const l = Math.hypot(x1 - x0, z1 - z0) || 1, e = 0.09, ex = (x1 - x0) / l * e, ez = (z1 - z0) / l * e; x0 -= ex; z0 -= ez; x1 += ex; z1 += ez; }   // (lengths overlap a touch, or daylight shows at the joints on a bend)
-  const G = [[1.0, -1.7], [1.18, -0.62], [1.86, -0.34], [1.95, -0.24], [1.95, 0.5], [1.92, 0.55], [1.72, 0.55], [1.7, 0.5], [1.7, 0.03]], quad = (gb, a, b, c0, c1) => {
-    const ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey) || 1; for (const s of [-1, 1]) { const ox = nx * s, oz = nz * s, n = [ox * ey / l, -ex / l, oz * ey / l], v = (p, e, c) => gb.v((e ? x1 : x0) + ox * p[0], (e ? a1 : a0) + p[1], (e ? z1 : z0) + oz * p[0], n[0], n[1], n[2], c); v(a, 0, c0); v(b, 0, c1); v(b, 1, c1); v(a, 0, c0); v(b, 1, c1); v(a, 1, c0); } };
-  for (let i = 0; i + 1 < G.length; i++) quad(rail, G[i], G[i + 1]); quad(rail, [0, -1.7], [1.0, -1.7]);
+  const G = [[1.0, -1.7], [1.18, -0.62], [1.86, -0.34], [1.95, -0.24], [1.95, 0.5], [1.92, 0.55], [1.72, 0.55], [1.7, 0.5], [1.7, 0.03]], quad = (gb, a, b, c0, c1, only) => {
+    const ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey) || 1; for (const s of [-1, 1]) { if (only && s !== only) continue; const ox = nx * s, oz = nz * s, n = [ox * ey / l, -ex / l, oz * ey / l], v = (p, e, c) => gb.v((e ? x1 : x0) + ox * p[0], (e ? a1 : a0) + p[1], (e ? z1 : z0) + oz * p[0], n[0], n[1], n[2], c); v(a, 0, c0); v(b, 0, c1); v(b, 1, c1); v(a, 0, c0); v(b, 1, c1); v(a, 1, c0); } };
+  for (let i = 0; i + 1 < G.length; i++) quad(rail, G[i], G[i + 1], undefined, undefined, open && i > 2 ? -open : 0); if (open) { quad(rail, [1.95, -0.24], [1.95, 0.03], undefined, undefined, open); quad(rail, [1.95, 0.03], [1.45, 0.03], undefined, undefined, open); } quad(rail, [0, -1.7], [1.0, -1.7]);
   // rails standing on their pads, the power rail along one side, a cable tray along the other
   const steel = GW.steel, rust = GW.rust, run = (x, w, y, h, top, side) => { for (const s of [-1, 1]) { const v = (o, yy, e, nn, c) => track.v((e ? x1 : x0) + nx * (x + o), (e ? a1 : a0) + yy, (e ? z1 : z0) + nz * (x + o), ...nn, c), q = [[s * w, y, 0], [s * w, y + h, 0], [s * w, y + h, 1], [s * w, y, 0], [s * w, y + h, 1], [s * w, y, 1]]; for (const [o, yy, e] of q) v(o, yy, e, [nx * s, 0, nz * s], side); } for (const [o, e] of [[-w, 0], [w, 0], [w, 1], [-w, 0], [w, 1], [-w, 1]]) track.v((e ? x1 : x0) + nx * (x + o), (e ? a1 : a0) + y + h, (e ? z1 : z0) + nz * (x + o), 0, 1, 0, top); };
   for (const s of [-1, 1]) { run(s * 0.72, 0.17, 0.03, 0.07, GW.pad, GW.pad); run(s * 0.72, 0.036, 0.1, 0.07, steel, rust); } run(0, 0.14, 0.03, 0.05, GW.alu, GW.rust); run(-1.36, 0.05, 0.03, 0.26, GW.cover, GW.cover); run(1.42, 0.13, 0.03, 0.14, GW.tray, GW.tray);

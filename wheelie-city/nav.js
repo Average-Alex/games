@@ -426,7 +426,8 @@ function drawBigMap() {
     g.lineWidth = 3; g.strokeStyle = 'rgba(43,107,255,.85)';
     for (const ln of MAP.lines) { g.beginPath(); for (let i = 0; i < ln.xs.length; i += 2) { const [x, y] = bmToScreen(ln.xs[i], ln.zs[i]); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); }
     g.fillStyle = '#fff'; g.strokeStyle = '#2b6bff';
-    for (const ln of MAP.lines) for (const st of ln.stations) { const [x, y] = bmToScreen(st.x, st.z); g.beginPath(); g.arc(x, y, 3.5, 0, TAU); g.fill(); g.stroke(); }
+    for (const ln of MAP.lines) for (const st of ln.stations) { const [x, y] = bmToScreen(st.px, st.pz); stationBlip(g, x, y, 6); }
+    for (const r of MAP.allRamps || []) { const [x, y] = bmToScreen(r.x, r.z); trackRampBlip(g, x, y, 5); }
   }
   drawLandmarks(g);
   const fl = Math.floor(performance.now() / 250) % 2;
@@ -491,9 +492,9 @@ $('#navMe').addEventListener('click', () => { bmCenterOn(S.x, S.z, 3000); });
 
 // Search: cities, neighbourhoods, stations, landmarks, schools, malls, stores and streets, with a ranked type-ahead list
 const KIND_LABEL = { city: 'City', neighbourhood: 'Neighbourhood', suburb: 'Neighbourhood', quarter: 'Neighbourhood', borough: 'Borough', village: 'Neighbourhood',
-  station: 'Station', street: 'Street', building: 'Building', school: 'School', college: 'College', university: 'University', hospital: 'Hospital', mall: 'Mall',
+  station: 'Station', track: 'Way up to the tracks', street: 'Street', building: 'Building', school: 'School', college: 'College', university: 'University', hospital: 'Hospital', mall: 'Mall',
   stadium: 'Stadium', museum: 'Museum', attraction: 'Attraction', landmark: 'Landmark', park: 'Park', library: 'Library', theatre: 'Theatre', casino: 'Casino' };
-const KIND_RANK = { city: 0, station: 1, mall: 1, stadium: 1, landmark: 1, attraction: 1, museum: 1, school: 2, college: 2, university: 2, hospital: 2, park: 2, neighbourhood: 2, suburb: 2, quarter: 2, borough: 2, building: 3, street: 3 };
+const KIND_RANK = { city: 0, station: 1, track: 2, mall: 1, stadium: 1, landmark: 1, attraction: 1, museum: 1, school: 2, college: 2, university: 2, hospital: 2, park: 2, neighbourhood: 2, suburb: 2, quarter: 2, borough: 2, building: 3, street: 3 };
 function buildNavIndex() {
   const m = MAP, list = [], seen = new Set();
   const add = (name, kind, x, z, extra) => {
@@ -509,6 +510,7 @@ function buildNavIndex() {
   for (const p of m.places) add(p[0], p[1], p[2], p[3]);
   for (const l of cityLandmarks()) add(l.name, l.kind === 'area' ? 'neighbourhood' : l.kind === 'campus' ? 'university' : l.kind === 'beach' || l.kind === 'airport' ? 'landmark' : l.kind, l.x, l.z);
   for (const ln of m.lines) for (const st of ln.stations) add(st.name, 'station', st.x, st.z);
+  for (const r of m.allRamps || []) add(r.name, 'track', r.x, r.z);
   for (const [nm, kind, x, z] of m.pois) add(nm, kind, x, z);
   for (let b = 0; b < m.B; b++) if (m.bName[b]) { const bb = b * 4; add(m.names[m.bName[b]], 'building', (m.bBox[bb] + m.bBox[bb + 2]) / 2, (m.bBox[bb + 1] + m.bBox[bb + 3]) / 2); }
   for (const [nm, kind, x, z] of m.shops) add(nm, kind, x, z, { shop: true });

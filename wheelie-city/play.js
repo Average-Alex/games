@@ -388,8 +388,8 @@ function step(d) {
   S.onRoad = q.in; S.roadE = q.e;
   const lc = landAt(S.x, S.z);
   S.surface = q.in ? (RC[MAP.eCls[q.e]].path ? 'pave' : 'road') : lc === 1 ? 'water' : (lc === 2 || lc === 3 || lc === 6) ? 'grass' : lc === 4 ? 'sand' : 'pave';
-  const high = S.vb.Y - GH(S.x, S.z) > 1.9;           // (up on a roof, a ramp or the railway: the street's rules don't apply)
-  if (high && S.surface === 'water') S.surface = 'pave';
+  const high = S.vb.Y - GH(S.x, S.z) > 1.9 || trackOn(S.x, S.z, S.vb.Y - GH(S.x, S.z)) > 0;           // (up on a roof, a ramp or the railway: the street's rules don't apply)
+  if (high && S.surface !== 'road') S.surface = 'pave';
   if (S.surface === 'water' && S.v > 0.5) { crash('Into the water', 'water'); return; }
   const sf = SURF[S.surface] || SURF.pave;
   const wet = (S.surface === 'road' || S.surface === 'pave') ? 1 - 0.22 * WX.wet : 1;
@@ -501,7 +501,7 @@ function step(d) {
 
   // Buildings, poles, trees, signals: a slow bump just stops you; anything faster is a crash
   S.spawnGrace = Math.max(0, (S.spawnGrace || 0) - d);
-  let hit = high ? hitAtH(S.x + fx * B.L, S.z + fz * B.L, 0.25, S.vb.Y - GH(S.x, S.z)) || hitAtH(S.x, S.z, 0.2, S.vb.Y - GH(S.x, S.z)) : hitAt(S.x + fx * B.L, S.z + fz * B.L, 0.25) || hitAt(S.x, S.z, 0.2);
+  let hit = high && trackOn(S.x, S.z, S.vb.Y - GH(S.x, S.z)) ? null : high || trackWall(S.x + fx * B.L, S.z + fz * B.L, S.vb.Y - GH(S.x, S.z)) ? hitAtH(S.x + fx * B.L, S.z + fz * B.L, 0.25, S.vb.Y - GH(S.x, S.z)) || hitAtH(S.x, S.z, 0.2, S.vb.Y - GH(S.x, S.z)) : hitAt(S.x + fx * B.L, S.z + fz * B.L, 0.25) || hitAt(S.x, S.z, 0.2);
   if (hit === 'Hit a wall' && S.y > 1.8 && solidBuildingAt(S.x + fx * B.L, S.z + fz * B.L, 0) >= 0) hit = null;          // (riding on its roof)
   if (hit && S.spawnGrace > 0 && hit !== 'Hit a wall') hit = null;   // just respawned: ride out of anything you landed on
   if (hit) {
@@ -572,7 +572,7 @@ function step(d) {
   const onWalk = !high && !S.onRoad && q.e >= 0 && q.d < q.hw + 2.8 && RC[MAP.eCls[q.e]].walk;
   // wheelies are the game: they only count if a cop is right there watching, and slowly
   if (W.active && copNear(35)) addHeat((anyTrick ? 0.12 : 0.05) * d);
-  if (q.e >= 0 && RC[MAP.eCls[q.e]].v && S.v > RC[MAP.eCls[q.e]].v * 1.4 + 5) offense(0.07 * d);
+  if (!high && q.e >= 0 && RC[MAP.eCls[q.e]].v && S.v > RC[MAP.eCls[q.e]].v * 1.4 + 5) offense(0.07 * d);
   if (onWalk && S.v > 6) offense(0.05 * d);
   if ((S.surface === 'grass') && S.v > 6) offense(0.03 * d);
 
@@ -846,9 +846,9 @@ function updatePursuit(d, st) {
   if (PURSUIT.phase === 'pullover') {
     if (st >= 2) { PURSUIT.phase = 'pursuit'; return; }
     if (!lead) return;
-    if (dist < 120) heat = Math.max(heat, 1.05);         // it doesn't fade while they're right behind you
+    if (dist < 120 && !TRK.hid) heat = Math.max(heat, 1.05);         // it doesn't fade while they're right behind you
     if (PURSUIT.sayCd <= 0 && dist < 70) { say(lead, pick(Math.random, MEGA_PULL), false); sfx.whoop(lead); PURSUIT.sayCd = 4.5; }
-    if (S.v < 1.5 && dist < 75 && !S.crashed && !S.riding) { PURSUIT.stopT += d; if (PURSUIT.stopT > 3) { pulledOver(lead); return; } }
+    if (!TRK.hid && S.v < 1.5 && dist < 75 && !S.crashed && !S.riding) { PURSUIT.stopT += d; if (PURSUIT.stopT > 3) { pulledOver(lead); return; } }
     else PURSUIT.stopT = Math.max(0, PURSUIT.stopT - d * 0.5);
     // didn't stop: failure to stop, now it's a chase
     if ((PURSUIT.t > 15 && dist < 90 && S.v > 4) || (PURSUIT.t > 5 && S.v > 22) || (PURSUIT.t > 3 && W.active && dist < 40)) {
@@ -877,7 +877,7 @@ function updatePolice(d) {
     heli.g.visible = true; popup('Air support', 'cop');
   }
   if (st >= 1) {
-    if (copNear(120) && !S.riding) unseenT = 0; else unseenT += d;
+    if (copNear(120) && !S.riding && !TRK.hid) unseenT = 0; else unseenT += d;
     if (unseenT > 6) heat = Math.max(0, heat - 0.35 * d);
     if (heat < 1 && chaseMax >= 1) {
       const bonus = 400 * chaseMax; banked += bonus; popup(`Lost them +${bonus.toLocaleString()}`, 'good');
@@ -960,7 +960,7 @@ function updateUnits(d) {
       if (u.hitT > 0) u.v *= Math.exp(-d * 3);
       if (u.mode === 'free') driveFree(u, d, target); else driveGraph(u, d, target);
       if (!u.on) continue; pushStep(u, d);
-      if (u.chasing && PURSUIT.phase !== 'pullover' && dist < 4 && S.v < 3 && !S.crashed && !S.riding) { u.bustT += d; if (u.bustT > 1.3) { busted(); return; } } else u.bustT = Math.max(0, u.bustT - d);
+      if (u.chasing && !TRK.hid && PURSUIT.phase !== 'pullover' && dist < 4 && S.v < 3 && !S.crashed && !S.riding) { u.bustT += d; if (u.bustT > 1.3) { busted(); return; } } else u.bustT = Math.max(0, u.bustT - d);
       const flashOn = Math.floor(performance.now() / 150) % 2 === 0;
       u.lights[0].material = u.chasing && flashOn ? carMats.red : carMats.off;
       u.lights[1].material = u.chasing && !flashOn ? carMats.blue : carMats.off;
@@ -1248,7 +1248,7 @@ function drawMinimap() {
       mapCtx.beginPath(); mapCtx.arc(px, py, u.kind === 'car' ? 2 : 3.5, 0, TAU); mapCtx.fill();
     }
     if (heli && heli.on) { const [px, py] = P(heli.x, heli.z); mapCtx.strokeStyle = fl ? '#ff2236' : '#2b6bff'; mapCtx.lineWidth = 2; mapCtx.beginPath(); mapCtx.moveTo(px - 5, py); mapCtx.lineTo(px + 5, py); mapCtx.moveTo(px, py - 5); mapCtx.lineTo(px, py + 5); mapCtx.stroke(); }
-    drawRouteMini(mapCtx, P); drawRampBlips(mapCtx, P);
+    drawTrackBlips(mapCtx, P); drawRouteMini(mapCtx, P); drawRampBlips(mapCtx, P);
     if (typeof drawOwnBlips === 'function') drawOwnBlips(mapCtx, P);      // your homes, cars, aircraft, the job (economy.js)
   });
 }
@@ -1346,7 +1346,7 @@ function frame(now) {
         rem -= d;
       }
       updateFX(dt * ts); updateRamps(dt); stepDerelicts(dt * ts);
-      updatePeds(dt * ts);
+      outEye(() => updatePeds(dt * ts));          // (from indoors: seen through the window, outlook.js)
       updateTrains(dt * ts);
       if (state === 'play') updateTransit(dt);
       dayFrame(dt, true); updateWeather(dt, (msg) => popup(msg, ''));
@@ -1366,7 +1366,7 @@ function frame(now) {
   sfx.update(dt);
   netFrame(dt);          // other players (online.js)
   effectsFrame();        // dust, smoke, spray, exhaust (effects.js)
-  streetFrame(state === 'play' ? dt : 0); fitFrame(); foliageFrame(state === 'play' && !mapOpen ? dt : 0);          // grass and leaves (foliage.js)
+  outEye(() => { streetFrame(state === 'play' ? dt : 0); fitFrame(); foliageFrame(state === 'play' && !mapOpen ? dt : 0); });          // grass and leaves (foliage.js)
   renderScene();
   perfFrame();          // pictures sent ahead and squeezed (perf.js)
 }

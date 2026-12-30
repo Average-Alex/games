@@ -355,6 +355,7 @@ function applyGrade() {
   u.split.value = g.split; u.saturation.value = g.saturation; u.contrast.value = g.contrast; u.warmth.value = g.warmth;
 }
 function renderScene() {
+  outFrame();         // indoors: what's outside the window (outlook.js)
   balance();          // the exposure (lighting.js)
   srfFrame();         // the surfaces' origin and daylight (materials.js)
   if (gradePass) {
@@ -368,16 +369,16 @@ function renderScene() {
   }
   // the moving things and the camera up onto the hills for the frame (terrain.js)
   if (typeof terrainLift === 'function') terrainLift();
-  if (typeof carsFrame === 'function') carsFrame();          // every car, where it now stands (cars.js)
-  crowdSleep();      // nobody works out how somebody you can't see is standing (perf.js)
+  if (!OUT.drew && typeof carsFrame === 'function') carsFrame();          // every car, where it now stands (cars.js)
+  if (!OUT.live) crowdSleep();      // nobody works out how somebody you can't see is standing (perf.js)
   aimSun();          // shadows (lighting.js)
-  underFrame();      // tunnels and what's in them (perf.js)
+  if (!OUT.live) underFrame();      // tunnels and what's in them (perf.js)
   fitView();         // of the street's and the roofs' pieces, what's in view (fittings.js)
   cityLights();      // street lamps, shopfronts and signs as real lights (neon.js)
-  roomFrame();       // indoors, the room's own light (rooms.js)
-  cinemaFrame(); updateForest(); flushParticles();
+  cinemaFrame(); if (!OUT.drew) updateForest(); flushParticles();
   gpuStart();          // now and then the graphics card is timed (perf.js)
   winFrame();          // the rooms behind the shop windows (windows.js)
+  roomFrame();       // indoors, the room's own light (rooms.js)
   renderer.waiting = 0; renderer.skipUnready = 1;          // (what has no shader yet is left out, not waited for: perf.js)
   if (composer) { gradePass.uniforms.exposure.value = LIGHT.exp; bloomPass.strength = DAY.dyn ? lerp(0.28, 0.42, DAY.lit) + 0.08 * WX.wet * (1 - DAY.lit) : C.night ? 0.42 : C.dusk ? 0.32 : 0.2 + 0.08 * WX.wet; composer.render(); }
   else { drawCity(); renderer.skipUnready = 0; highPost(); }          // (depth.js, effects.js)

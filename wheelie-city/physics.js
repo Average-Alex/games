@@ -106,25 +106,35 @@ function drawRampBlips(g, P) { g.fillStyle = '#ff7a1a'; g.strokeStyle = '#1a0c02
 // what holds you up at (x, z), above the local ground: a ramp, or a roof you're already above
 function floorRel(x, z, yRel) {
   let f = RH(x, z);
-  if (yRel > 1.8 && MAP) { const b = solidBuildingAt(x, z, 0); if (b >= 0) { const rt = roofTop(b, x, z); if (yRel >= rt - 0.7) f = Math.max(f, rt); } const k = deckAt(x, z); if (k > 1.8 && yRel >= k - 0.9) f = Math.max(f, k); }
+  if (yRel > 1.8 && MAP) { const b = solidBuildingAt(x, z, 0); if (b >= 0) { const rt = roofTop(b, x, z); if (yRel >= rt - 0.7) f = Math.max(f, rt); } }
+  if (MAP) { const k = deckAt(x, z, yRel + 0.9); if (k > 0.02) f = Math.max(f, k); }
   return f;
 }
 // the elevated railway's deck (or a station platform beside it) at (x, z), above the local ground; -1 if there's none.
 // DECK then says which way it runs and how far across it you are
-const DECK = { px: 0, pz: 0, tx: 0, tz: 1, s: 0, h: 0, plat: false }, DECK_C = 40, DECK_W = 1.9;
-function deckAt(x, z) {
+const DECK = { px: 0, pz: 0, tx: 0, tz: 1, s: 0, h: 0, plat: false, li: -1, at: 0, lo: -1.9, hi: 1.9, ramp: null }, DECK_C = 40, DECK_W = 1.9;
+// (lo to hi: how far across you can drive there; ramp: you're on a service ramp up to it, tracks.js; yMax: nothing higher than this)
+function deckAt(x, z, yMax = 1e9) {
   const m = MAP; if (!m || !m.lines) return -1;
   if (!m.deckG) {
     m.deckG = new Map(); const put = (cx, cz, v) => { const k = cx * 100003 + cz; let a = m.deckG.get(k); if (!a) m.deckG.set(k, a = []); if (!a.includes(v)) a.push(v); };
-    m.lines.forEach((ln, li) => { for (let i = 0; i < ln.xs.length - 1; i++) { if (Math.max(ln.hs[i], ln.hs[i + 1]) < 1.8) continue; const x0 = ln.xs[i], z0 = ln.zs[i], dx = ln.xs[i + 1] - x0, dz = ln.zs[i + 1] - z0, n = Math.ceil(Math.hypot(dx, dz) / 12) || 1; for (let k = 0; k <= n; k++) for (const ox of [-6, 6]) for (const oz of [-6, 6]) put(Math.floor((x0 + dx * k / n + ox) / DECK_C), Math.floor((z0 + dz * k / n + oz) / DECK_C), li * 65536 + i); } });
+    m.lines.forEach((ln, li) => { for (let i = 0; i < ln.xs.length - 1; i++) { if (Math.max(ln.hs[i], ln.hs[i + 1]) < 0.05) continue; const x0 = ln.xs[i], z0 = ln.zs[i], dx = ln.xs[i + 1] - x0, dz = ln.zs[i + 1] - z0, n = Math.ceil(Math.hypot(dx, dz) / 12) || 1; for (let k = 0; k <= n; k++) for (const ox of [-8, 8]) for (const oz of [-8, 8]) put(Math.floor((x0 + dx * k / n + ox) / DECK_C), Math.floor((z0 + dz * k / n + oz) / DECK_C), li * 65536 + i); } });
   }
   const a = m.deckG.get(Math.floor(x / DECK_C) * 100003 + Math.floor(z / DECK_C)); if (!a) return -1;
   let best = -1;
   for (const code of a) {
-    const ln = m.lines[code >> 16], i = code & 0xffff, x0 = ln.xs[i], z0 = ln.zs[i], dx = ln.xs[i + 1] - x0, dz = ln.zs[i + 1] - z0, L = Math.hypot(dx, dz) || 1, t = ((x - x0) * dx + (z - z0) * dz) / (L * L); if (t < -0.02 || t > 1.02) continue;
-    const s = ((x - x0) * -dz + (z - z0) * dx) / L, h = ln.hs[i] + (ln.hs[i + 1] - ln.hs[i]) * clamp(t, 0, 1), at = ln.cs[i] + t * L, plat = s > DECK_W && s < 5.5 && ln.stations.some((q) => Math.abs(q.s - at) < PLAT_LEN / 2);
-    if (Math.abs(s) > DECK_W && !plat) continue; const y = plat ? h + 1 : h; if (y <= best) continue;
-    best = y; DECK.px = x0 + dx * t; DECK.pz = z0 + dz * t; DECK.tx = dx / L; DECK.tz = dz / L; DECK.s = s; DECK.h = h; DECK.plat = plat;
+    const li = code >> 16, ln = m.lines[li], i = code & 0xffff, x0 = ln.xs[i], z0 = ln.zs[i], dx = ln.xs[i + 1] - x0, dz = ln.zs[i + 1] - z0, L = Math.hypot(dx, dz); if (L < 0.01) continue;
+    const s = ((x - x0) * -dz + (z - z0) * dx) / L; if (s > 6.4 || s < -6.4) continue; const t = ((x - x0) * dx + (z - z0) * dz) / (L * L), e = 0.02 + (0.2 + Math.abs(s) * 0.12) / L; if (t < -e || t > 1 + e) continue;
+    const h = ln.hs[i] + (ln.hs[i + 1] - ln.hs[i]) * clamp(t, 0, 1), at = ln.cs[i] + clamp(t, 0, 1) * L; if (h < 0.02) continue;
+    let y = -1, plat = false, ramp = null, lo = -DECK_W, hi = DECK_W;
+    if (Math.abs(s) <= DECK_W) y = h; else if (s > 0 && s < 5.5 && ln.stations.some((q) => Math.abs(q.s - at) < PLAT_LEN / 2)) { plat = true; y = h + 1; }
+    if (!plat && m.trackRamps) for (const r of m.trackRamps[li]) {
+      const u = (at - r.s0) * r.dir; if (u < 0 || u > r.L + r.M) continue; const w = s * r.side, o = rampOuter(r, u), join = u >= r.L - RAMP_OPEN;
+      if (y >= 0) { if (join) { if (r.side > 0) hi = Math.max(hi, o); else lo = Math.min(lo, -o); } }
+      else if (w > DECK_W && w <= o) { ramp = r; y = h * rampProf(u / r.L); if (r.side > 0) { hi = o; lo = join ? -DECK_W : DECK_W; } else { lo = -o; hi = join ? DECK_W : -DECK_W; } }
+    }
+    if (y < 0 || y > yMax || y <= best) continue;
+    best = y; DECK.px = x0 + dx * t; DECK.pz = z0 + dz * t; DECK.tx = dx / L; DECK.tz = dz / L; DECK.s = s; DECK.h = h; DECK.plat = plat; DECK.li = li; DECK.at = at; DECK.lo = lo; DECK.hi = hi; DECK.ramp = ramp;
   }
   return best;
 }
@@ -145,6 +155,7 @@ const HIT_H = { 'Hit the barrier': 0.85, 'Hit the railing': 1.15, 'Hit a hedge':
 const hitHeight = (l) => HIT_H[l] ?? 1.45;
 // hitAt for something h metres up: it clears whatever is lower than that
 function hitAtH(x, z, pad, h) {
+  if (trackOn(x, z, h)) return null; if (trackWall(x, z, h)) return 'Hit a wall';          // (up on the railway, or into the side of a ramp to it: tracks.js)
   if (h < 0.8) return hitAt(x, z, pad);
   const b = solidBuildingAt(x, z, pad); if (b >= 0 && !onRoadway(x, z)) return roofTop(b, x, z) > h + 0.7 ? 'Hit a wall' : null;
   const l = hitAt(x, z, pad); if (l === 'Hit a pillar') { const k = deckAt(x, z); if (k > 0 && h > k - 1) return null; } return l && h < hitHeight(l) ? l : null;
@@ -180,8 +191,7 @@ const bikeAirborne = () => !!(S.vb && S.vb.air && S.vb.airT > 0.1);
 function bikeInit() { const f = floorRel(S.x, S.z, S.y || 0); S.vb = vbody(GH(S.x, S.z) + f); S.cy = Math.max(0, (S.y || 0) - f); if (S.cy > 0.4) S.cy = 0; S.hv = { p: 0, v: 0 }; S.gp = Math.atan(bikeSlope()); S.pitch = S.gp; S.pitchV = 0; }
 function bikeSlope() {
   const fx = Math.sin(S.psi), fz = Math.cos(S.psi), L = BIKES[bikeKey].L;
-  const up = S.y > 1.8 && S.vb ? S.vb.Y - GH(S.x, S.z) : 0;
-  if (up > 1.8 && !rampFind(S.x, S.z)) { const k = deckAt(S.x, S.z); if (k > 1.8 && up > k - 1 && up < k + 0.6) { const a = deckAt(S.x + fx * 2, S.z + fz * 2), b = deckAt(S.x - fx * 2, S.z - fz * 2); return a > 0 && b > 0 ? clamp((GH(S.x + fx * 2, S.z + fz * 2) + a - GH(S.x - fx * 2, S.z - fz * 2) - b) / 4, -0.3, 0.3) : 0; } }
+  const up = S.vb ? S.vb.Y - GH(S.x, S.z) : 0, tr = S.vb && !rampFind(S.x, S.z) ? trackSlope(S.x, S.z, fx, fz, up) : null; if (tr !== null) return tr;
   return (S.y > 2 && up > 1.8 && !rampFind(S.x, S.z)) ? 0 : (GH(S.x + fx * L, S.z + fz * L) - GH(S.x - fx * 0.3, S.z - fz * 0.3)) / (L + 0.3) + RS(S.x, S.z, fx, fz);
 }
 // after the bike has moved along the ground: is it still on it? (true: it crashed)
@@ -195,10 +205,11 @@ function bikeContact(d, gy) {
     S.x += R.fz * w; S.z -= R.fx * w; S.psi += wrapPi(to - S.psi) * 0.7; if (S.v > 5) sfx.plastic ? sfx.plastic(0.5) : sfx.thump(0.4); S.v *= 0.72; f = floorRel(S.x, S.z, o.Y - GH(S.x, S.z)); g0 = GH(S.x, S.z);
   }
   // on the railway: its parapets keep you on it, unless you mean to go over (keep steering at one)
-  if (f > 1.8 && !R && deckAt(S.x, S.z) === f && !DECK.plat) {
-    const lim = DECK_W - 0.35, over = Math.abs(DECK.s) - lim, out = Math.sign(DECK.s), into = (Math.sin(S.psi) * -DECK.tz + Math.cos(S.psi) * DECK.tx) * out, a = Math.atan2(DECK.tx, DECK.tz), to = Math.abs(wrapPi(a - S.psi)) < Math.PI / 2 ? a : a + Math.PI, st = keys.has('KeyD') || keys.has('KeyA') || Math.abs(S.steerMouse) > 0.35 || Math.abs(PAD.steer) > 0.35;
+  const tk = !R && trackOn(S.x, S.z, o.Y - g0) ? (trackLift(o, g0 + f, S.v, d), trackKeep(S.x, S.z, S.psi, o.Y - g0, 0.35)) : null;
+  if (!tk) S.railT = 0; else {
+    const { over, into, to } = tk, st = keys.has('KeyD') || keys.has('KeyA') || Math.abs(S.steerMouse) > 0.35 || Math.abs(PAD.steer) > 0.35;
     S.railT = over > 0 && into > 0.1 && st ? (S.railT || 0) + d : 0;
-    if (over > 0 && S.railT < 0.7) { S.x -= -DECK.tz * out * over; S.z -= DECK.tx * out * over; if (into > 0) { S.psi += wrapPi(to - S.psi) * Math.min(1, d * 9); S.v *= 1 - Math.min(0.6, into * d * 2); } }
+    if (S.railT < 0.7 || DECK.ramp) { S.x += tk.dx; S.z += tk.dz; if (into > 0) { S.psi += wrapPi(to - S.psi) * Math.min(1, d * 9); S.v *= 1 - Math.min(0.6, into * d * 2); } }
   }
   const was = o.air; vstep(o, g0 + f, d);
   if (R) { S.offRamp = 0.12; } else S.offRamp = Math.max(0, (S.offRamp || 0) - d);
@@ -295,10 +306,10 @@ const carUp = (u) => (u.vb ? u.vb.Y - GH(u.x, u.z) : 0);
 // your car, once a step after it has moved
 function carBody(u, D, d, a, yawRate, base) {
   const g0 = GH(u.x, u.z); if (!u.vb || !D.sp) { u.vb = vbody(g0 + floorRel(u.x, u.z, u.g.position.y > 1.8 ? u.g.position.y : 0)); D.sp = { p: 0, v: 0 }; D.sr = { p: 0, v: 0 }; D.sh = { p: 0, v: 0 }; carLie(u.x, u.z, D.yaw, u.T, _lie); D.pitch = _lie.p; D.roll = _lie.r; D.pitchV = 0; }
-  const o = u.vb, was = o.air, h = o.Y - g0, f = floorRel(u.x, u.z, h), ev = vstep(o, g0 + f, d);
+  const o = u.vb, was = o.air, h = o.Y - g0, f = floorRel(u.x, u.z, h), onT = !rampFind(u.x, u.z) && trackOn(u.x, u.z, h) > 0; if (onT) trackLift(o, g0 + f, D.v, d); const ev = vstep(o, g0 + f, d);
   if (rampFind(u.x, u.z)) D.offRamp = 0.15; else D.offRamp = Math.max(0, (D.offRamp || 0) - d);
   if (o.air && !was && D.offRamp > 0) { D.offRamp = 0; rampLaunch(o, u.x, u.z, Math.sin(D.yaw) * Math.sign(D.v), Math.cos(D.yaw) * Math.sign(D.v), Math.abs(D.v)); }
-  const roof = f > 1.8 && !rampFind(u.x, u.z); if (roof) _lie.p = _lie.r = 0; else carLie(u.x, u.z, D.yaw, u.T, _lie);
+  const roof = f > 1.8 && !rampFind(u.x, u.z); if (onT) { _lie.p = Math.atan(trackSlope(u.x, u.z, Math.sin(D.yaw), Math.cos(D.yaw), o.Y - g0) || 0); _lie.r = 0; } else if (roof) _lie.p = _lie.r = 0; else carLie(u.x, u.z, D.yaw, u.T, _lie);
   if (o.air) {
     if (!was) { D.pitchV = -0.1; D.airFrom = [u.x, u.z]; D.rollV = 0; }
     // nose-heavy: it tips forward as it flies; gas and brake shift it a little
@@ -320,7 +331,7 @@ function carBody(u, D, d, a, yawRate, base) {
 }
 // traffic, cops and parked cars
 function unitBody(u, d) {
-  const gp = u.g.position, g1 = GH(gp.x, gp.z), base = u.mode === 'graph' && u.e >= 0 && !u.parked ? roadY(RC[MAP.eCls[u.e]].rank) : 0.05; let o = u.vb;
+  const gp = u.g.position, g1 = GH(gp.x, gp.z) + (u.parked && u.vb && u.vb.Y - GH(gp.x, gp.z) > 0.6 ? floorRel(gp.x, gp.z, u.vb.Y - GH(gp.x, gp.z)) : 0), base = u.mode === 'graph' && u.e >= 0 && !u.parked ? roadY(RC[MAP.eCls[u.e]].rank) : 0.05; let o = u.vb;
   if (u.parked && o && !o.air && !u.push && o.still && Math.abs(o.g - g1) < 0.01) return;
   if (!o || (!o.air && Math.abs(g1 - o.Y) > 3) || Math.abs(g1 - o.Y) > 200) { o = u.vb = vbody(g1); o.pitch = null; u.hv = { p: 0, v: 0 }; u.dv = { p: 0, v: 0 }; u.lastV = u.v; }
   if (!u.hv || !u.dv) { u.hv = { p: 0, v: 0 }; u.dv = { p: 0, v: 0 }; u.lastV = u.v; }      // (a car you've driven, or one thrown in the air, has a body but no springs yet)
@@ -330,7 +341,7 @@ function unitBody(u, d) {
   if (ev && ev.impact > 1.6 && ev.t > 0.12) { u.hv.v -= ev.impact * 0.4; if (Math.hypot(u.x - S.x, u.z - S.z) < 60) { sfx.thump(Math.min(0.7, ev.impact / 14)); for (let i = 0; i < (ev.impact > 6 ? 1 : 0); i++) spawnSmoke(gp.x + (Math.random() - 0.5) * 2, 0.2, gp.z + (Math.random() - 0.5) * 2, 0, 0, 0.7); } }
   const acc = clamp((u.v - (u.lastV ?? u.v)) / d, -10, 8); u.lastV = u.v;
   spring(u.dv, clamp(acc * 0.007, -0.06, 0.04), 80, 8, d); spring(u.hv, o.air ? 0.08 : clamp((1 - o.load) * 0.05, -0.1, 0.06), 120, 9, d); u.hv.p = clamp(u.hv.p, -0.14, 0.12);
-  u.g.userData.tilt = false; u.g.rotation.order = 'YXZ'; u.g.rotation.x = -o.pitch; u.g.rotation.z = o.roll; gp.y = base + o.Y - g1; o.still = !!u.parked && !o.air && Math.abs(u.hv.v) < 0.01;
+  u.g.userData.tilt = false; u.g.rotation.order = 'YXZ'; u.g.rotation.x = -o.pitch; u.g.rotation.z = o.roll; gp.y = base + o.Y - GH(gp.x, gp.z); o.still = !!u.parked && !o.air && Math.abs(u.hv.v) < 0.01;
 }
 // traffic eases off for a crest it can't see over; cops in a chase don't
 function crestLimit(u, d) {

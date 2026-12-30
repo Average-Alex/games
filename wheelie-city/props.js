@@ -53,7 +53,7 @@ function propBuild(L) {
   const P = L.P; if (L.mesh) { ROOM.g.remove(L.mesh); L.mesh.dispose(); }
   const im = L.mesh = new THREE.InstancedMesh(P.geo, P.mat, L.put.length); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.userData.lite = [P.geo, P.lod[1]];
   L.put.forEach((p, i) => { const s = p.o.w ? p.o.w / P.size[0] : p.o.h ? p.o.h / P.size[1] : p.o.s || 1; im.setMatrixAt(i, _pm.compose(_pp.set(p.x, p.y, p.z), _pq.setFromEuler(_pe.set(p.o.rx || 0, p.yaw, p.o.rz || 0, 'YXZ')), _ps.set(s * (p.o.sx || 1), s * (p.o.sy || 1), s * (p.o.sz || 1)))); });
-  ROOM.g.add(im);
+  if (ROOM.g.scale.x < 0) rightWay(im); ROOM.g.add(im);
 }
 // taken off the shelf: the nearest one of these goes
 function propClear() { if (ROOM.props) for (const L of ROOM.props.values()) if (L.mesh) L.mesh.dispose(); ROOM.props = null; }

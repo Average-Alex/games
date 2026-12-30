@@ -147,7 +147,7 @@ function netPack() {
   else if (F.on && F.store) { mode = 7; ({ x, z, yaw } = F); v = F.back ? -F.v : F.v; y = F.ry || 0; }
   else if (F.on && F.pass) { mode = 6; v = F.pass.u ? F.pass.u.v : 0; }
   else if (F.on && F.air) { mode = 3; ({ x, y, z, yaw } = F.air); v = Math.hypot(F.air.vx || 0, F.air.vz || 0); }
-  else if (F.on && F.car) { mode = 2; x = F.car.x; z = F.car.z; yaw = DRIVE.yaw; v = DRIVE.v; const o = F.car.vb; y = o && o.air ? Math.max(0, o.Y - GH(x, z)) : 0; }
+  else if (F.on && F.car) { mode = 2; x = F.car.x; z = F.car.z; yaw = DRIVE.yaw; v = DRIVE.v; const o = F.car.vb; y = o && (o.air || o.Y - GH(x, z) > 0.4) ? Math.max(0, o.Y - GH(x, z)) : 0; }
   else if (F.on) { mode = 1; ({ x, z, yaw } = F); v = F.back ? -F.v : F.v; y = F.y || 0; }
   else if (S.crashed && S.cb) { mode = 4; x = S.cb.x; y = S.cb.y; z = S.cb.z; v = 0; }
   a[0] = NET.tick++; a[1] = mode; a[2] = x; a[3] = z; a[4] = y; a[5] = yaw; a[6] = v; a[30] = netCities().indexOf(cityKey); a[31] = performance.now() % 1e7;

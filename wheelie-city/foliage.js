@@ -173,6 +173,7 @@ const _flc = [];
 // How tall the grass is here, or 0 where there's none: lawns short, parks longer with wild patches, forest floor longest
 function grassHere(x, z, lc) {
   if (lc !== 2 && lc !== 3 && lc !== 6) return 0;
+  if (deckAt(x, z) > -1 && DECK.ramp) return 0;          // (under a ramp up to the railway)
   const q = roadQuery(x, z, 14, null, RQB); if (q.e >= 0 && q.d < q.hw + (RC[MAP.eCls[q.e]].walk ? 2.85 : 0.35)) return 0;
   if (q.e >= 0) for (const n of [MAP.eA[q.e], MAP.eB[q.e]]) if (Math.hypot(MAP.nx[n] - x, MAP.nz[n] - z) < MAP.nodeHW[n] + 3.6) return 0;
   if (buildingAt(x, z, 0.45) >= 0) return 0;
@@ -301,7 +302,7 @@ const FL_PUSH = [];
 function foliageFrame(dt) {
   if (!MAP || !MM.landCol || !scene) return;
   if (GRASS.key !== quality + cityKey) { grassStart(); leafyStart(); bitsStart(); }
-  const indoors = FOOT.on && FOOT.store, high = camera.position.y > 70, off = indoors || high || state === 'wardrobe'; GRASS.g.visible = !off; for (const k of ['tree', 'hedge', 'bush']) if (LEAFY[k]) LEAFY[k].visible = !off && LEAFY[k].count > 0; if (off) { GRASS.ci = 1e9; if (BITS.im) BITS.im.visible = false; return; }
+  const indoors = FOOT.on && FOOT.store && camera.position.y < -400, high = camera.position.y > 70, off = indoors || high || state === 'wardrobe'; GRASS.g.visible = !off; for (const k of ['tree', 'hedge', 'bush']) if (LEAFY[k]) LEAFY[k].visible = !off && LEAFY[k].count > 0; if (off) { GRASS.ci = 1e9; if (BITS.im) BITS.im.visible = false; return; }
   const live = state === 'play' && !mapOpen && dt > 0, ex = camera.position.x, ez = camera.position.z, ey = camera.position.y + GH(ex, ez);
   // the wind: it veers slowly, and blows harder under cloud and rain
   const a = 0.9 + 0.5 * Math.sin(simTime * 0.021) + 0.2 * Math.sin(simTime * 0.13), W = FLW.wind.value; FLW.t.value = simTime % 6283.185; W.set(Math.sin(a), Math.cos(a), (0.42 + 0.3 * WX.cloud + 0.55 * WX.rain) * (reduceMotion ? 0.35 : 1) * (0.85 + 0.15 * Math.sin(simTime * 0.37)));

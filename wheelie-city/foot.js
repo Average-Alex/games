@@ -131,7 +131,7 @@ function hopOff() {
   const fx = Math.sin(S.psi), fz = Math.cos(S.psi);
   FOOT.park = { x: S.x, z: S.z, y: S.y, psi: S.psi };
   // step off to the left of the bike, onto open ground
-  let x = S.x + fz * 0.9 + fx * 0.6, z = S.z - fx * 0.9 + fz * 0.6;
+  let x = S.x + fz * 0.9 + fx * 0.6, z = S.z - fx * 0.9 + fz * 0.6; if (S.vb && trackOn(S.x, S.z, S.vb.Y - GH(S.x, S.z)) > 1 && !trackOn(x, z, S.vb.Y - GH(S.x, S.z))) { x = S.x - fx; z = S.z - fz; }
   if (buildingAt(x, z, 0.3) >= 0) { x = S.x - fz * 0.9 + fx * 0.6; z = S.z + fx * 0.9 + fz * 0.6; }
   Object.assign(FOOT, { on: true, vb: null, x, z, y: S.y, yaw: S.psi, camYaw: S.psi, camPitch: 0.18, v: 0, store: null, downT: 0 });
   S.v = 0; S.thr = 0; S.theta = 0; S.omega = 0; W = { active: false };
@@ -220,6 +220,7 @@ function footBlocked(x, z) {
   // on a roof: free to walk about, but not off the edge
   if (FOOT.vb && FOOT.vb.air) { const h = FOOT.vb.Y - GH(x, z), l = hitAtH(x, z, FOOT_R - 0.15, h); return !!l; }
   if (FOOT.roof) { const b = FOOT.roof.bi; return [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, c]) => !insideBuilding(b, x + a, z + c, 0)); }
+  if (FOOT.vb && trackOn(x, z, FOOT.vb.Y - GH(x, z))) return false; if (FOOT.vb && trackWall(x, z, FOOT.vb.Y - GH(x, z))) return true;          // (up on the railway)
   return (solidBuildingAt(x, z, FOOT_R) >= 0 && !onRoadway(x, z)) || !!hitAt(x, z, FOOT_R - 0.15) || landAt(x, z) === 1 && !roadQuery(x, z, 6).in;
 }
 function footStep(d) {
@@ -519,7 +520,7 @@ function clearRoom() {
   propClear(); ROOM.rp = ROOM.st = ROOM.shade = null;
   if (ROOM.g) { scene.remove(ROOM.g); for (const d of ROOM.disp) d.dispose && d.dispose(); }
   for (const p of ROOM.people) scene.remove(p.g);
-  Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false, stairs: null, flights: [], sway: 0, shut: false, openCam: false, decks: null, lv: '', ceil: null, winKey: null, view: null, walk: null }); FOOT.ry = 0;
+  Object.assign(ROOM, { g: null, solids: [], people: [], loot: [], shelves: [], spots: [], anim: [], disp: [], called: 0, alarm: false, box: { ...ROOM_BOX }, hold: null, guardT: 0, counter: { x: 4.2, z: 2.8 }, raidT: 0, raidNext: 0, raided: false, back: null, items: null, reported: false, stairs: null, flights: [], sway: 0, shut: false, openCam: false, decks: null, lv: '', ceil: null, winKey: null, view: null, mallUnits: null, mallOf: null, walk: null }); FOOT.ry = 0;
   if (typeof FCOPS !== 'undefined') for (const p of FCOPS.slice()) if (p.inRoom) removeFootCop(p);
   ROOM.door.z = ROOM.box.z0 + 0.4;
 }
@@ -600,9 +601,14 @@ function buildHomeRoom(home) {
 }
 // Flip a built room left to right (the door stays in the middle): the meshes, the walls you bump into, the people,
 // the things to use. (three.js handles the mirrored winding; signs are flipped back so their writing reads right)
+// in a room built the other way round, things stay the right way round themselves: what's printed on them can be read
+function rightWay(im) {
+  if (im.scale.x < 0) return; im.scale.x = -1; const e = im.instanceMatrix.array;
+  for (let i = 0; i < im.count * 16; i += 16) for (const k of [1, 2, 4, 8, 12]) e[i + k] *= -1; im.instanceMatrix.needsUpdate = true;
+}
 function mirrorRoom() {
   const g = ROOM.g; g.scale.x = -1;
-  g.traverse((o) => { if (o.userData.sign) o.scale.x *= -1; });
+  g.traverse((o) => { if (o.userData.sign) o.scale.x *= -1; if (o.isInstancedMesh) rightWay(o); });
   const b = ROOM.box; ROOM.box = { x0: -b.x1, x1: -b.x0, z0: b.z0, z1: b.z1 };
   ROOM.solids = ROOM.solids.map((s) => ({ x0: -s.x1, x1: -s.x0, z0: s.z0, z1: s.z1 }));
   for (const p of ROOM.people) { p.x = -p.x; p.yaw = -p.yaw; p.g.position.x = p.x; p.g.rotation.y = p.yaw; }
@@ -639,7 +645,7 @@ function buildBuildingRoom(b) {
   if (b.type !== 'mall' && mulberry(b.bi * 97 + 13)() < 0.5) mirrorRoom();          // half the buildings have the layout the other way round
 }
 function enterRoom(b, at) {
-  streetSnap();
+  streetSnap(); WIN.show = [];
   clearRoom();
   if (!winEnter(b)) buildBuildingRoom(b);
   ROOM.winKey = b.unit ? b.unit.key : null;
@@ -882,7 +888,7 @@ function setKeyBubble(key, label, pos) {
   keyBubble.style.display = 'block';
 }
 function footFrame(dt = 1 / 60) {
-  updateRideables(dt); updateFacadeDoors(dt); winStep(dt);
+  updateRideables(dt); updateFacadeDoors(dt); outStep(dt); winStep(dt);
   if (typeof fightFrame === 'function') fightFrame(dt);
   if (typeof jobsFrame === 'function') jobsFrame(dt);
   if (typeof missionsFrame === 'function') missionsFrame(dt);
