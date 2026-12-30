@@ -146,7 +146,7 @@ Nothing here changes how the game looks. The new file is `wheelie-city/perf.js`.
 
 **Riding** (`ridermove.js`, plus `play.js`)
 - The rider shifts their weight: leans into turns, pulls back for a wheelie, braces under braking.
-- Ten tricks on 1 to 0 (`TRICKS`), stoppies on S+Q, swerves, and a switchover bonus for going straight from one trick to the next.
+- Ten tricks on 1 to 0 (`TRICKS`), stoppies on S+Q, swerves, and a switchover bonus for going straight from one trick to the next. In the air the same keys do ten others (`AIR_TRICKS`, posed in `ridermove.js`); each different one in a jump adds a quarter to the trick points.
 - The camera moves further back for bigger vehicles.
 
 **Sounds** (`audio.js`): tyres, wind, cars and aircraft are made in code. The bikes are recordings (`enginerec.js`), CC0 from Freesound except `surron`:
@@ -175,7 +175,7 @@ To use another recording: save it as `<freesound id>.mp3` or `.wav` in a folder,
 - Blades and folded leaves that stand out from the ground and branches, sway in the wind, bend away from whatever passes, and stay flattened for about 15 seconds. Clippings and leaves fly up.
 - `FL_Q` sets how much grows, and how far out, on each quality level.
 
-**Other riders** (`bots.js`): three to six riders (by quality) out in the traffic on Sur-Rons and motorbikes, alone or in groups. They hold wheelies, throw tricks, filter between the cars, pull stoppies at the lights and jump the crests, and join in when you wheelie near them. Hit or shoot one and they come off. They're drawn like online players (`netAs`, `placeRig`). `BOT_BIKES`, `BOT_TRICKS` and `BOT_KIT` at the top set what they ride, do and wear; `botPool()` sets how many.
+**Other riders** (`bots.js`): four to seven riders (by quality) out in the traffic on Sur-Rons and motorbikes, mostly in packs. Most ride as recklessly as you can: red lights, the wrong side of the road, through oncoming and crossing traffic, and they crash when they misjudge it (`BOT_WILD`, `BOT_ALONE`). Come up to them on your bike and they ride along with you (`botCrew`, `BOT_SLOTS`). Hitting one never brings the police; they get up and get back on. Now and then a patrol car goes after one of them instead of you (`botCops`). They're drawn like online players (`netAs`, `placeRig`). `BOT_BIKES`, `BOT_TRICKS` and `BOT_KIT` at the top set what they ride, do and wear; `botPool()` sets how many.
 
 **People in cars and buses** (`sitters.js`): eight of the street people, sat down. Car drivers are the full models with their hands on the wheel; bus and truck seats show pictures of the same people, taken from 12 sides when the game starts and looked up in the window shader (`cabins.js`).
 

@@ -145,7 +145,7 @@ function driveStep(d) {
     const oc = Math.abs(Math.cos(o.yaw - D.yaw)), os = Math.abs(Math.sin(o.yaw - D.yaw)), oL = o.T.L || 4.4, oW = o.T.W || 1.9;
     if (Math.abs(along) > ((T.L || 4.4) + oL * oc + oW * os) / 2 * 0.92 || Math.abs(lat) > ((T.W || 1.9) + oW * oc + oL * os) / 2 * 0.92) continue;
     const rel = carHit(u, o, D, dx, dz);
-    if (rel > 2) { sfx.metal(Math.min(1, rel / 18)); D.hp -= rel * 0.8; if (o.kind === 'car') { sfx.horn(o); say(o, pick(Math.random, CURSES), true); } else addHeat(0.6); }
+    if (rel > 2) { sfx.metal(Math.min(1, rel / 18)); D.hp -= rel * 0.8; if (o.bot) { /* (no police for this: bots.js) */ } else if (o.kind === 'car') { sfx.horn(o); say(o, pick(Math.random, CURSES), true); } else addHeat(0.6); }
     if (rel > 9) { S.shake = Math.max(S.shake, Math.min(0.5, rel * 0.02)); spawnSparks((u.x + o.x) / 2, 0.7, (u.z + o.z) / 2, 0, 0, 14); }
     u.x -= dx / (dd || 1) * 0.3; u.z -= dz / (dd || 1) * 0.3;
   }

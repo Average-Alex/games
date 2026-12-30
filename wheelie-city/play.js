@@ -158,8 +158,22 @@ const TRICKS = [
   { key: 'super', code: 'Digit9', name: 'Superman', rate: 380, wobble: 0.95 },
   { key: 'candy', code: 'Digit0', name: 'Candy bar', rate: 290, wobble: 0.75 },
 ];
-const freshTricks = () => Object.fromEntries(TRICKS.map((t) => [t.key, { on: false, cur: 0, rel: -9 }]));
-const freshVis = () => Object.fromEntries(TRICKS.map((t) => [t.key, 0]));
+// the same keys once you're off the ground: another ten (what they look like: ridermove.js)
+const AIR_TRICKS = [
+  { key: 'clicker', code: 'Digit1', name: 'Heel clicker', rate: 300 },
+  { key: 'cancan', code: 'Digit2', name: 'Can-can', rate: 230 },
+  { key: 'cliff', code: 'Digit3', name: 'Cliffhanger', rate: 420, hands: true },
+  { key: 'lazy', code: 'Digit4', name: 'Lazy boy', rate: 400, hands: true },
+  { key: 'indian', code: 'Digit5', name: 'Indian air', rate: 360 },
+  { key: 'shaolin', code: 'Digit6', name: 'Shaolin', rate: 380 },
+  { key: 'rock', code: 'Digit7', name: 'Rock solid', rate: 450, hands: true },
+  { key: 'whip', code: 'Digit8', name: 'Moto whip', rate: 340 },
+  { key: 'seatgrab', code: 'Digit9', name: 'Superman seat grab', rate: 400 },
+  { key: 'tsunami', code: 'Digit0', name: 'Tsunami', rate: 440 },
+];
+const ALL_TRICKS = TRICKS.concat(AIR_TRICKS);
+const freshTricks = () => Object.fromEntries(ALL_TRICKS.map((t) => [t.key, { on: false, cur: 0, rel: -9 }]));
+const freshVis = () => Object.fromEntries(ALL_TRICKS.map((t) => [t.key, 0]));
 
 function resetRider(x, z, psi, v) {
   if (rig && rig.ragdoll) restoreRider();
@@ -364,15 +378,18 @@ function step(d) {
   const flying = S.vb.air;
   // Tricks
   const T = S.tricks, Vv = S.vis;
-  for (const t of TRICKS) {
-    const st = T[t.key], held = keys.has(t.code);
-    if (held && !st.on && (W.active && S.theta > 0.25 || flying && S.vb.airT > 0.12)) {
-      st.on = true; st.cur = 0;
+  // (off the ground the keys do the other set. One you were already holding when you left it carries on till you let go;
+  // back on the ground, what you were doing in the air stops, and the key means its wheelie trick again)
+  const up = flying && S.vb.airT > 0.12;
+  for (const t of ALL_TRICKS) {
+    const st = T[t.key], air = AIR_TRICKS.includes(t), held = keys.has(t.code) && !(air && !flying);
+    if (held && !st.on && (air ? up && !T[TRICKS.find((q) => q.code === t.code).key].on : !up && W.active && S.theta > 0.25)) {
+      st.on = true; st.cur = 0; if (t.key === 'whip') { const s = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + PAD.steer || S.steerMouse || 0; S.whipD = Math.abs(s) > 0.15 ? -Math.sign(s) : S.whipD || 1; }          // (out to whichever side you're steering)
       if (W.active) W.used.add(t.key);
-      if (W.active && W.time - W.lastRel < 0.45 && W.lastRel > 0) { W.chain = (W.chain || 0) + 1; const b = 150 * Math.min(6, W.chain); W.trickPts += b; popup(`Switchover${W.chain > 1 ? ` ×${W.chain}` : ''} +${b}`, 'good'); } else if (W.active) W.chain = 0;
+      if (W.active && !flying && W.time - W.lastRel < 0.45 && W.lastRel > 0) { W.chain = (W.chain || 0) + 1; const b = 150 * Math.min(6, W.chain); W.trickPts += b; popup(`Switchover${W.chain > 1 ? ` ×${W.chain}` : ''} +${b}`, 'good'); } else if (W.active) W.chain = 0;
       if (t.hands) S.thrLock = S.thr;
     } else if (!held && st.on) {
-      st.on = false; st.rel = W.time || 0; W.lastRel = W.time || 0;
+      st.on = false; st.rel = W.lastRel = flying ? -9 : W.time || 0;          // (the wheelie's clock stands still in the air: let go up there is long ago by the landing)
       if (st.cur > 0.4) popup(`${t.name} ${st.cur.toFixed(1)}s`, ''); if (st.cur > 0.25) comboStep(t.key);
     }
     Vv[t.key] += ((st.on ? 1 : 0) - Vv[t.key]) * Math.min(1, d * 10);
@@ -538,7 +555,7 @@ function step(d) {
     if (inside) {
       const rel = Math.hypot(fx * S.v - Math.sin(u.yaw) * u.v, fz * S.v - Math.cos(u.yaw) * u.v);
       // a cop pacing you in a normal pursuit only shoves you; only a ramming cop (3+ stars) or a hard hit crashes you
-      const gentleCop = u.kind !== 'car' && u.chasing && !(stars() >= 3 && u.tac === 'ram') && rel < 9;
+      const gentleCop = u.kind !== 'car' && u.chasing && !(stars() >= 3 && u.tac === 'ram') && rel < 9 || u.bot && (rel < (u.bot.me ? 14 : 6) || u.bot.down);          // (or another rider: they only bump you)
       if (rel < 3.5 || S.spawnGrace > 0 || gentleCop) {
         // a bump, not a crash: pushed out the shortest way (side, front or back) and stopped against it
         const penX = hx - Math.abs(lx), penZ = hz - Math.abs(lz);
@@ -547,10 +564,10 @@ function step(d) {
         // lose the speed you had going into it
         const into = -((fx * (s * Math.sign(lz || 1))) + (fz * (c * Math.sign(lz || 1))));
         S.v *= penX < penZ ? 0.55 : into > 0.3 ? 0.1 : 0.6; u.v *= 0.7;
-        if ((u.bumpCd || 0) <= 0) { sfx.thump(0.5); u.bumpCd = 1; if (u.kind === 'car') { sfx.horn(u); say(u, pick(Math.random, CURSES), true); } }
+        if ((u.bumpCd || 0) <= 0) { sfx.thump(0.5); u.bumpCd = 1; if (u.bot) { if (!u.bot.down) botSay(u, 'oops'); } else if (u.kind === 'car') { sfx.horn(u); say(u, pick(Math.random, CURSES), true); } }
         continue;
       }
-      if (u.kind === 'car') { offense(0.8); say(u, pick(Math.random, CURSES_HIT), false); sfx.horn(u); }
+      if (u.bot) { /* one of yours: nobody calls it in */ } else if (u.kind === 'car') { offense(0.8); say(u, pick(Math.random, CURSES_HIT), false); sfx.horn(u); }
       else if (!u.chasing) addHeat(1);               // you rode into a patrol car
       if (u.kind !== 'car' && PURSUIT.phase === 'pullover') { addHeat(Math.max(0.05, 2.05 - heat)); PURSUIT.phase = 'pursuit'; }
       if (u.bot) botFall(u, fx * S.v * 0.8 + Math.sin(u.yaw) * u.v * 0.3, fz * S.v * 0.8 + Math.cos(u.yaw) * u.v * 0.3);
@@ -559,7 +576,7 @@ function step(d) {
     u.bumpCd = (u.bumpCd || 0) - d;
     const dist = Math.hypot(dx, dz);
     u.nearCd -= d;
-    if (dist < 2.8 && S.v > 6 && u.nearCd <= 0 && u.kind === 'car') {
+    if (dist < 2.8 && S.v > 6 && u.nearCd <= 0 && u.kind === 'car' && !u.bot) {
       u.nearCd = 3; nearMisses++;
       const pts = Math.round((W.active ? 500 : 200) * heatMult());
       banked += pts; popup(`${W.active ? 'Wheelie close call' : 'Close call'} +${pts}`, 'good');
@@ -798,7 +815,7 @@ function flash(v) { flashV = Math.max(flashV, v); }
 
 // ---------------------------------------------------------------- wanted level and police
 function copNear(range) {
-  for (const u of units) if (u.on && !u.player && !u.parked && u.kind !== 'car' && Math.hypot(u.x - S.x, u.z - S.z) < range) return true;
+  for (const u of units) if (u.on && !u.player && !u.parked && u.kind !== 'car' && !u.after && Math.hypot(u.x - S.x, u.z - S.z) < range) return true;          // (one busy with another rider isn't looking at you)
   if (typeof FCOPS !== 'undefined' && FCOPS.some((p) => !p.dead && Math.hypot(p.x - S.x, p.z - S.z) < range)) return true;
   return !!(heli && heli.on && Math.hypot(heli.x - S.x, heli.z - S.z) < 70);
 }
@@ -917,6 +934,8 @@ function updateUnits(d) {
       }
       u.honkCd -= d;
       driveGraph(u, d, Math.max(0, Math.min(target, crestLimit(u, d)))); if (!u.on) continue; pushStep(u, d);
+    } else if (u.after && botChase(u, d)) {          // (after another rider: bots.js)
+      if (!u.on) continue; pushStep(u, d); const f = Math.floor(performance.now() / 150) % 2 === 0; u.lights[0].material = f ? carMats.red : carMats.off; u.lights[1].material = f ? carMats.off : carMats.blue;
     } else {
       u.freeCd = (u.freeCd || 0) - d;
       // overshot you: pull a U-turn instead of driving off round the block
@@ -1085,9 +1104,11 @@ function placeRig(dt) {
     r.position.set(S.x, S.y + B.R, S.z);
     const roll = clamp(S.roll || 0, -0.85, 0.85) * (S.theta > 0.12 ? 0.6 : 1);
     const nose = S.nose || 0; r.rotation.set((bikeAirborne() ? -S.pitch : -(S.theta + (S.gp || 0))) + nose, S.psi, roll - (rig.mv ? 0.05 * rig.mv.foot * (S.burnSpin > 2 ? 0 : 1) : 0));
+    // the whip: only the bike turns and lies over, not the way you're going, so it comes back straight for the landing
+    { const w = S.vis && S.vis.whip || 0; if (w < 0.03) rig.whipD = 0; else { if (!rig.whipD) rig.whipD = rig.root.userData.net ? ((S.roll || 0) > 0.05 ? -1 : 1) : S.whipD || 1; const k = w * w * (3 - 2 * w) * rig.whipD; r.rotation.y += 0.95 * k; r.rotation.z -= 1.05 * k; } }
     if (nose > 0) { const f = B.L * (1 - Math.cos(nose)); r.position.x += Math.sin(S.psi) * f; r.position.z += Math.cos(S.psi) * f; r.position.y += B.L * Math.sin(nose); }      // (it pivots on the front wheel)
     // (the bars turn a little with your steering; at walking pace a lot more)
-    if (rig.detailed) { const want = bikeAirborne() ? 0 : clamp(-(S.roll || 0) * (S.v < 6 ? 0.9 : 0.28), -0.5, 0.5); rig.turn = (rig.turn || 0) + (want - (rig.turn || 0)) * Math.min(1, dt * 7); bikeLamps(rig, keys.has('KeyS') || PAD.mode === 'bike' && PAD.brk > 0.05, dt); }
+    if (rig.detailed) { const want = bikeAirborne() ? -0.5 * (S.vis && S.vis.whip || 0) * (rig.whipD || 0) : clamp(-(S.roll || 0) * (S.v < 6 ? 0.9 : 0.28), -0.5, 0.5); rig.turn = (rig.turn || 0) + (want - (rig.turn || 0)) * Math.min(1, dt * 7); bikeLamps(rig, keys.has('KeyS') || PAD.mode === 'bike' && PAD.brk > 0.05, dt); }
     suspStep(rig, dt);       // the body on its springs, fork and shock each on their own (suspension.js)
     if (rig.model) riderPose(rig, dt); else {
       const P = S.vis || freshVis();
@@ -1263,7 +1284,7 @@ function updateHUD(dt) {
     wEl.hidden = false;
     $('#wDist').textContent = Math.round(W.dist);
     const sweet = phiDeg > SWEET[0] * 180 / Math.PI && phiDeg < SWEET[1] * 180 / Math.PI;
-    const live = TRICKS.filter((t) => S.tricks[t.key].on).map((t) => t.name);
+    const live = ALL_TRICKS.filter((t) => S.tricks[t.key].on).map((t) => t.name);
     const n = W.used ? W.used.size : 0;
     $('#wPts').textContent = `+${Math.round(W.pts + (W.trickPts || 0)).toLocaleString()}${n >= 2 ? ` ×${(1 + 0.5 * (n - 1)).toFixed(1)}` : ''}`;
     $('#wTag').textContent = live.length ? live.join(' + ') : sweet ? 'Balance point ×2' : phiDeg > 100 ? 'Too far back!' : n ? 'Chain another trick for ×' + (1 + 0.5 * n).toFixed(1) : '';

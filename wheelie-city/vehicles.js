@@ -395,7 +395,7 @@ function activate(u, near) {
 // how much further its nose reaches than an ordinary car's
 const longer = (u) => Math.max(0, ((u.T.L || 4.6) - 5.3) / 2);
 function deactivate(u) {
-  if (u.player) return; u.on = false; u.g.visible = false; u.chasing = false; u.parked = false;
+  if (u.player) return; u.on = false; u.g.visible = false; u.chasing = false; u.after = null; u.parked = false;
   // (a fresh car next time this one's reused for traffic: no keys left in it, no alarm, not locked)
   u.push = null; u.vb = null; u.keysIn = u.needsWire = false; u.alarmT = 0; u.lockedT = 0; u.wireT = 0;
 }

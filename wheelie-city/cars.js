@@ -260,7 +260,7 @@ function carState(u, c, dt, dark) {
   const side = haz ? 2 : player || u.parked ? 0 : u.next && MAP && MAP.eLen[u.e] - u.s < 38 ? turnSide(u.next) : turnSide(u.prev);
   c.b[2] = haz || side === -1 ? blink : 0; c.b[3] = haz || side === 1 ? blink : 0;
   c.c[0] = v < -0.2 ? 1.5 + dark : 0;
-  if (u.kind === 'cop' && u.chasing) { const f = (now * 3.3 + c.seed) % 1, q = (f * 6) % 1 < 0.6 ? 1 : 0; c.c[1] = f < 0.5 ? 7 * q : 0.15; c.c[2] = f >= 0.5 ? 9 * q : 0.15; } else if ((c.model === 'ambulance' || c.model === 'firetruck') && u.siren) { c.c[1] = blink * 2; } else c.c[1] = c.c[2] = 0;
+  if (u.kind === 'cop' && (u.chasing || u.after)) { const f = (now * 3.3 + c.seed) % 1, q = (f * 6) % 1 < 0.6 ? 1 : 0; c.c[1] = f < 0.5 ? 7 * q : 0.15; c.c[2] = f >= 0.5 ? 9 * q : 0.15; } else if ((c.model === 'ambulance' || c.model === 'firetruck') && u.siren) { c.c[1] = blink * 2; } else c.c[1] = c.c[2] = 0;
 }
 // (dt is the game's own time, so everything stands still when it's paused)
 function carsFrame() {

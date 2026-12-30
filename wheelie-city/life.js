@@ -126,6 +126,7 @@ function updatePeds(d) {
       if (p.deadT > 30 || dist > 120) { p.on = false; p.g.visible = false; p.dead = false; p.bleedT = 0; p.hits = 0; }
       continue;
     }
+    if (p.crew && !p.knock) { if (isCrew(p)) { crewStep(p, d); continue; } p.crew = null; }          // (a rider going back to their bike: bots.js)
     // fighting you (fight.js), or at work by an aircraft
     if (p.fight && !p.knock) { fightStep(p, d, dist); continue; }
     if (p.post && !p.knock && !p.flee) { postStep(p, d, dist); continue; }
@@ -145,7 +146,7 @@ function updatePeds(d) {
           if (!F.rag) { p.body.rotation.set(0, 0, 0); ragStart(F, p.g.position.x, p.g.position.z, [k.vx, k.vy, k.vz], -k.spin * 0.6, Math.atan2(k.vx, k.vz)); p.model.mixer.stopAllAction(); p.model.cur = p.model.curA = null; }
           p.g.position.set(p.x, 0.03, p.z); ragStep(F, d, p.x, p.z, p.x, p.z);
           if (p.hp <= 0 && k.down > 0.4) { p.knock = null; killPed(p, p.x - k.vx, p.z - k.vz); continue; }
-          if (k.down > 3) { p.knock = null; ragEnd(F); snapPed(p); say(p, pick(Math.random, PED_CURSES), false); }
+          if (k.down > (p.crew ? 1.6 : 3)) { p.knock = null; ragEnd(F); if (isCrew(p)) continue; snapPed(p); say(p, pick(Math.random, PED_CURSES), false); }
           continue;
         }
         p.g.position.set(p.x, k.y, p.z);
@@ -274,7 +275,7 @@ function runDown(p, fx, fz, v) {
   p.hp = (p.hp ?? 100) - (10 + v * 9); p.idle = 0; p.leapT = 0;
   bloodHit(p, p.g.position.y || 0, p.x - fx, p.z - fz, 'car'); p.bleedT = Math.max(p.bleedT || 0, 20);
   say(p, pick(Math.random, PED_HURT), false);
-  popup(p.hp <= 0 ? 'Hit a pedestrian · they’re not moving' : 'Hit a pedestrian', 'bad');
+  if (!isCrew(p)) popup(p.hp <= 0 ? 'Hit a pedestrian · they’re not moving' : 'Hit a pedestrian', 'bad');
 }
 function hitPed(p) {
   const v = S.v; runDown(p, Math.sin(S.psi), Math.cos(S.psi), v);
@@ -304,7 +305,7 @@ function hurtPed(p, dmg, fromX, fromZ, how) {
   bloodHit(p, (p.g.position.y || 0), fromX, fromZ, how);
   if (p.hp <= 0) { killPed(p, fromX, fromZ); return; }
   if (p.model) { p.model.cur = null; personPlay(p.model, how === 'shot' ? 'Hit_Chest' : 'Hit_Head', 0.06); }
-  p.stagger = 0.7;
+  p.stagger = 0.7; if (isCrew(p)) { botSay(p.crew, 'oops'); return; }
   // they might hit back (fight.js); otherwise they run
   if (typeof pedReacts === 'function' && pedReacts(p, how)) return;
   say(p, pick(Math.random, PED_HURT), false);
@@ -351,6 +352,7 @@ const CALLS = [];
 const CALL_LINES = ["I'm calling 911!", 'Police! Somebody help!', 'Yes, 911? There\'s a guy…', 'Hello, police? Hurry!'];
 function sightClear(x0, z0, x1, z1) { const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); for (let s = 2; s < L - 1; s += 2) if (buildingAt(x0 + dx / L * s, z0 + dz / L * s, 0) >= 0) return false; return true; }
 function reportCrime(x, z, amount, loud, opts = {}) {
+  if (!FOOT.store && crewAt(x, z)) return;          // (one of the riders: nobody calls the police over that, bots.js)
   if (FOOT.store && typeof roomCrime === 'function' && !opts.outside) { roomCrime(); return; }
   // a cop close enough to see (or hear, for gunfire) knows straight away
   if (copNear(loud ? 90 : 40)) { addHeat(amount); return; }

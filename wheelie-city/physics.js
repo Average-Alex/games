@@ -224,7 +224,7 @@ function bikeContact(d, gy) {
 // in the air: gravity, your body, and the wheels. Lean back to bring the nose up (keep going for a backflip), forward to
 // drop it, throttle lifts it a little and the brake drops it (the spinning wheel), steer to turn the bike
 function bikeAir(d, B) {
-  const o = S.vb, T = S.tricks, handsOff = T.nohand.on;
+  const o = S.vb, T = S.tricks, handsOff = ALL_TRICKS.some((t) => t.hands && T[t.key].on);
   const W_ = (keys.has('KeyW') || PAD.gas > 0.3) && !handsOff, brake = (keys.has('KeyS') || PAD.brk > 0.3) && !handsOff, key = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0) + PAD.lean;
   S.thr += ((W_ ? 1 : 0) - S.thr) * Math.min(1, d * 9); S.lean += (clamp(S.leanIn + key, -1, 1) - S.lean) * Math.min(1, d * 8); S.burnSpin = 0; if (S.burnT > 0) endBurnout();
   const red = B.type === 'gas' ? B.engine.redline : S.v / (TAU * B.R) * 60 * B.motor.ratio * 1.3 + 900;
@@ -234,7 +234,7 @@ function bikeAir(d, B) {
   let acc = lean * 8.5 / Math.sqrt(B.inertia) + (W_ ? 0.8 : 0) - (brake ? 2.4 : 0);
   if (Math.abs(lean) < 0.15) acc += wrapPi(ang * 0.75 - S.pitch) * 6 - S.pitchV * 2.6; else acc -= S.pitchV * 0.9;      // (hands still: the rider levels it out with the flight)
   S.pitchV = clamp(S.pitchV + acc * d, -6.5, 6.5); S.pitch += S.pitchV * d; S.airRot += S.pitchV * d;
-  const st = handsOff ? 0 : clamp(S.steerMouse + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + PAD.steer, -1, 1);
+  const st = handsOff || T.whip.on ? 0 : clamp(S.steerMouse + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + PAD.steer, -1, 1);
   S.psi -= st * 1.25 * d; S.roll += (st * 0.55 - (S.roll || 0)) * Math.min(1, d * 3.5);
   S.v = Math.max(0, S.v - (B.drag * S.v * S.v + 0.04) * d);
   const fx = Math.sin(S.airDir), fz = Math.cos(S.airDir); S.x += fx * S.v * d; S.z += fz * S.v * d;
@@ -248,11 +248,11 @@ function bikeAir(d, B) {
   for (const u of units) {
     if (!u.on || h > 6) continue; const dx = S.x + fx * B.L * 0.5 - u.x, dz = S.z + fz * B.L * 0.5 - u.z; if (dx * dx + dz * dz > 30) continue;
     const c = Math.cos(u.yaw), s = Math.sin(u.yaw), ax = dx * c - dz * s, az = dx * s + dz * c; if (Math.abs(ax) > (u.T.W || 1.9) / 2 + 0.25 || Math.abs(az) > (u.T.L || 4.4) / 2 + 0.6) continue;
-    if (h < 1.3) { if (u.kind === 'car') { offense(0.8); say(u, pick(Math.random, CURSES_HIT), false); sfx.horn(u); } else if (!u.chasing) addHeat(1); if (u.bot) botFall(u, fx * S.v * 0.6, fz * S.v * 0.6); crash(u.bot ? 'Hit another rider' : h > 0.8 ? 'Landed on a car' : 'Hit a car', 'car', u, Math.hypot(fx * S.v - Math.sin(u.yaw) * u.v, fz * S.v - Math.cos(u.yaw) * u.v)); return; }
+    if (h < 1.3) { if (u.bot && (u.bot.down || u.bot.me)) continue; if (u.bot) { /* (one of yours) */ } else if (u.kind === 'car') { offense(0.8); say(u, pick(Math.random, CURSES_HIT), false); sfx.horn(u); } else if (!u.chasing) addHeat(1); if (u.bot) botFall(u, fx * S.v * 0.6, fz * S.v * 0.6); crash(u.bot ? 'Hit another rider' : h > 0.8 ? 'Landed on a car' : 'Hit a car', 'car', u, Math.hypot(fx * S.v - Math.sin(u.yaw) * u.v, fz * S.v - Math.cos(u.yaw) * u.v)); return; }
     S.overCars.add(u);
   }
   for (const p of peds) if (p.on && !p.dead && !p.knock && !p.kid && p.hitCd <= 0 && Math.hypot(p.x - S.x, p.z - S.z) < 0.7 && bikeAbove(p.x, p.z) < 1.5) { hitPed(p); if (S.crashed) return; }
-  for (const t of TRICKS) if (T[t.key].on) { T[t.key].cur += d; S.airPts += t.rate * 1.6 * d; S.airTricks.add(t.name); }
+  for (const t of ALL_TRICKS) if (T[t.key].on) { T[t.key].cur += d; S.airPts += t.rate * 1.6 * d; S.airTricks.add(t.name); }
   const ev = vstep(o, GH(S.x, S.z) + floorRel(S.x, S.z, h), d); S.y = o.Y - GH(S.x, S.z) + S.cy;
   S.gp = Math.atan(bikeSlope()); S.theta = clamp(wrapPi(S.pitch - S.gp), 0, 1.6); S.omega = 0;
   if (ev) bikeLand(ev, B);
@@ -260,7 +260,7 @@ function bikeAir(d, B) {
 function bikeLand(ev, B) {
   if (waterAt(S.x, S.z) && S.y < 1.5) { crash('Into the water', 'water'); return; }
   const sl = Math.tan(S.gp), n = Math.sqrt(1 + sl * sl), impact = ev.impact / n, T = bikeSusp(B), rel = wrapPi(S.pitch - S.gp), small = ev.t < 0.22;
-  const yawOff = wrapPi(S.psi - S.airDir), flips = Math.round(Math.abs(S.airRot + (Math.sign(S.airRot) * 0.5)) / TAU - 0.12), stuck = TRICKS.find((t) => S.tricks[t.key].on);
+  const yawOff = wrapPi(S.psi - S.airDir), flips = Math.round(Math.abs(S.airRot + (Math.sign(S.airRot) * 0.5)) / TAU - 0.12), stuck = ALL_TRICKS.find((t) => S.tricks[t.key].on);
   S.roll *= 0.4;
   if (small && impact < 3) { S.theta = Math.max(0, rel); S.omega = 0; return; }
   // coming down the way the slope goes keeps your speed; into it costs you
@@ -283,6 +283,7 @@ function bikeLand(ev, B) {
   if (flips > 0) { pts += 2500 * flips * flips; tag.push(`${flips > 1 ? flips + '× ' : ''}${S.airRot > 0 ? 'backflip' : 'front flip'}`); }
   if (S.overCars.size) { pts += 400 * S.overCars.size; tag.push(`over ${S.overCars.size} car${S.overCars.size > 1 ? 's' : ''}`); }
   for (const t of S.airTricks) tag.push(t.toLowerCase());
+  if (S.airTricks.size > 1) { pts += S.airPts * 0.25 * (S.airTricks.size - 1); tag.push(`${S.airTricks.size}-trick combo`); }          // (different ones in the same jump)
   if (hard < 0.45 && rel > -0.15 && ev.t > 0.7) { pts *= 1.25; tag.push('clean landing'); }
   pts = Math.round(pts * heatMult()); banked += pts;
   popup(`Air ${ev.t.toFixed(1)}s · ${Math.round(dist)} m +${pts.toLocaleString()}`, 'bank'); if (tag.length) popup(tag.join(' + '), 'good');

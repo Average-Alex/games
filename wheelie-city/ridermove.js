@@ -36,6 +36,28 @@ const TRICK_POSE = {
   side: (h, g, p) => ({ hip: [0.06, 0.05, 0.02], yaw: 1.05, tyaw: -0.75, pitch: 0.1, hyaw: -0.3, foot: [[0.4, p[0].y + 0.04, h.z + 0.02], [0.36, p[0].y - 0.02, h.z + 0.26]] }),
   super: (h, g, p, t) => ({ hip: [0, 0.2, -0.42], pitch: 1.0, hpitch: -0.75, foot: [[0.17, h.y + 0.62 + Math.sin(t * 2.6) * 0.04, h.z - 1.3], [-0.17, h.y + 0.62 - Math.sin(t * 2.6) * 0.04, h.z - 1.3]] }),
   candy: (h, g, p) => ({ hip: [0.03, 0.24, 0.02], pitch: 0.12, up: 0.6, foot: [null, [-0.17, g[1].y + 0.12, g[1].z + 0.4]] }),
+  // ---- in the air (AIR_TRICKS)
+  // both legs round the outside of the arms, heels together in front of the bars
+  clicker: (h, g, p, t) => { const k = 0.05 + 0.07 * Math.abs(Math.sin(t * 7)); return { hip: [0, 0.3, 0.02], pitch: 0.3, hpitch: -0.2, up: 1, knees: [0.24, -0.24], foot: [[k, g[0].y + 0.22, g[0].z + 0.36], [-k, g[1].y + 0.22, g[1].z + 0.36]] }; },
+  // the right leg over the tank, kicked out on the left
+  cancan: (h, g, p, t) => ({ hip: [0.08, 0.22, -0.02], roll: 0.15, hroll: -0.1, pitch: 0.1, up: 0.7, foot: [null, [0.66, h.y + 0.02 + Math.sin(t * 2) * 0.04, h.z + 0.5]] }),
+  // stood up off the bike, toes hooked under the bars, arms in the air
+  cliff: (h, g, p, t) => ({ hip: [0, g[0].y + 0.5 - h.y, g[0].z - 0.36 - h.z], pitch: -0.25, hpitch: -0.1, up: 1, foot: [[0.2, Math.max(g[0].y - 0.1, h.y + 0.06), g[0].z - 0.02], [-0.2, Math.max(g[1].y - 0.1, h.y + 0.06), g[1].z - 0.02]], hand: [[0.42, g[0].y + 1.5 + Math.sin(t * 2.5) * 0.04, g[0].z - 0.5], [-0.42, g[1].y + 1.5 + Math.sin(t * 2.5 + 1) * 0.04, g[1].z - 0.5]] }),
+  // laid back along the seat, feet under the bars, arms stretched out behind
+  lazy: (h, g, p, t) => ({ hip: [0, 0.08, 0.06], pitch: -1, hpitch: 0.25, up: 1, foot: [[0.2, Math.max(g[0].y - 0.04, h.y + 0.08), g[0].z + 0.02], [-0.2, Math.max(g[1].y - 0.04, h.y + 0.08), g[1].z + 0.02]], hand: [[0.42, h.y + 0.62 + Math.sin(t * 2.2) * 0.04, h.z - 0.75], [-0.42, h.y + 0.62 + Math.sin(t * 2.2 + 1) * 0.04, h.z - 0.75]] }),
+  // stretched out behind, legs crossed over each other like scissors
+  indian: (h, g, p, t) => { const k = 0.2 * Math.sin(t * 5); return { hip: [0, 0.3, -0.4], pitch: 1, hpitch: -0.75, low: 1, foot: [[-0.24, h.y + 0.42 + k, h.z - 1.12], [0.24, h.y + 0.72 - k, h.z - 1.12]] }; },
+  // both legs up inside the arms, over the bars and kicked out wide in front
+  shaolin: (h, g, p, t) => ({ hip: [0, 0.3, 0.12], pitch: -0.05, hpitch: 0.1, up: 1, foot: [[0.5, g[0].y + 0.16 + Math.sin(t * 2.2) * 0.04, g[0].z + 0.46], [-0.5, g[1].y + 0.16 - Math.sin(t * 2.2) * 0.04, g[1].z + 0.46]] }),
+  // laid out flat over the bike, holding on to nothing
+  rock: (h, g, p, t) => ({ hip: [0, 0.5, -0.3], pitch: 1.25, hpitch: -0.8, low: 1, foot: [[0.15, h.y + 0.62 + Math.sin(t * 2.6) * 0.04, h.z - 1.18], [-0.15, h.y + 0.62 - Math.sin(t * 2.6) * 0.04, h.z - 1.18]], hand: [[0.72, h.y + 0.86 + Math.sin(t * 2.3) * 0.05, h.z + 0.4], [-0.72, h.y + 0.86 + Math.sin(t * 2.3 + 1) * 0.05, h.z + 0.4]] }),
+  // both legs out on the left
+  // the back end thrown right out to the side and the bike laid flat; the rider stays on top of it, looking where they're going
+  whip: () => ({ hip: [0, 0.14, -0.06], pitch: 0.3 }),
+  // trailing off the back, one hand on the seat
+  seatgrab: (h, g, p, t) => ({ hip: [-0.02, 0.22, -0.68], pitch: 1.05, hpitch: -0.75, low: 1, foot: [[0.15, h.y + 0.5 + Math.sin(t * 2.6) * 0.04, h.z - 1.55], [-0.15, h.y + 0.5 - Math.sin(t * 2.6) * 0.04, h.z - 1.55]], hand: [null, [-0.13, h.y - 0.06, h.z - 0.2]] }),
+  // upside down over the bars, legs to the sky
+  tsunami: (h, g, p, t) => ({ hip: [0, g[0].y + 0.78 - h.y, g[0].z - 0.38 - h.z], pitch: 2, hpitch: -0.5, dive: 1, low: 1, foot: [[0.12, g[0].y + 1.55, g[0].z - 0.72 + Math.sin(t * 2.4) * 0.05], [-0.12, g[1].y + 1.55, g[1].z - 0.72 - Math.sin(t * 2.4) * 0.05]] }),
 };
 
 function riderPose(r, dt) {
@@ -76,19 +98,20 @@ function riderPose(r, dt) {
   if (burn) { T.hyaw = 0.95; T.tyaw += 0.28; T.pitch += 0.1; T.hx += 0.03 * Math.sin(M.t * 22); }
   const nose = S.nose || 0; T.hz -= 0.12 * smooth(0, 0.5, nose); T.pitch -= 0.35 * smooth(0, 0.6, nose);
 
+  { const w = (V.whip || 0) * (r.whipD || 1); T.hyaw -= 0.9 * w; T.roll += 0.5 * w; T.hroll += 0.35 * w; T.hx += -0.1 * w; T.kl += 0.12 * Math.abs(w); T.kr += 0.12 * Math.abs(w); }
   // ---- tricks on top
-  const h = H.hip, home = H.hand, pg = H.foot, P = []; let upF = 0, kneeW = 0; const kn = [0, 0];
-  for (const t of TRICKS) {
+  const h = H.hip, home = H.hand, pg = H.foot, P = []; let upF = 0, kneeW = 0, low = 0, dive = 0; const kn = [0, 0];
+  for (const t of ALL_TRICKS) {
     const w = V[t.key] || 0, f = TRICK_POSE[t.key]; if (w < 0.01 || !f) continue; const q = f(h, home, pg, M.t); P.push([w, q]);
     if (q.hip) { T.hx += q.hip[0] * w; T.hy += q.hip[1] * w; T.hz += q.hip[2] * w; }
     for (const k of ['pitch', 'yaw', 'tyaw', 'roll', 'hyaw', 'hpitch', 'hroll']) if (q[k]) T[k] += q[k] * w;
-    if (q.up) upF = Math.max(upF, q.up * w); if (q.knees) { kneeW = Math.max(kneeW, w); kn[0] += q.knees[0] * w; kn[1] += q.knees[1] * w; }
+    if (q.up) upF = Math.max(upF, q.up * w); if (q.low) low = Math.max(low, w); if (q.dive) dive = Math.max(dive, w); if (q.knees) { kneeW = Math.max(kneeW, w); kn[0] += q.knees[0] * w; kn[1] += q.knees[1] * w; }
   }
   // springy, so nothing snaps (tricks have eased themselves in already)
   for (const k of ['hx', 'hy', 'hz', 'pitch', 'roll', 'hyaw', 'hpitch', 'hroll', 'kl', 'kr']) { if (d > 0) spring(M[k], T[k], 170, 21, d); if (!isFinite(M[k].p)) M[k].p = M[k].v = 0; }
   const yaw = T.yaw, out = M.out += (T.tyaw - M.out) * Math.min(1, d * 9);
   const hip = _rmV.set(h.x + M.hx.p, h.y + M.hy.p, h.z + M.hz.p);
-  const bend = clamp(M.pitch.p, -0.75, 1.25), fold = Math.max(0, bend - 0.35) * 0.55;      // (bent right over, the hips tip too)
+  const bend = clamp(M.pitch.p, -0.75 - 0.25 * (V.lazy || 0), 1.25 + 0.7 * dive), fold = Math.max(0, bend - 0.35) * 0.55;      // (bent right over, the hips tip too)
   r.rider.quaternion.setFromEuler(_rmE.set(fold, yaw, clamp(M.roll.p, -0.5, 0.5) * 0.45)); r.rider.position.copy(H.hipL).applyQuaternion(r.rider.quaternion).multiplyScalar(-1).add(hip);
   r.upper.rotation.order = 'YXZ'; r.upper.rotation.set(bend - fold, out, clamp(M.roll.p, -0.6, 0.6) * 0.55);
   r.head.rotation.order = 'YXZ'; r.head.rotation.set(clamp(M.hpitch.p, -0.8, 0.5), clamp(M.hyaw.p, -1.1, 1.1), clamp(M.hroll.p, -0.45, 0.45));
@@ -110,7 +133,7 @@ function riderPose(r, dt) {
     tg.hold[s] = hold;
     // which way the knees and elbows bend
     const kout = 0.1 + Math.max(-0.1, s ? M.kr.p : M.kl.p), k = tg.knee[s]; k.copy(hip).lerp(ft, 0.5); k.x += fx * 0.4 + sg * fz * kout * 1.6; k.z += fz * 0.4 - sg * fx * kout * 1.6; k.y += 0.16 + 0.5 * upF;
-    if (kneeW > 0.01) k.x += kn[s] * 1.5; if (V.super > 0.3 || V.stand > 0.5) k.y -= 0.35 * Math.max(V.super, 0);
+    if (kneeW > 0.01) k.x += kn[s] * 1.5; if (V.super > 0.3 || V.stand > 0.5) k.y -= 0.35 * Math.max(V.super, 0); if (low > 0.3) k.y -= 0.35 * low;
     const e = tg.elbow[s]; mk.elbow[s].getWorldPosition(e); hn.applyMatrix4(W); ft.applyMatrix4(W); k.applyMatrix4(W);
     const high = (st === 'dirt' ? 0.22 : 0.05) * (stand + 0.6 * ar) * hold; e.y += high; if (yaw > 2 && !s) { e.copy(hn).add(_rmA.set(0, 0.1, 0)); e.x += Math.cos(S.psi) * -0.3; e.z += Math.sin(S.psi) * 0.3; }
   }

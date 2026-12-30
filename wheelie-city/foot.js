@@ -366,7 +366,7 @@ function attack() {
     camera.updateMatrixWorld();
     const o = camera.position.clone(), aim = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     const camR = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), camU = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-    const dmgTo = new Map();
+    const dmgTo = new Map(), was = BOTS.hits; let others = false;
     for (let k = 0; k < (w.pellets || 1); k++) {
       const sp = w.spread || 0, dirV = aim.clone().addScaledVector(camR, (Math.random() - 0.5) * 2 * sp).addScaledVector(camU, (Math.random() - 0.5) * 2 * sp).normalize();
       let best = null, bt = w.range;
@@ -389,12 +389,12 @@ function attack() {
       }
       if (best && best.p) dmgTo.set(best.p, (dmgTo.get(best.p) || 0) + w.dmg);
       else if (best && best.u && best.u.bot) botFall(best.u, dirV.x * 3 + Math.sin(best.u.yaw) * best.u.v * 0.7, dirV.z * 3 + Math.cos(best.u.yaw) * best.u.v * 0.7);
-      else if (best && best.u) { const u = best.u; u.hitT = 3; u.v *= 0.3; sfx.metal(0.3); if (u.kind !== 'car') addHeat(2); }
+      else if (best && best.u) { const u = best.u; others = true; u.hitT = 3; u.v *= 0.3; sfx.metal(0.3); if (u.kind !== 'car') addHeat(2); }
     }
-    for (const [p, dmg] of dmgTo) hitPerson(p, dmg, 'shot');
+    for (const [p, dmg] of dmgTo) { if (isCrew(p)) BOTS.hits++; else others = true; hitPerson(p, dmg, 'shot'); }
     if (F.store) roomPanic(); else panic(F.x, F.z, 70);
     // gunfire: a cop who hears it comes; otherwise it's up to whoever heard it to call
-    reportCrime(F.x, F.z, 1.2, true);
+    if (others || BOTS.hits === was && !crewAimed(o, aim, w.range)) reportCrime(F.x, F.z, 1.2, true);          // (hitting one of the riders is between you and them: bots.js)
     return;
   }
   // melee: the nearest person in front of you, in reach

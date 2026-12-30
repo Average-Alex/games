@@ -185,10 +185,11 @@ function padFollow(dt) {
 // ---------------------------------------------------------------- riding: tricks and looking round
 const padWheelEl = document.createElement('div'); padWheelEl.id = 'padWheel'; padWheelEl.hidden = true;
 function padWheel(on) {
-  if (padWheelEl.hidden === !on) return;
-  if (on && !padWheelEl.firstChild) {
-    PAD_TRICKS.forEach((c, i) => { const a = i / 8 * TAU, s = document.createElement('span'); s.textContent = TRICKS.find((t) => t.code === c).name; s.style.left = 50 + Math.sin(a) * 39 + '%'; s.style.top = 50 - Math.cos(a) * 42 + '%'; padWheelEl.append(s); });
-    padWheelEl.insertAdjacentHTML('beforeend', `<em>${padG('RS')} hold a trick<br>${padG('A')} ${TRICKS[8].name}<br>${padG('X')} ${TRICKS[9].name}</em>`);
+  const set = bikeAirborne() ? AIR_TRICKS : TRICKS; if (padWheelEl.hidden === !on && (!on || padWheelEl.set === set)) return;
+  if (on && padWheelEl.set !== set) {
+    padWheelEl.set = set; padWheelEl.textContent = '';
+    PAD_TRICKS.forEach((c, i) => { const a = i / 8 * TAU, s = document.createElement('span'); s.className = i === PAD.sector ? 'on' : ''; s.textContent = set.find((t) => t.code === c).name; s.style.left = 50 + Math.sin(a) * 39 + '%'; s.style.top = 50 - Math.cos(a) * 42 + '%'; padWheelEl.append(s); });
+    padWheelEl.insertAdjacentHTML('beforeend', `<em>${padG('RS')} hold a trick<br>${padG('A')} ${set[8].name}<br>${padG('X')} ${set[9].name}</em>`);
   }
   padWheelEl.hidden = !on;
 }
@@ -375,7 +376,7 @@ function padHints() {
 {
   ($('#stage') || document.body).append(padWheelEl, padBar);
   const rows = [['RT', 'Throttle, gas, fly up'], ['LT', 'Brake, aim, fly down'], ['LS', 'Steer ↔, lean ↕ (pull back for a wheelie), walk; click: run'], ['RS', 'Look round; click: next camera'], ['A', 'Pop the front / clutch, jump, handbrake'], ['B', 'Burnout, reload, back'],
-    ['X', 'Use, rob, enter; missile'], ['Y', 'Get on or off, in or out'], ['LB', 'Hold for tricks: right stick picks one'], ['RB', 'Next weapon, handbrake, cannon'], ['View', 'City map'], ['Menu', 'Pause'], ['D-pad', 'Up phone, down online, hold right to reset the bike']];
+    ['X', 'Use, rob, enter; missile'], ['Y', 'Get on or off, in or out'], ['LB', 'Hold for tricks: right stick picks one (a different set in the air)'], ['RB', 'Next weapon, handbrake, cannon'], ['View', 'City map'], ['Menu', 'Pause'], ['D-pad', 'Up phone, down online, hold right to reset the bike']];
   for (const el of document.querySelectorAll('.padlist')) el.innerHTML = rows.map(([b, t]) => `<div>${padG(b)}${t}</div>`).join('');
   const st = document.createElement('style');
   st.textContent = `

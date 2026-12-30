@@ -3,7 +3,7 @@
 'use strict';
 
 const LOOK_DEFAULT = { sex: 'male', tone: 1, hair: 'hair_simpleparted', hairCol: '#2a1d14', beard: false, top: 'long', topCol: '#f0e8da', legs: 'trousers', legsCol: '#262b33', shoes: '#e8e8e4' };
-const LOOK = Object.assign({}, LOOK_DEFAULT, store.get('wc-look', {}));
+const LOOK = Object.assign({}, LOOK_DEFAULT, store.get('wc-look', {})); delete LOOK.cop;          // (a police uniform could get saved as yours once)
 const WARDROBE_OPTS = {
   top: [['tee', 'T-shirt'], ['long', 'Long sleeve']],
   legs: [['trousers', 'Trousers'], ['shorts', 'Shorts']],

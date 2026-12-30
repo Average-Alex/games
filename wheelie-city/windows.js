@@ -178,7 +178,7 @@ function winFrame() {
   R.shadowMap.autoUpdate = R.shadowMap.needsUpdate = false; R.autoClear = false; R.skipUnready = 1; R.toneMappingExposure = 0.8; SRF.o.value.set(0, 0);
   const now = performance.now(), dt = Math.min(0.1, (now - WIN.last) / 1000); WIN.last = now; let n = 0;
   try {
-    R.setRenderTarget(WIN.rt); st.setMask(255); R.setClearColor(0, 0); R.clear(true, true, true);
+    R.setRenderTarget(WIN.rt); U.winT.value = null; st.setMask(255); R.setClearColor(0, 0); R.clear(true, true, true);
     for (const [D, c] of L) {
       const u = c.u, waiting = R.waiting; winGet(c); const b = ROOM.box;
       // the street's camera, carried into the room: its door at (0, z0), into the shop along z
@@ -200,7 +200,7 @@ function winFrame() {
       U.winA.value[n - 1].set(u.x, u.z, u.nx, u.nz); U.winB.value[n - 1].set(u.lo, u.hi, c.k, 0); if (u.top === undefined) { const at = (s) => GH(u.x + u.X[0] * s, u.z + u.X[1] * s) + 4.16; u.top = [at(u.lo), at(u.hi)]; } U.winC.value[n - 1].set(...u.top);
     }
   } finally {
-    scene.children = kids; winGet(room); R.setRenderTarget(rt); R.shadowMap.autoUpdate = auto; R.shadowMap.needsUpdate = need; R.autoClear = clr; R.toneMappingExposure = exp; R.skipUnready = skip; R.setClearColor(_wold, a0); SRF.o.value.copy(O);
+    scene.children = kids; winGet(room); R.setRenderTarget(rt); U.winT.value = WIN.rt.texture; R.shadowMap.autoUpdate = auto; R.shadowMap.needsUpdate = need; R.autoClear = clr; R.toneMappingExposure = exp; R.skipUnready = skip; R.setClearColor(_wold, a0); SRF.o.value.copy(O);
   }
   U.winRes.value.set(_wz.x, _wz.y); U.winG.value = lerp(1, 1.08, day) * (hdr ? 0.8 / LIGHT.exp : 1); U.winN.value = n;
 }

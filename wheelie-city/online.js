@@ -151,7 +151,7 @@ function netPack() {
   else if (F.on) { mode = 1; ({ x, z, yaw } = F); v = F.back ? -F.v : F.v; y = F.y || 0; }
   else if (S.crashed && S.cb) { mode = 4; x = S.cb.x; y = S.cb.y; z = S.cb.z; v = 0; }
   a[0] = NET.tick++; a[1] = mode; a[2] = x; a[3] = z; a[4] = y; a[5] = yaw; a[6] = v; a[30] = netCities().indexOf(cityKey); a[31] = performance.now() % 1e7;
-  if (mode === 0) { a[7] = S.theta + (S.gp || 0); a[8] = S.roll || 0; a[9] = S.lean || 0; a[10] = S.thr || 0; a[11] = S.omega || 0; a[12] = S.nose || 0; a[13] = bikeAirborne() ? 1 : 0; a[14] = S.pitch || 0; a[15] = S.burnSpin || 0; a[16] = S.popCd || 0; a[17] = S.theta; TRICKS.forEach((t, i) => { a[18 + i] = V[t.key] || 0; }); }
+  if (mode === 0) { a[7] = S.theta + (S.gp || 0); a[8] = S.roll || 0; a[9] = S.lean || 0; a[10] = S.thr || 0; a[11] = S.omega || 0; a[12] = S.nose || 0; a[13] = bikeAirborne() ? 1 : 0; a[14] = S.pitch || 0; a[15] = S.burnSpin || 0; a[16] = S.popCd || 0; a[17] = S.theta; TRICKS.forEach((t, i) => { a[18 + i] = V[t.key] || 0; }); const q = AIR_TRICKS.reduce((m, t, i) => ((V[t.key] || 0) > (V[AIR_TRICKS[m].key] || 0) ? i : m), 0); a[28] = q; a[29] = V[AIR_TRICKS[q].key] || 0; }
   if (mode === 1 || mode === 7) { const c = netClips(), f = F.fig; a[7] = c && f ? c.indexOf(f.cur) : -1; a[8] = F.aiming ? 1 : 0; a[9] = F.downT > 0 ? 1 : 0; a[10] = f && f.curA ? f.curA.timeScale : 1; a[11] = Object.keys(WEAPONS).indexOf(F.weapon); a[12] = (F.shots || 0) % 1000; a[13] = (F.actN || 0) % 1000; a[14] = F.camPitch || 0; }
   if (mode === 7) { a[15] = netRoomNo(); a[16] = F.store.door.x; a[17] = F.store.door.z; }
   if (mode === 2) a[7] = DRIVE.steer; if (mode === 3) { a[7] = F.air.pitch || 0; a[8] = F.air.roll || 0; a[9] = F.air.spin || 0; }
@@ -169,22 +169,24 @@ function netState(p, d) {
 const _netA = new Float32Array(32), NET_TURNS = { 0: [5, 8, 14, 7], 1: [5], 2: [5], 3: [5, 8], 4: [7, 8, 9, 13], 7: [5] }, NET_WHOLE = [7, 8, 9, 11, 12, 13, 15];          // (turns go the short way round; numbers of things aren't blended)
 function netAt(p, now) {          // where they are right now: between the last two reports, or a touch past the last
   const b = p.buf; if (!b.length) return null; const t = now - 130; let i = b.length - 1; while (i > 0 && b[i - 1].t > t) i--; const B = b[i], A = i > 0 ? b[i - 1] : B, k = A === B ? 0 : clamp((t - A.t) / Math.max(1, B.t - A.t), 0, 1.0), o = _netA, turn = NET_TURNS[B[1]] || [];
-  for (let j = 0; j < 32; j++) o[j] = turn.includes(j) ? A[j] + wrapPi(B[j] - A[j]) * k : A[j] + (B[j] - A[j]) * k; if (B[1] === 1 || B[1] === 7) for (const j of NET_WHOLE) o[j] = B[j]; const past = clamp((t - B.t) / 1000, 0, 0.3); if (past && (B[1] < 4 || B[1] === 7)) { o[2] += Math.sin(o[5]) * o[6] * past; o[3] += Math.cos(o[5]) * o[6] * past; } o[1] = B[1]; return o;
+  for (let j = 0; j < 32; j++) o[j] = turn.includes(j) ? A[j] + wrapPi(B[j] - A[j]) * k : A[j] + (B[j] - A[j]) * k; if (B[1] === 1 || B[1] === 7) for (const j of NET_WHOLE) o[j] = B[j]; if (B[1] === 0 && B[28] !== A[28]) { o[28] = B[28]; o[29] = B[29]; } const past = clamp((t - B.t) / 1000, 0, 0.3); if (past && (B[1] < 4 || B[1] === 7)) { o[2] += Math.sin(o[5]) * o[6] * past; o[3] += Math.cos(o[5]) * o[6] * past; } o[1] = B[1]; return o;
 }
 
 // ---------------------------------------------------------------- drawing them
 // Their rider is the same one you have, bike, moves, tricks and all: the game's own drawing code runs for a moment with
 // their numbers in place of yours.
+// (yours again exactly: anything only they had goes too, or you'd be left in, say, a police uniform)
+const netBack = (o, was) => { for (const k of Object.keys(o)) if (!(k in was)) delete o[k]; Object.assign(o, was); };
 function netAs(p, fn) {
   const keep = { rig, bikeKey, rl: { ...riderLook }, lk: { ...LOOK }, on: FOOT.on, park: FOOT.park };
   rig = p.rig || null; bikeKey = p.meta.bike; Object.assign(riderLook, p.meta.rl); Object.assign(LOOK, p.meta.lk); FOOT.on = false; FOOT.park = null;
-  try { return fn(); } finally { rig = keep.rig; bikeKey = keep.bikeKey; Object.assign(riderLook, keep.rl); Object.assign(LOOK, keep.lk); FOOT.on = keep.on; FOOT.park = keep.park; }
+  try { return fn(); } finally { rig = keep.rig; bikeKey = keep.bikeKey; netBack(riderLook, keep.rl); netBack(LOOK, keep.lk); FOOT.on = keep.on; FOOT.park = keep.park; }
 }
 const NET_S = ['x', 'z', 'y', 'psi', 'v', 'theta', 'gp', 'roll', 'lean', 'thr', 'omega', 'nose', 'pitch', 'burnSpin', 'popCd', 'vis', 'crashed', 'cb', 'cr', 'vb', 'surface', 'shiftT', 'pitchV'];
 function netRide(p, a, dt) {
   if (!p.rig) { if (!BMODEL.got[BIKE_MODELS[p.meta.bike]] && performance.now() - (p.bikeAsk || (p.bikeAsk = performance.now())) < 6000) return; netAs(p, () => { buildBike(); p.rig = rig; }); p.rig.root.userData.net = 1; }
   if (!p.rig.model && PEOPLE.ready) netAs(p, () => attachRiderModel(p.rig));
-  const keep = {}; for (const k of NET_S) keep[k] = S[k]; const vis = p.vis || (p.vis = freshVis()); TRICKS.forEach((t, i) => { vis[t.key] = clamp(a[18 + i], 0, 1); });
+  const keep = {}; for (const k of NET_S) keep[k] = S[k]; const vis = p.vis || (p.vis = freshVis()); TRICKS.forEach((t, i) => { vis[t.key] = clamp(a[18 + i], 0, 1); }); AIR_TRICKS.forEach((t, i) => { vis[t.key] = Math.max(i === a[28] ? clamp(a[29], 0, 1) : 0, vis[t.key] - dt * 7, 0); });
   Object.assign(S, { x: a[2], z: a[3], y: a[4], psi: a[5], v: a[6], theta: a[17], gp: a[7] - a[17], roll: a[8], lean: a[9], thr: a[10], omega: a[11], nose: a[12], pitch: a[14], burnSpin: a[15], popCd: a[16], vis, crashed: false, cb: null, cr: null, vb: { air: a[13] > 0.5, airT: a[13], load: 1 }, surface: 'road', shiftT: 0, pitchV: 0 });
   try { netAs(p, () => { placeRig(dt); bikeEffects(p.rig, false); }); } finally { Object.assign(S, keep); }
 }
