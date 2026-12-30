@@ -11,7 +11,7 @@ function copMotoBuild() {
   try {
     netAs(p, () => { buildBike(); p.rig = rig; }); if (!p.rig || !p.rig.detailed) return;
     const rnd = Math.random; Math.random = () => 0.5; try { netAs(p, () => attachRiderModel(p.rig)); } finally { Math.random = rnd; }        // (the officer in the police vest)
-    Object.assign(S, { x: 0, z: 0, y: 0, psi: 0, v: 9, theta: 0, gp: 0, roll: 0, lean: 0, thr: 0.2, omega: 0, nose: 0, pitch: 0, burnSpin: 0, popCd: 0, vis: freshVis(), crashed: false, cb: null, cr: null, vb: { air: false, airT: 0, load: 1 }, hv: { p: 0, v: 0 }, susp: 0, surface: 'road', shiftT: 0, pitchV: 0 });
+    Object.assign(S, { x: 0, z: 0, y: 0, psi: 0, v: 9, theta: 0, gp: 0, roll: 0, lean: 0, thr: 0.2, omega: 0, nose: 0, pitch: 0, burnSpin: 0, popCd: 0, vis: freshVis(), crashed: false, cb: null, cr: null, vb: { air: false, airT: 0, load: 1 }, surface: 'road', shiftT: 0, pitchV: 0 });
     for (let i = 0; i < 40; i++) netAs(p, () => placeRig(0.05));
   } finally { Object.assign(S, keep); if (p.rig) scene.remove(p.rig.root); }
   const r = p.rig, B = r.B, R = B.R, L = B.L, root = r.root; root.position.set(0, R, -L / 2); root.rotation.set(0, 0, 0); root.userData.tilt = false;

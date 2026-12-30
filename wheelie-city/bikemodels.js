@@ -91,7 +91,9 @@ function modelBike(body, B, bodyCol) {
   if (art) { U.bDec.value = art; U.bBox.value.set(...BIKE_ART[name]).multiplyScalar(s); }
   U.bLine.value.x *= s; U.bLine.value.z *= s;
   const mat = bikeMaterial(U), matI = bikeMaterial(U); matI.plain = mat.plain = mat; const at = (z, y) => { const c = Math.cos(tilt), t = Math.sin(tilt); return [y * s * c + z * s * t, z * s * c - y * s * t]; };       // (up, along)
-  const add = (g, into, move = [0, 0, 0]) => { if (!G0[g]) return null; const m = new THREE.Mesh(bikeGeometry(H, G0[g], col, s, tilt, move, shade[g], undefined, g === 'A' && name === 'two' && !low0 ? (m, v) => !looseLinks(H, lod)[v] : null), mat); m.castShadow = m.receiveShadow = true; into.add(m); return m; };
+  const add = (g, into, move = [0, 0, 0]) => { if (!G0[g]) return null; const m = new THREE.Mesh(bikeGeometry(H, G0[g], col, s, tilt, move, shade[g], undefined, g === 'B' && coil ? (m) => m !== 'spring' : g === 'A' && name === 'two' && !low0 ? (m, v) => !looseLinks(H, lod)[v] : null), mat); m.castShadow = m.receiveShadow = true; into.add(m); return m; };
+  // (the shock's coil is a piece of its own, so it can squash)
+  const coil = G0.B && H.mats.includes('spring') ? bikeCoil(H, G0.B, col, s, tilt, shade.B, mat) : null; if (coil) body.add(coil.mesh);
   add('B', body);
   // the steering: everything on it turns about a line a hand's width behind the fork legs
   const [f0, f1] = H.fork.map(([z, y]) => at(z, y)), dy = f0[0] - f1[0], dz = f0[1] - f1[1], dl = Math.hypot(dy, dz), axis = new THREE.Vector3(0, dy / dl, dz / dl), pv = [0, f0[0], f0[1] - 0.05];
@@ -109,12 +111,24 @@ function modelBike(body, B, bodyCol) {
   const chain = bikeChain(name, s, at, swing, wheels[0], matI, B.accent); bikeHoses(name, H, at, steer, low, pv, s, mat);
   if (G0.G) { const gm = quality === 'low' ? new THREE.MeshLambertMaterial({ color: '#22303a', transparent: true, opacity: 0.5, side: THREE.DoubleSide }) : shiny(new THREE.MeshStandardMaterial({ color: '#10161b', roughness: 0.04, metalness: 0.2, transparent: true, opacity: 0.42, side: THREE.DoubleSide, envMapIntensity: 1.3, depthWrite: false })); const m = new THREE.Mesh(bikeGeometry(H, G0.G, col, s, tilt, [0, 0, 0]), gm); m.renderOrder = 3; body.add(m); }
   const g = at(H.grip[2], H.grip[1]), st = H.seat > 0 ? at(0.42, H.seat) : null, pg = at(H.peg[2], H.peg[1]);
-  // springs and steering, every frame
-  const pose = (hv, ang) => {
-    steer.quaternion.setFromAxisAngle(axis, ang); const dn = clamp(-hv, -0.09, 0.09), along = axis.z / axis.y * dn;
-    low.position.set(0, dn, along); wheels[1].position.y = wheels[1].userData.home.y + dn; wheels[1].position.z = wheels[1].userData.home.z + along; wheels[0].position.y = dn; swing.rotation.x = Math.atan2(dn, sp[1]);
+  // springs and steering, every frame: wf, wb = how far each wheel is above where it sits at rest; the body is hb up and tipped
+  // by a. The fork slides along itself, the back wheel goes round the swingarm's pivot, the coil takes up the difference
+  const rake = axis.z / axis.y, arm = Math.hypot(sp[0], sp[1]), arm0 = Math.atan2(sp[0], sp[1]), home = wheels[1].userData.home;
+  const pose = (wf, wb, hb, a, ang) => {
+    const ca = Math.cos(a), sa = Math.sin(a), dn = (yF + wf - hb - yF * ca + B.L * sa) / (ca - rake * sa), ub = (wb - hb) / ca, ph = Math.asin(clamp((ub - sp[0]) / arm, -1, 1)) + arm0;
+    steer.quaternion.setFromAxisAngle(axis, ang); low.position.set(0, dn, rake * dn); wheels[1].position.y = home.y + dn; wheels[1].position.z = home.z + rake * dn;
+    swing.rotation.x = ph; wheels[0].position.set(0, ub, sp[1] - sp[0] * Math.sin(ph) - sp[1] * Math.cos(ph)); if (coil) coil.squash(ub);
   };
   return { H, haze, chain, wheels, steer, low, swing, axis, pose, U, mat, grip: { x: H.grip[0] * s, y: g[0], z: g[1] }, seat: st ? st[0] : null, peg: { x: H.peg[0] * s, y: pg[0], z: pg[1] }, pivot: pv };
+}
+// the coil over the shock: its top stays on the frame, and it gets shorter as the back wheel comes up
+function bikeCoil(H, D, col, s, tilt, ao, mat) {
+  const is = (m) => m === 'spring', g = bikeGeometry(H, D, col, s, tilt, [0, 0, 0], ao, undefined, is), ix = g.index.array, P = g.attributes.position; if (!ix.length) { g.dispose(); return null; }
+  let lo = 9, hi = -9; for (const i of ix) { const y = P.getY(i); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  const end = (a, b) => { const v = new THREE.Vector3(); let n = 0; for (const i of ix) { const y = P.getY(i); if (y >= a && y <= b) { v.x += P.getX(i); v.y += y; v.z += P.getZ(i); n++; } } return v.divideScalar(n || 1); }, q = (hi - lo) * 0.3, top = end(hi - q, hi), dir = top.clone().sub(end(lo, lo + q)).normalize(), len = (hi - lo) / Math.max(0.3, dir.y);
+  top.addScaledVector(dir, q * 0.5); const m = new THREE.Mesh(g, mat), Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir), A = new THREE.Matrix4().makeRotationFromQuaternion(Q).setPosition(top), Ai = A.clone().invert(), Z = new THREE.Matrix4();
+  m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false;
+  return { mesh: m, squash: (u) => { m.matrix.copy(A).multiply(Z.makeScale(1, clamp(1 - u * 0.55 / len, 0.55, 1.25), 1)).multiply(Ai); m.matrixWorldNeedsUpdate = true; } };
 }
 // lamps: the bike has no headlight on; the tail lamp is brighter after dark and in bad weather, and while you brake
 function bikeLamps(r, braking, dt = 0) {

@@ -164,7 +164,7 @@ function bikeHoses(name, H, at, steer, low, pv, s, mat) {
   const run = (to, r, c, pts) => { const P = pts.map(([x, y, z]) => { const [u, a] = at(z, y); return new THREE.Vector3(x * s, u - pv[1], a - pv[2]); }), m = new THREE.Mesh(bikePart(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), pts.length * 7, r, 7), c, [0.55, 0, 0.2], 12), mat.plain); m.castShadow = true; to.add(m); };
   const hx = G[0] * 0.62, top = y1 + 0.03, mid = y1 - 0.2, X = C[0], f = C[1];
   run(steer, 0.0034, '#17181a', [[-hx, G[1] + 0.012, G[2] + 0.025], [-hx * 0.75, G[1] + 0.02, G[2] + 0.085], [-hx * 0.2, G[1] - 0.01, G[2] + 0.115], [X * 0.75, top - 0.04, leg(top) + f + 0.05], [X, mid + 0.06, leg(mid) + f + 0.022], [X, mid - 0.04, leg(mid) + f]]);
-  run(low, 0.0036, '#17181a', [[X, mid + 0.03, leg(mid) + f - 0.006], [X, mid - 0.12, leg(mid - 0.1) + f - 0.004], [X, 0.14, leg(0.14) + f - 0.012], [X * 0.8, 0.09, leg(0.09) - 0.01], [X * 0.5, 0.075, leg(0.07) - 0.035]]);
+  run(low, 0.0036, '#17181a', [[X, mid + 0.12, leg(mid + 0.12) + f - 0.006], [X, mid + 0.03, leg(mid) + f - 0.006], [X, mid - 0.12, leg(mid - 0.1) + f - 0.004], [X, 0.14, leg(0.14) + f - 0.012], [X * 0.8, 0.09, leg(0.09) - 0.01], [X * 0.5, 0.075, leg(0.07) - 0.035]]);
   for (const o of [0, 0.012]) run(steer, 0.0028, '#1d1e21', [[-hx * 1.1, G[1] - 0.005 + o, G[2] + 0.01], [-hx * 0.7, G[1] + 0.014 + o, G[2] + 0.062 + o], [-0.05, G[1] - 0.04, G[2] + 0.075 + o], [-0.03 + o, y1 - 0.02, z1 + 0.045], [-0.02 + o, y1 - 0.1, z1 + 0.005]]);
   run(steer, 0.0028, '#1d1e21', [[hx * 1.05, G[1] + 0.004, G[2] + 0.015], [hx * 0.72, G[1] + 0.022, G[2] + 0.07], [0.05, G[1] - 0.03, G[2] + 0.085], [0.03, y1 - 0.03, z1 + 0.05], [0.02, y1 - 0.1, z1 + 0.005]]);
 }

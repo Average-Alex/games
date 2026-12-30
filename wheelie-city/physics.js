@@ -183,12 +183,12 @@ function vstep(o, g1, d) {
 function spring(s, target, k, c, d) { s.v += ((target - s.p) * k - s.v * c) * d; s.p += s.v * d; }
 
 // ---------------------------------------------------------------- the bike
-// how hard a landing each bike takes (m/s straight into the ground) and how far its suspension moves (m)
-function bikeSusp(B) { return B.style === 'scooter' ? { max: 4.6, travel: 0.03 } : B.style === 'grom' ? { max: 8, travel: 0.09 } : B.knobby ? { max: 13.5, travel: 0.26 } : B.style === 'smc' ? { max: 11.5, travel: 0.2 } : { max: 9, travel: 0.11 }; }
+// how hard a landing each bike takes (m/s straight into the ground); what its suspension does is in suspension.js
+function bikeSusp(B) { return B.style === 'scooter' ? { max: 4.6 } : B.style === 'grom' ? { max: 8 } : B.knobby ? { max: 13.5 } : B.style === 'smc' ? { max: 11.5 } : { max: 9 }; }
 // how far the wheels are above the ground at x, z (somebody standing there is about 1.7 m tall)
 const bikeAbove = (x, z) => S.vb ? S.vb.Y - GH(x, z) : S.y || 0;
 const bikeAirborne = () => !!(S.vb && S.vb.air && S.vb.airT > 0.1);
-function bikeInit() { const f = floorRel(S.x, S.z, S.y || 0); S.vb = vbody(GH(S.x, S.z) + f); S.cy = Math.max(0, (S.y || 0) - f); if (S.cy > 0.4) S.cy = 0; S.hv = { p: 0, v: 0 }; S.gp = Math.atan(bikeSlope()); S.pitch = S.gp; S.pitchV = 0; }
+function bikeInit() { const f = floorRel(S.x, S.z, S.y || 0); S.vb = vbody(GH(S.x, S.z) + f); S.cy = Math.max(0, (S.y || 0) - f); if (S.cy > 0.4) S.cy = 0; S.gp = Math.atan(bikeSlope()); S.pitch = S.gp; S.pitchV = 0; }
 function bikeSlope() {
   const fx = Math.sin(S.psi), fz = Math.cos(S.psi), L = BIKES[bikeKey].L;
   const up = S.vb ? S.vb.Y - GH(S.x, S.z) : 0, tr = S.vb && !rampFind(S.x, S.z) ? trackSlope(S.x, S.z, fx, fz, up) : null; if (tr !== null) return tr;
@@ -215,10 +215,6 @@ function bikeContact(d, gy) {
   if (R) { S.offRamp = 0.12; } else S.offRamp = Math.max(0, (S.offRamp || 0) - d);
   if (o.air && !was && (R || S.offRamp > 0)) { S.offRamp = 0; rampLaunch(o, S.x, S.z, Math.sin(S.psi), Math.cos(S.psi), S.v); }
   S.y = S.cy + o.Y - g0;
-  // the springs: squashed in a dip and by bumps, stretched over a crest
-  const T = bikeSusp(B), rough = (S.surface === 'grass' ? 0.5 : S.surface === 'sand' ? 0.35 : S.surface === 'pave' ? 0.14 : 0.05) * Math.min(1, S.v / 14);
-  S.hv.v += (Math.random() - 0.5) * rough * 22 * T.travel * Math.sqrt(d * 120) * 0.25;
-  spring(S.hv, clamp(1 - o.load, -2.2, 1) * T.travel * 0.45, 190, 15, d); S.hv.p = clamp(S.hv.p, -T.travel, T.travel * 0.5);
   if (o.air) {
     // off the ground: keep the angle you left at, and let go of the grip-dependent things
     S.pitch = S.gp + S.theta; S.pitchV = clamp(S.omega * 0.5, -1.5, 2.2); S.airRot = 0; S.airDir = S.psi; S.leanIn *= 0.35; S.airFrom = [S.x, S.z]; S.airPts = 0; S.overCars = new Set(); S.airTricks = new Set(); S.skid = 0; S.slideT = 0;
@@ -242,7 +238,7 @@ function bikeAir(d, B) {
   S.psi -= st * 1.25 * d; S.roll += (st * 0.55 - (S.roll || 0)) * Math.min(1, d * 3.5);
   S.v = Math.max(0, S.v - (B.drag * S.v * S.v + 0.04) * d);
   const fx = Math.sin(S.airDir), fz = Math.cos(S.airDir); S.x += fx * S.v * d; S.z += fz * S.v * d;
-  S.spawnGrace = Math.max(0, (S.spawnGrace || 0) - d); S.hv.p = 0; S.hv.v = 0; spring(S.hv, bikeSusp(B).travel * 0.4, 190, 15, d);
+  S.spawnGrace = Math.max(0, (S.spawnGrace || 0) - d);
   const h = o.Y - GH(S.x, S.z);
   // what's in the way up here: walls that are higher than you, trees, poles, cars you didn't clear, people
   let hit = hitAtH(S.x + fx * B.L, S.z + fz * B.L, 0.2, h) || hitAtH(S.x, S.z, 0.15, h);
@@ -265,7 +261,7 @@ function bikeLand(ev, B) {
   if (waterAt(S.x, S.z) && S.y < 1.5) { crash('Into the water', 'water'); return; }
   const sl = Math.tan(S.gp), n = Math.sqrt(1 + sl * sl), impact = ev.impact / n, T = bikeSusp(B), rel = wrapPi(S.pitch - S.gp), small = ev.t < 0.22;
   const yawOff = wrapPi(S.psi - S.airDir), flips = Math.round(Math.abs(S.airRot + (Math.sign(S.airRot) * 0.5)) / TAU - 0.12), stuck = TRICKS.find((t) => S.tricks[t.key].on);
-  S.hv.v -= impact * 0.5; S.roll *= 0.4;
+  S.roll *= 0.4;
   if (small && impact < 3) { S.theta = Math.max(0, rel); S.omega = 0; return; }
   // coming down the way the slope goes keeps your speed; into it costs you
   S.v = Math.max(0, (S.v + ev.vy * sl) / (1 + sl * sl)) * Math.max(0.3, Math.cos(yawOff));

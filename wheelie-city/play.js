@@ -169,7 +169,7 @@ function resetRider(x, z, psi, v) {
     tricks: freshTricks(), vis: freshVis(), wob: 0, thrLock: 0, offenseT: 0, slideT: 0, alat: 0, roll: 0,
     gear: 1, rpm: BIKES[bikeKey].engine ? BIKES[bikeKey].engine.idle : 0, shiftT: 0, limiter: false, clutchDump: 0,
     skid: 0, scrape: 0, bodySlide: 0, hitStop: 0, shake: 0, roadE: -1, onRoad: true, surface: 'road', bridgeE: -1,
-    muniT: 0, tv: null, skidDist: 0, susp: 0, vb: null, hv: { p: 0, v: 0 }, cy: 0, gp: 0, nose: 0, noseV: 0, stop: null, pitch: 0, pitchV: 0, airRot: 0, spawnGrace: 1.5, redCd: 0, lastJunction: -1, riding: false,
+    muniT: 0, tv: null, skidDist: 0, vb: null, cy: 0, gp: 0, nose: 0, noseV: 0, stop: null, pitch: 0, pitchV: 0, airRot: 0, spawnGrace: 1.5, redCd: 0, lastJunction: -1, riding: false,
   });
   W = { active: false };
   if (rig) rig.root.visible = true;
@@ -452,7 +452,6 @@ function step(d) {
     if (S.v <= 0 && a < 0) a = 0;
     S.v = Math.max(0, S.v + a * d);
   }
-  S.susp += ((-a * 0.012) - S.susp) * Math.min(1, d * 8);
   // Skid: hard braking near the grip limit (and the screech of a burnout)
   // (a dab of brake is silent; it takes holding them on, at speed, to get the back wheel sliding)
   S.brT = brake && S.v > 11 ? (S.brT || 0) + d : 0;
@@ -1061,13 +1060,13 @@ function placeRig(dt) {
   if (FOOT.on && FOOT.park) {
     // parked where you left it, leaning on its stand
     const P = FOOT.park; r.position.set(P.x, P.y + B.R, P.z); r.rotation.set(0, P.psi, 0.12);
-    rig.body.position.set(0, 0, 0); rig.body.rotation.set(0, 0, 0);
+    rig.body.position.set(0, 0, 0); rig.body.rotation.set(0, 0, 0); suspRest(rig);
     return;
   }
   if (S.crashed && S.cb) {
     r.position.set(S.cb.x, S.cb.y, S.cb.z);
     r.rotation.set(S.cb.rx, S.cb.ry, S.cb.rz);
-    rig.body.position.set(0, 0, 0); rig.body.rotation.set(0, 0, 0);
+    rig.body.position.set(0, 0, 0); rig.body.rotation.set(0, 0, 0); suspRest(rig);
     if (rig.ragdoll && S.cr) {
       rig.ragdoll.position.set(S.cr.x, S.cr.y, S.cr.z);
       rig.ragdoll.rotation.order = 'YXZ'; rig.ragdoll.rotation.set(S.cr.rx, S.cr.ry, S.cr.rz);
@@ -1085,12 +1084,9 @@ function placeRig(dt) {
     const roll = clamp(S.roll || 0, -0.85, 0.85) * (S.theta > 0.12 ? 0.6 : 1);
     const nose = S.nose || 0; r.rotation.set((bikeAirborne() ? -S.pitch : -(S.theta + (S.gp || 0))) + nose, S.psi, roll - (rig.mv ? 0.05 * rig.mv.foot * (S.burnSpin > 2 ? 0 : 1) : 0));
     if (nose > 0) { const f = B.L * (1 - Math.cos(nose)); r.position.x += Math.sin(S.psi) * f; r.position.z += Math.cos(S.psi) * f; r.position.y += B.L * Math.sin(nose); }      // (it pivots on the front wheel)
-    // the body rides on its springs: the wheels stay on the road while it sinks and rises
-    const hv = S.hv ? S.hv.p : 0; rig.body.position.y = hv + (S.theta > 0.05 ? 0 : -Math.abs(S.susp) * 0.3);
     // (the bars turn a little with your steering; at walking pace a lot more)
-    if (rig.detailed) { const want = bikeAirborne() ? 0 : clamp(-(S.roll || 0) * (S.v < 6 ? 0.9 : 0.28), -0.5, 0.5); rig.turn = (rig.turn || 0) + (want - (rig.turn || 0)) * Math.min(1, dt * 7); rig.detailed.pose(hv, rig.turn); bikeLamps(rig, keys.has('KeyS') || PAD.mode === 'bike' && PAD.brk > 0.05, dt); }
-    else rig.wheels.forEach((w) => { if (w.userData.homeY === undefined) w.userData.homeY = w.position.y; w.position.y = w.userData.homeY - hv; });
-    rig.body.rotation.x = S.theta > 0.05 ? 0 : clamp(S.susp, -0.04, 0.04);
+    if (rig.detailed) { const want = bikeAirborne() ? 0 : clamp(-(S.roll || 0) * (S.v < 6 ? 0.9 : 0.28), -0.5, 0.5); rig.turn = (rig.turn || 0) + (want - (rig.turn || 0)) * Math.min(1, dt * 7); bikeLamps(rig, keys.has('KeyS') || PAD.mode === 'bike' && PAD.brk > 0.05, dt); }
+    suspStep(rig, dt);       // the body on its springs, fork and shock each on their own (suspension.js)
     if (rig.model) riderPose(rig, dt); else {
       const P = S.vis || freshVis();
       rig.upper.rotation.x = -S.lean * 0.22 + 0.2 * P.stand;

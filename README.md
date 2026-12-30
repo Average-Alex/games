@@ -206,7 +206,8 @@ To use another recording: save it as `<freesound id>.mp3` or `.wav` in a folder,
 | Modular buildings | `modular.js`: awnings, hanging signs, cornices, balconies, fire escapes, water tanks (not on Low) |
 | Global illumination | `gfx.js` `giMat`: one bounce of light plus contact shadows (Ultra) |
 | Clear coat | `daylight.js` `updatePaintEnv`: paint mirrors sky, rooftops and road |
-| Spring suspension | `physics.js`: `spring()`, `carBody()`, `unitBody()`, `bikeSusp()` |
+| Spring suspension (cars) | `physics.js`: `spring()`, `carBody()`, `unitBody()` |
+| Spring suspension (bikes, only what you see) | `suspension.js`: `SUSP_LOOK` has the travel and softness of each kind of bike |
 | Spline traffic | `flow.js` `unitPlace`: Bezier curves through junctions |
 | Crowd steering | `flow.js` `crowdSteer`: people avoid each other and obstacles, walk in pairs |
 | Day-night cycle | `daylight.js`: a game hour is a minute; each city starts at its own hour |

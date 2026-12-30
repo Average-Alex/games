@@ -66,6 +66,8 @@ function riderPose(r, dt) {
   // stood up on the pegs over rough ground and in the air; folding as the ground comes up
   T.hy += 0.24 * stand; T.hz += 0.02 * stand; T.pitch += 0.42 * stand; T.hpitch -= 0.3 * stand;
   T.hy -= 0.045 * load; T.pitch += 0.16 * Math.max(0, load) - 0.05 * Math.min(0, load);
+  // folded by a hard landing, thrown up a little as the springs push back
+  if (r.sus) { const q = r.sus, sq = Math.max(0, -(q.f.p + q.b.p) / 2), vu = Math.max(0, (q.f.v + q.b.v) / 2); T.pitch += 1.5 * sq; if (!fly) T.hy += Math.min(0.09, 0.09 * vu) * calm; }
   // tucked in behind the screen
   T.pitch += 0.2 * fast; T.hz -= 0.05 * fast; T.hpitch -= 0.18 * fast;
   if (st === 'scoot') { T.hz *= 0.5; T.pitch *= 0.45; T.hy = Math.min(0, T.hy) - 0.02 - 0.05 * Math.max(0, load) - 0.05 * ar; }
@@ -102,7 +104,7 @@ function riderPose(r, dt) {
     if (D) hn.copy(H.grip[s]).applyMatrix4(D.steer.matrixWorld).applyMatrix4(_rmInv(W)); else hn.copy(home[s]);
     ft.copy(pg[s]); let hold = 1;
     // a foot down when you stop (both in a burnout), a boot out in a slow dirt corner, a flick of the toe for each gear
-    if (st !== 'scoot' || !s) { const k = M.foot * (s ? (burn ? 1 : 0) : 1); if (k > 0.001) ft.lerp(_rmA.set(sg * (st === 'scoot' ? 0.24 : 0.36), 0.1 - r.B.R - (S.hv ? S.hv.p : 0), pg[s].z - 0.12), k); }
+    if (st !== 'scoot' || !s) { const k = M.foot * (s ? (burn ? 1 : 0) : 1); if (k > 0.001) ft.lerp(_rmA.set(sg * (st === 'scoot' ? 0.24 : 0.36), 0.1 - r.B.R - (r.sus ? r.sus.b.p : 0), pg[s].z - 0.12), k); }
     if (M.dab > 0.01 && (s ? inS < 0 : inS > 0)) ft.lerp(_rmA.set(sg * 0.42, pg[s].y - 0.02, pg[s].z + 0.42), M.dab); if (!s) ft.y += 0.035 * M.sh;
     for (const [w, q] of P) { if (q.hand && q.hand[s]) { hn.lerp(_rmA.fromArray(q.hand[s]), w); if (!(q.yaw && !s)) hold = Math.min(hold, 1 - w); } if (q.foot && q.foot[s]) ft.lerp(_rmA.fromArray(q.foot[s]), w); }
     tg.hold[s] = hold;
