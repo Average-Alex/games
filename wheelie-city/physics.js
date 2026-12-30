@@ -248,7 +248,7 @@ function bikeAir(d, B) {
   for (const u of units) {
     if (!u.on || h > 6) continue; const dx = S.x + fx * B.L * 0.5 - u.x, dz = S.z + fz * B.L * 0.5 - u.z; if (dx * dx + dz * dz > 30) continue;
     const c = Math.cos(u.yaw), s = Math.sin(u.yaw), ax = dx * c - dz * s, az = dx * s + dz * c; if (Math.abs(ax) > (u.T.W || 1.9) / 2 + 0.25 || Math.abs(az) > (u.T.L || 4.4) / 2 + 0.6) continue;
-    if (h < 1.3) { if (u.kind === 'car') { offense(0.8); say(u, pick(Math.random, CURSES_HIT), false); sfx.horn(u); } else if (!u.chasing) addHeat(1); crash(h > 0.8 ? 'Landed on a car' : 'Hit a car', 'car', u, Math.hypot(fx * S.v - Math.sin(u.yaw) * u.v, fz * S.v - Math.cos(u.yaw) * u.v)); return; }
+    if (h < 1.3) { if (u.kind === 'car') { offense(0.8); say(u, pick(Math.random, CURSES_HIT), false); sfx.horn(u); } else if (!u.chasing) addHeat(1); if (u.bot) botFall(u, fx * S.v * 0.6, fz * S.v * 0.6); crash(u.bot ? 'Hit another rider' : h > 0.8 ? 'Landed on a car' : 'Hit a car', 'car', u, Math.hypot(fx * S.v - Math.sin(u.yaw) * u.v, fz * S.v - Math.cos(u.yaw) * u.v)); return; }
     S.overCars.add(u);
   }
   for (const p of peds) if (p.on && !p.dead && !p.knock && !p.kid && p.hitCd <= 0 && Math.hypot(p.x - S.x, p.z - S.z) < 0.7 && bikeAbove(p.x, p.z) < 1.5) { hitPed(p); if (S.crashed) return; }
@@ -291,7 +291,7 @@ function bikeLand(ev, B) {
 
 // ---------------------------------------------------------------- cars
 const CAR_MASS = { hatch: 1200, sedan: 1500, suv: 2100, van: 2300, pickup: 2050, muscle: 1750, truck: 4200, bus: 11000, lux: 1900, coupe: 1550, super: 1450 };
-const unitMass = (u) => (u.kind === 'moto' ? 330 : u.kind === 'cop' ? 1950 : CAR_MASS[u.T.type] || 1550);
+const unitMass = (u) => (u.kind === 'moto' ? 330 : u.bot ? 190 : u.kind === 'cop' ? 1950 : CAR_MASS[u.T.type] || 1550);
 // how the ground lies under a car: rise along it and across it
 function carLie(x, z, yaw, T, out) {
   const s = Math.sin(yaw), c = Math.cos(yaw), a = (T.wb || 1.5) / 2, b = (T.W || 0.8) / 2;

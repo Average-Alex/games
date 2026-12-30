@@ -99,7 +99,7 @@ function landingDust(x, y, z, fx, fz, v, hard, ground) {
 function carEffects(d) {
   const wet = WX.wet || 0, K = EFX.k, cx = camera.position.x, cz = camera.position.z, R = quality === 'low' ? 32 : quality === 'med' ? 50 : 75;
   for (const u of units) {
-    if (!u.on || !u.g || !u.g.visible || (u.parked && !u.player)) continue; const p = u.g.position, D = Math.hypot(p.x - cx, p.z - cz); if (D > R && !u.player) continue;
+    if (!u.on || !u.g || !u.g.visible || u.bot || (u.parked && !u.player)) continue; const p = u.g.position, D = Math.hypot(p.x - cx, p.z - cz); if (D > R && !u.player) continue;
     const mine = !!u.player, raw = mine ? DRIVE.v : u.v || 0, v = Math.abs(raw), yaw = mine ? DRIVE.yaw : u.g.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw), L = u.T.L || 4.4, W = u.T.W || 1.8, y = Math.max(0, u.vb && u.vb.air ? 9 : (u.y || 0)), k = K * (1 - smooth(R * 0.6, R, D) * (mine ? 0 : 1)), big = L > 6;
     if (u.vb && u.vb.air) continue;
     const st = u.fx || (u.fx = { m: 0, g: 'road', t: 0 }), rx = p.x - fx * L * 0.31, rz = p.z - fz * L * 0.31, half = W * 0.42;
@@ -147,7 +147,7 @@ function hotFrame(inRoom) {
     const add = (x, y, z, r, k) => { const D = Math.hypot(x - cam.x, y - cam.y, z - cam.z); if (D < 60 * r + 14) _hc.push([D, x, y, z, r, k]); };
     const A = FOOT.on && FOOT.air; if (A && A.fighter && A.thr > 0.3 && A.g) { A.g.updateWorldMatrix(true, false); _hv.set(0, 0, -11).applyMatrix4((A.body || A.g).matrixWorld); add(_hv.x, _hv.y, _hv.z, 3.6, 0.4 + 0.6 * A.thr); }
     if (!FOOT.on && !S.crashed && rig && BIKES[bikeKey].type === 'gas' && S.v < 9) add(S.x - Math.sin(S.psi) * 0.35, S.y + 0.95 + GH(S.x, S.z), S.z - Math.cos(S.psi) * 0.35, 0.4, 0.55 * (1 - S.v / 9));
-    if (EFX.hot > 0.1) for (const u of units) if (u.on && u.g && u.g.visible && !u.parked && (u.v || 0) < 3 && Math.hypot(u.x - cam.x, u.z - cam.z) < 30) { const y = u.g.rotation.y, L = (u.T.L || 4.4) * 0.33; add(u.x + Math.sin(y) * L, 1.35 + GH(u.x, u.z), u.z + Math.cos(y) * L, 0.75, 0.5 * EFX.hot); }
+    if (EFX.hot > 0.1) for (const u of units) if (u.on && u.g && u.g.visible && !u.bot && !u.parked && (u.v || 0) < 3 && Math.hypot(u.x - cam.x, u.z - cam.z) < 30) { const y = u.g.rotation.y, L = (u.T.L || 4.4) * 0.33; add(u.x + Math.sin(y) * L, 1.35 + GH(u.x, u.z), u.z + Math.cos(y) * L, 0.75, 0.5 * EFX.hot); }
     _hc.sort((a, b) => a[0] - b[0]);
   }
   const f = 0.5 / Math.tan(camera.fov * Math.PI / 360);

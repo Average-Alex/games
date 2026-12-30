@@ -281,6 +281,7 @@ function buildUnitPools() {
     g.visible = false; g.userData.tilt = true; scene.add(g);
     units.push({ g, body, T: { L: 1.9, W: 0.8 }, kind: 'moto', on: false, lights: [L, R] });
   }
+  botPool();          // the other riders (bots.js)
   if (!heli) heli = copHeliBuild();
   heli.on = false; heli.g.visible = false; heli.beam.visible = false;
 }

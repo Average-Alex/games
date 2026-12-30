@@ -127,13 +127,13 @@ const CAR_NORM = `
   float nearBy = cHi * vK.x * ( 1.0 - cMk ) * smoothstep( 7.0, 1.0, length( vViewPosition ) ); if ( nearBy > 0.0 ) normal = normalize( normal + ( texture2D( cN, cU * 9.0 ).rgb - 0.5 ) * 0.075 * nearBy ); }`;
 const CAR_EMIT = `
 totalEmissiveRadiance = vLC * vK.z * ( 0.22 + 1.5 * max( cTx.r, max( cTx.g, cTx.b ) ) ) * ( 1.0 - 0.9 * smoothstep( 0.5, 0.75, vDS.y ) );
-if ( vK.w > 0.5 ) totalEmissiveRadiance = cabin( vO, normalize( vO - vE.xyz ), vDS.x );`;
+{ vec3 cd = normalize( vO - vE.xyz ); cbPix = length( fwidth( cd ) ); if ( vK.w > 0.5 ) totalEmissiveRadiance = cabin( vO, cd, vDS.x ); }`;
 function carMaterial(sheet, glass) {
   const low = quality === 'low', [map, mr] = CARS.tex[sheet], P = { map, roughness: 1, metalness: 1, envMapIntensity: 1.2 };
   if (glass) Object.assign(P, { transparent: true, depthWrite: false }); else P.alphaTest = 0.42;
   const m = low ? new THREE.MeshStandardMaterial(P) : new THREE.MeshPhysicalMaterial(glass ? P : { ...P, clearcoat: 1, clearcoatRoughness: 0.02 });
   m.onBeforeCompile = (sh) => {
-    const U = sh.uniforms; U.cM = { value: mr }; U.cN = { value: detailTex }; U.cbOut = CABIN.out; U.cbLamp = CABIN.lamp; U.srWet = WET; U.cHi = { value: quality === 'ultra' || quality === 'high' ? 1 : 0 }; U.cTruck = { value: sheet === 'trucks' ? 1 : 0 };
+    const U = sh.uniforms; U.cM = { value: mr }; U.cN = { value: detailTex }; U.cbOut = CABIN.out; U.cbLamp = CABIN.lamp; U.cbPpl = SIT.sheet; U.cbPn = SIT.n; U.cbPs = SIT.size; U.srWet = WET; U.cHi = { value: quality === 'ultra' || quality === 'high' ? 1 : 0 }; U.cTruck = { value: sheet === 'trucks' ? 1 : 0 };
     const put = (s, at, add) => s.replace(at, at + '\n' + add);
     sh.vertexShader = put(put(sh.vertexShader, '#include <common>', CAR_VERT), '#include <begin_vertex>', CAR_VERT2);
     let f = put(sh.fragmentShader, '#include <common>', CAR_FRAG);
@@ -156,7 +156,7 @@ function carMaterial(sheet, glass) {
     }
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `cars4${glass ? 'g' : 's'}${low ? 'l' : ''}`;
+  m.customProgramCacheKey = () => `cars5${glass ? 'g' : 's'}${low ? 'l' : ''}`;
   return shiny(m);
 }
 // the people behind the wheel: seated, hands up, each in their own shirt
@@ -178,7 +178,7 @@ function driverMaterial() {
 const CAR_ATTR = ['iA', 'iB', 'iC', 'iD'];
 function carBatch(key, geo, mat, shadow, glass) {
   let b = CARS.batches.get(key); if (b) return b;
-  b = { n: 0, cap: 0, geo: carGeometry3(geo), mesh: null, a: {} }; b.mesh = new THREE.InstancedMesh(b.geo, mat, 1); b.mesh.frustumCulled = false; b.mesh.castShadow = shadow; b.mesh.receiveShadow = !glass; b.mesh.count = 0; b.mesh.userData.baked = true; if (glass) b.mesh.renderOrder = 1;
+  b = { n: 0, cap: 0, geo: typeof geo === 'function' ? geo() : carGeometry3(geo), mesh: null, a: {} }; b.mesh = new THREE.InstancedMesh(b.geo, mat, 1); b.mesh.frustumCulled = false; b.mesh.castShadow = shadow; b.mesh.receiveShadow = !glass; b.mesh.count = 0; b.mesh.userData.baked = true; if (glass) b.mesh.renderOrder = 1;
   growBatch(b, 8); scene.add(b.mesh); CARS.batches.set(key, b); return b;
 }
 // the dark under a car, where hardly any light gets: a soft patch on the road, the size of the car
@@ -265,7 +265,7 @@ function carState(u, c, dt, dark) {
 // (dt is the game's own time, so everything stands still when it's paused)
 function carsFrame() {
   if (!CARS.ok || !MAP) return; tuckLegs();
-  const dt = clamp(simTime - CARS.t, 0, 0.1); CARS.t = simTime;
+  const dt = clamp(simTime - CARS.t, 0, 0.1); CARS.t = simTime; sitStep();
   const mats = carMats3(), H = CARS.H.models, q = quality, dark = DAY.lit, B = CARS.batches; for (const b of B.values()) b.n = 0;
   CABIN.out.value.copy(scene.fog.color).multiplyScalar(lerp(1, 0.5, dark)); CABIN.lamp.value = dark;
   camera.updateMatrixWorld(); _cm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()); CARS.frustum.setFromProjectionMatrix(_cm);
@@ -287,7 +287,7 @@ function carsFrame() {
       _cq.set(cs * w, sn * sa * k, sn * ca * k, x, 0, ca * k, -sa * k, y, -sn * w, cs * sa * k, cs * ca * k, z, 0, 0, 0, 1);
       putCar(wb, _cw.multiplyMatrices(g, _cq), wv);
     }
-    if (driver && M.sit && CARS.H.driver) { _cq.makeTranslation(M.sit[0], M.sit[1], M.sit[2]); _dr[0] = driver[0]; _dr[1] = driver[1]; _dr[2] = driver[2]; _dr[3] = 0.3 - M.sit[1]; putCar(carBatch('driver', CARS.H.driver, mats.driver, false), _cw.multiplyMatrices(body, _cq), [_dr, _zero4, c.c, _zero4]); }
+    if (driver && M.sit && CARS.H.driver) { _cq.makeTranslation(M.sit[0], M.sit[1], M.sit[2]); _dr[0] = driver[0]; _dr[1] = driver[1]; _dr[2] = driver[2]; _dr[3] = 0.3 - M.sit[1]; _cw.multiplyMatrices(body, _cq); const dv = [_dr, _zero4, c.c, _zero4]; if (SIT.who.length > 3) sitDriver(c.seed, lod, d, _cw, dv); else putCar(carBatch('driver', CARS.H.driver, mats.driver, false), _cw, dv); }
   };
   for (const u of units) {
     if (!u.on || !u.g.visible) continue; const c = u.g.userData.car; if (!c) continue;

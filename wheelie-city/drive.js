@@ -13,7 +13,7 @@ function carToTake() {
   let best = null, bd = 3.2;
   const now = performance.now();
   for (const u of units) {
-    if (!u.on || u.kind === 'moto' || u.player || u.remote || (u.v > 14 && !u.parked)) continue;
+    if (!u.on || u.kind === 'moto' || u.bot || u.player || u.remote || (u.v > 14 && !u.parked)) continue;
     if (!u.parked && u.lockedT > now) continue;                    // (doors locked, getting away from you)
     const d = Math.hypot(u.x - FOOT.x, u.z - FOOT.z);
     if (d < bd + (u.T.L || 4.4) / 2 - 1) { bd = d - (u.T.L || 4.4) / 2 + 1; best = u; }

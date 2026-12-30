@@ -283,9 +283,9 @@ const sfx = (() => {
     traffic.forEach((tr, i) => {
       const u = cars[i];
       if (!u) { tr.g.gain.setTargetAtTime(0, t, 0.3); return; }
-      tr.g.gain.setTargetAtTime(Math.min(0.22, u.v * 0.01), t, 0.2);
+      tr.g.gain.setTargetAtTime(Math.min(0.22, u.v * 0.01) * (u.bot ? 1.3 : 1), t, 0.2);
       tr.lp.frequency.setTargetAtTime(250 + u.v * 40, t, 0.2);
-      tr.hum.frequency.setTargetAtTime(38 + u.v * 3.2, t, 0.2);
+      tr.hum.frequency.setTargetAtTime(u.bot ? (BIKES[u.bot.p.meta.bike].type === 'gas' ? 62 + ((u.v * 9) % 95) + u.v * 2 : 150 + u.v * 16) : 38 + u.v * 3.2, t, u.bot ? 0.06 : 0.2);          // (another rider's bike revs higher)
       setPos(tr.p, u.x, 0.6, u.z);
     });
     const hOn = play && heli && heli.on;

@@ -388,6 +388,7 @@ function attack() {
         for (let s = 2; s < bt; s += 1.5) { const p = o.clone().addScaledVector(dirV, s); if (buildingAt(p.x, p.z, 0) >= 0 && p.y < 30) { best = null; break; } }
       }
       if (best && best.p) dmgTo.set(best.p, (dmgTo.get(best.p) || 0) + w.dmg);
+      else if (best && best.u && best.u.bot) botFall(best.u, dirV.x * 3 + Math.sin(best.u.yaw) * best.u.v * 0.7, dirV.z * 3 + Math.cos(best.u.yaw) * best.u.v * 0.7);
       else if (best && best.u) { const u = best.u; u.hitT = 3; u.v *= 0.3; sfx.metal(0.3); if (u.kind !== 'car') addHeat(2); }
     }
     for (const [p, dmg] of dmgTo) hitPerson(p, dmg, 'shot');

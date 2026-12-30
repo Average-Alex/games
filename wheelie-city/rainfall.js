@@ -73,6 +73,6 @@ function rainFrame(d) {
     const y = landAt(x, z) === 1 && !_raQ.in ? 0.03 : surfY(x, z) + 0.012, s = 0.6 + Math.random() * 0.8;
     emit(8.5, x, y, z, 0, 0, 0, 0.13 + Math.random() * 0.09, 0.016 * s, 0.036 * s, 1, 1.02, 1.05, 1); if (i % 3 === 0 && _raQ.in) emit(7.3, x, y, z, 0, 0, 0, 0.4, 0.015, 0.11 * s, 1, 1.02, 1.05, 1);
   }
-  for (const u of units) { if (!u.on || !u.g || !u.g.visible || u.kind === 'moto') continue; const p = u.g.position, dx = p.x - cam.x, dz = p.z - cam.z; if (dx * dx + dz * dz > 500) continue; const s = Math.sin(u.g.rotation.y), c = Math.cos(u.g.rotation.y), L = u.T.L || 4.4, H = u.T.H || 1.45;
+  for (const u of units) { if (!u.on || !u.g || !u.g.visible || u.kind === 'moto' || u.bot) continue; const p = u.g.position, dx = p.x - cam.x, dz = p.z - cam.z; if (dx * dx + dz * dz > 500) continue; const s = Math.sin(u.g.rotation.y), c = Math.cos(u.g.rotation.y), L = u.T.L || 4.4, H = u.T.H || 1.45;
     for (let i = efxRoll(n * 0.09 * d); i > 0; i--) { const f = rnd(0.2) * L - L * 0.04, q = rnd(0.55); emit(8.6, p.x + s * f + c * q, (u.y || 0) + H * 0.985, p.z + c * f - s * q, 0, 0, 0, 0.12, 0.016, 0.034, 1, 1.02, 1.05, 1); } }
 }

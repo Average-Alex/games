@@ -553,7 +553,8 @@ function step(d) {
       if (u.kind === 'car') { offense(0.8); say(u, pick(Math.random, CURSES_HIT), false); sfx.horn(u); }
       else if (!u.chasing) addHeat(1);               // you rode into a patrol car
       if (u.kind !== 'car' && PURSUIT.phase === 'pullover') { addHeat(Math.max(0.05, 2.05 - heat)); PURSUIT.phase = 'pursuit'; }
-      crash(u.kind === 'car' ? 'Hit a car' : u.chasing ? (u.tac === 'ram' && stars() >= 3 ? 'PIT maneuver by the cops' : 'Rammed by the cops') : 'Hit a cop car', 'car', u, rel); return;
+      if (u.bot) botFall(u, fx * S.v * 0.8 + Math.sin(u.yaw) * u.v * 0.3, fz * S.v * 0.8 + Math.cos(u.yaw) * u.v * 0.3);
+      crash(u.bot ? 'Hit another rider' : u.kind === 'car' ? 'Hit a car' : u.chasing ? (u.tac === 'ram' && stars() >= 3 ? 'PIT maneuver by the cops' : 'Rammed by the cops') : 'Hit a cop car', 'car', u, rel); return;
     }
     u.bumpCd = (u.bumpCd || 0) - d;
     const dist = Math.hypot(dx, dz);
@@ -893,6 +894,7 @@ function updateUnits(d) {
     if (!u.on || u.player || u.remote) continue;               // (another player's car: online.js; the car you're driving: drive.js moves it)
     const dist = Math.hypot(u.x - S.x, u.z - S.z);
     if (dist > 330 && !u.keep) { deactivate(u); continue; }     // (a mission's car stays where it is: missions.js)
+    if (u.bot) { botStep(u, d, dist); continue; }          // (another rider: bots.js)
     if (u.parked) { if (u.push) { pushStep(u, d); u.g.position.x = u.x; u.g.position.z = u.z; u.g.rotation.y = u.yaw; } unitBody(u, d); continue; }      // a car you left: it stays put (unless something hits it)
     u.hitT -= d;
     const fx = Math.sin(u.yaw), fz = Math.cos(u.yaw);
@@ -1240,7 +1242,7 @@ function drawMinimap() {
     for (const u of units) {
       if (!u.on) continue;
       const [px, py] = P(u.x, u.z);
-      mapCtx.fillStyle = u.kind === 'car' ? 'rgba(243,239,231,.6)' : (fl ? '#ff2236' : '#2b6bff');
+      mapCtx.fillStyle = u.bot ? '#ffb13d' : u.kind === 'car' ? 'rgba(243,239,231,.6)' : (fl ? '#ff2236' : '#2b6bff');
       mapCtx.beginPath(); mapCtx.arc(px, py, u.kind === 'car' ? 2 : 3.5, 0, TAU); mapCtx.fill();
     }
     if (heli && heli.on) { const [px, py] = P(heli.x, heli.z); mapCtx.strokeStyle = fl ? '#ff2236' : '#2b6bff'; mapCtx.lineWidth = 2; mapCtx.beginPath(); mapCtx.moveTo(px - 5, py); mapCtx.lineTo(px + 5, py); mapCtx.moveTo(px, py - 5); mapCtx.lineTo(px, py + 5); mapCtx.stroke(); }
@@ -1361,6 +1363,7 @@ function frame(now) {
   $('#flash').style.opacity = String(flashV);
   sfx.update(dt);
   netFrame(dt);          // other players (online.js)
+  botsFrame(dt);         // other riders (bots.js)
   effectsFrame();        // dust, smoke, spray, exhaust (effects.js)
   outEye(() => { streetFrame(state === 'play' ? dt : 0); fitFrame(); foliageFrame(state === 'play' && !mapOpen ? dt : 0); });          // grass and leaves (foliage.js)
   renderScene();

@@ -17,10 +17,10 @@ function cabinOf( buf, base, M ) {
 // (three numbers fit in the spare bytes beside each corner's part number)
 const cabinBytes = ( w ) => [ clamp( Math.round( ( w.zf + 6.4 ) / 0.05 ), 0, 255 ), clamp( Math.round( w.y0 / 0.015 ), 0, 255 ), clamp( Math.round( w.y1 / 0.015 ), 0, 255 ) ];
 const CABIN_FRAG = `
-uniform vec3 cbOut; uniform float cbLamp; varying vec4 vE; varying vec4 vWn;
+uniform vec3 cbOut; uniform float cbLamp, cbPn; uniform sampler2D cbPpl; uniform vec2 cbPs; float cbPix; varying vec4 vE; varying vec4 vWn;
 float cbH( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 4375.85 ); }
 vec3 cabin( vec3 p, vec3 d, float seed ) {
-  float bus = vWn.w, y0 = vWn.y, y1 = vWn.z, fl = y0 - mix( 0.6, 0.62, bus ), ce = y1 + mix( 0.05, 0.1, bus ), hw = mix( 0.98, 1.16, bus ), zf = vWn.x + 0.05, zb = bus > 0.5 ? -4.9 : zf - 1.9;
+  float bus = vWn.w, y0 = vWn.y, y1 = vWn.z, fl = min( y0 - mix( 0.6, 0.62, bus ), y1 - 1.46 ), ce = y1 + mix( 0.05, 0.1, bus ), hw = mix( 0.98, 1.16, bus ), zf = vWn.x + 0.05, zb = bus > 0.5 ? -4.9 : zf - 1.9;
   d += vec3( 1e-4 ) * ( step( vec3( 0.0 ), d ) * 2.0 - 1.0 ); p.x = clamp( p.x, -hw + 0.01, hw - 0.01 ); p.z = clamp( p.z, zb + 0.01, zf - 0.01 );
   vec3 sg = sign( d ), tt = ( vec3( sg.x * hw, d.y > 0.0 ? ce : fl, d.z > 0.0 ? zf : zb ) - p ) / d; float t = min( tt.x, min( tt.y, tt.z ) ); vec3 q = p + d * t;
   vec3 li = cbOut * mix( 0.2, 0.3, bus ) + vec3( 0.95, 0.9, 0.76 ) * cbLamp * bus * 0.55, c; // (outside: the sky over the roofs across the street)
@@ -39,7 +39,17 @@ vec3 cabin( vec3 p, vec3 d, float seed ) {
       vec3 bc = vec3( x0, fl + 0.5, zz - 0.17 ), bs = vec3( 0.195, 0.5, 0.05 ), n1 = ( bc - bs * sg - p ) / d, n2 = ( bc + bs * sg - p ) / d; float ta = max( n1.x, max( n1.y, n1.z ) ), tb = min( n2.x, min( n2.y, n2.z ) );
       if ( ta < tb && ta > 0.0 && ta < t ) { t = ta; c = li * ( bus > 0.5 ? vec3( 0.06, 0.12, 0.25 ) : vec3( 0.09 ) ) * ( ta == n1.z ? 1.0 : 1.5 ); }
       float who = cbH( vec2( floor( zz / gap + 0.5 ) + jj * 3.7, floor( seed * 97.0 ) ) ); if ( bus > 0.5 ? who < 0.52 : sx < 0.0 ) continue;
-      // a head and shoulders: two round shapes, lit from above
+#if __VERSION__ >= 300
+      // the people, from the sheet of pictures (sitters.js): an upright card in the seat, turned to you, with the picture taken from your side
+      if ( cbPn > 0.5 ) {
+        float dl = length( d.xz ); if ( dl < 0.05 ) continue; vec2 h = d.xz / dl; vec3 o = vec3( x0 + ( who - 0.75 ) * 0.1, fl, zz ); float th = dot( o.xz - p.xz, h ) / dl; if ( th < 0.0 || th > t ) continue;
+        vec3 q3 = p + d * th - o; vec2 uv = vec2( dot( q3.xz, vec2( -h.y, h.x ) ) / 0.78 + 0.5, ( q3.y - 0.5 ) / 0.94 ); if ( uv.x < 0.01 || uv.x > 0.99 || uv.y < 0.01 || uv.y > 0.99 ) continue;
+        float side = mod( floor( atan( -h.x, -h.y ) / 6.2832 * 12.0 + 0.5 ), 12.0 ), one = mod( floor( cbH( vec2( floor( seed * 97.0 ), 7.0 ) ) * cbPn ) + jj + floor( zz / gap + 0.5 ) * 3.0, cbPn ), lod = clamp( log2( max( cbPix * length( p + d * th - vE.xyz ) * cbPs.y / 0.94, 1.0 ) ), 0.0, 3.0 );
+        vec4 tx = textureLod( cbPpl, vec2( ( side + uv.x ) / 12.0, ( one + uv.y ) / 8.0 ), lod ); if ( tx.a > 0.5 ) { t = th; tx.rgb /= tx.a; c = li * tx.rgb * tx.rgb * 1.25; }
+        continue;
+      }
+#endif
+      // (until they're ready) a head and shoulders: two round shapes, lit from above
       for ( int m = 0; m < 2; m ++ ) {
         bool hd = m == 0; vec3 o = vec3( x0 + ( who - 0.75 ) * 0.1, fl + ( hd ? 1.24 : 0.78 ), zz ), sc = hd ? vec3( 9.6, 7.6, 8.6 ) : vec3( 4.8, 2.75, 7.0 ), P = ( p - o ) * sc, D = d * sc; float A = dot( D, D ), B = dot( P, D ), C = dot( P, P ) - 1.0, q2 = B * B - A * C; if ( q2 < 0.0 ) continue;
         float th = ( -B - sqrt( q2 ) ) / A; if ( th < 0.0 || th > t ) continue; t = th; vec3 nn = normalize( ( P + D * th ) * sc ), sh = 0.5 + 0.5 * cos( 6.28 * ( fract( who * 5.3 ) + vec3( 0.0, 0.33, 0.6 ) ) );
