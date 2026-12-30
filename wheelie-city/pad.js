@@ -111,7 +111,7 @@ function padFrame(dt) {
     const code = tricky ? { A: 'Digit9', X: 'Digit0' }[k] || PAD_ANY[k] : map[k] || PAD_ANY[k];
     if (code) { padPress(k, code); if (padMode() !== mode) return; }
   }
-  if (E.LEFT && NET.asks.length) netYes();
+  if (E.LEFT && !botMeetYes()) netYes();
   if (mode === 'bike') {
     padTricks(tricky, R);
     PAD.hold = P.RIGHT ? PAD.hold + dt : 0;

@@ -36,16 +36,16 @@ function voiceOwn(V, mood) {
   V.said.push(t); if (V.said.length > 6) V.said.shift(); VOICE.last.push(t); if (VOICE.last.length > 14) VOICE.last.shift(); return t;
 }
 const voiceMood = (u, mood) => { const V = voiceOf(u), t = V && voiceOwn(V, mood); if (t) say(u, t, false); return t ? VOICE.idx.who[V.k].cut[t][1] / V.rate : 0; };
-// (honk: from inside a car, so it's muffled)
+// (honk: from inside a car, so it's muffled; riders, u.bot, shout over their engines)
 function say(u, text, honk) {
-  if (!u || !text) return; const at = u.g && u.g.position, car = !u.model && u.v !== undefined; if (!at) return; if (!VOICE.idx) voiceLoad();
+  if (!u || !text) return; const at = u.g && u.g.position, car = !u.model && u.v !== undefined && !u.bot; if (!at) return; if (!VOICE.idx) voiceLoad();
   _vcP.set(at.x, at.y + 1.6, at.z); const dist = _vcP.distanceTo(camera.position), mega = car && (u.chasing || u.after) && u.kind !== 'car'; if (dist > (mega ? 170 : 55)) return;
   if (u.saying) { sfx.hush(u.saying); u.saying = null; } const now = performance.now();
   VOICE.live = VOICE.live.filter((q) => q.end > now && q.u !== u); if (VOICE.live.length >= 3) { const o = VOICE.live.sort((a, b) => b.d - a.d)[0]; if (o.d < dist) return; if (o.u.saying) sfx.hush(o.u.saying); o.u.saying = null; o.u.sayN = 0; }
   const V = voiceOf(u), mood = V && !u.bot && VOICE.idx.moods[text]; if (mood) text = voiceOwn(V, mood) || text;
   const t = V && VOICE.idx.who[V.k].cut[text], loud = /!/.test(text), rate = V ? V.rate * (loud ? 1.03 : 1) : 1, secs = t ? t[1] / rate : 0.6 + text.length * 0.055; if (u.model && u.model.folk) u.model.folk.talk = secs;
   const n = (u.sayN = ++VOICE.n); VOICE.live.push({ u, end: now + secs * 1000 + 150, d: dist });
-  if (t) voiceCut(V.k, text).then((q) => { if (!q || u.sayN !== n || performance.now() - now > 1500 || u.dead) return; const p = u.g.position; u.saying = sfx.clip(q.b, q.at, q.len, p.x, p.y + 1.6, p.z, { rate, mega, muffle: car && !mega, vol: mega ? 1.5 : loud ? 1.25 : 1 }); }).catch(() => {});
+  if (t) voiceCut(V.k, text).then((q) => { if (!q || u.sayN !== n || performance.now() - now > 1500 || u.dead) return; const p = u.g.position; u.saying = sfx.clip(q.b, q.at, q.len, p.x, p.y + 1.6, p.z, { rate, mega, muffle: car && !mega, vol: mega ? 1.5 : u.bot ? 2.2 : loud ? 1.25 : 1 }); }).catch(() => {});
   if (VOICE.subs && dist < 40) { subsEl.textContent = text; subsEl.hidden = false; VOICE.subT = now + Math.max(1600, secs * 1000 + 500); }
 }
 // once a frame: a voice stays with whoever it belongs to, and stops if they do; strangers have things to say to each other

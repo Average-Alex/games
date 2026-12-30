@@ -562,6 +562,6 @@ netEl.addEventListener('change', (e) => { if (e.target.id === 'netName') { NET.m
 netEl.addEventListener('submit', (e) => { e.preventDefault(); const i = e.target.querySelector('input'), v = i.value; i.value = ''; i.blur(); if (e.target.dataset.form === 'party') partyJoin(v); else friendAdd(v); netPanel(); });
 addEventListener('keydown', (e) => {
   const typing = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName); if (!netEl.hidden) { if (e.code === 'Escape' || (e.code === 'KeyO' && !typing)) { netPanelShow(false); e.preventDefault(); } if (e.code !== 'Tab') e.stopImmediatePropagation(); return; }
-  if (typing || e.repeat || mapOpen) return; if (e.code === 'KeyO' && (state === 'play' ? !FOOT.menu : state === 'menu')) { netPanelShow(true); e.preventDefault(); } else if (e.code === 'KeyY' && NET.asks.length && state === 'play') netYes();
+  if (typing || e.repeat || mapOpen) return; if (e.code === 'KeyO' && (state === 'play' ? !FOOT.menu : state === 'menu')) { netPanelShow(true); e.preventDefault(); } else if (e.code === 'KeyY' && state === 'play' && !botMeetYes()) netYes();
 }, true);
 { const b = document.createElement('button'); b.type = 'button'; b.id = 'netBtn'; b.className = 'btn ghost'; b.textContent = 'Online'; b.addEventListener('click', () => netPanelShow(true)); const w = document.querySelector('#wardrobeBtn'); if (w) w.after(b); }
