@@ -134,7 +134,7 @@ const JETS = { list: [], near: 0 };
 function hydrantHit(x, z, fx, fz, v) {
   if (Math.abs(v) < 6 || !FITS.got) return; let best = null, bd = 3.4;
   for (const t of tiles.values()) if (t.street) for (const f of t.street) if (f[0].startsWith('hydrant')) { const D = Math.hypot(f[1] - x, f[3] - z); if (D < bd) { bd = D; best = [t, f]; } }
-  if (!best) return; const [t, f] = best, o = t.obs ? t.obs.findIndex((q) => q[3] === 'Hit a hydrant' && Math.abs(q[0] - f[1]) < 0.05 && Math.abs(q[1] - f[3]) < 0.05) : -1; if (o >= 0) t.obs.splice(o, 1);
+  if (!best) return; const [t, f] = best, o = t.obs ? t.obs.findIndex((q) => q[3] === 'Hit a hydrant' && Math.abs(q[0] - f[1]) < 0.05 && Math.abs(q[1] - f[3]) < 0.05) : -1; if (o >= 0) obsClear(t, t.obs.splice(o, 1)[0]);
   flingPiece(f, t.street, v * 0.6, fx, fz, rnd(0.3), 1.4); sfx.splash(); if (JETS.list.length > 2) JETS.list.shift(); JETS.list.push({ x: f[1], z: f[3], y: CURB, t: 0, m: markAdd(MARKS.wet, f[1], f[3], 0.5, 0, CURB) });
 }
 const JET_LIFE = 34;

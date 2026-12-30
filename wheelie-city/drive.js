@@ -19,7 +19,7 @@ function carToTake() {
     if (d < bd + (u.T.L || 4.4) / 2 - 1) { bd = d - (u.T.L || 4.4) / 2 + 1; best = u; }
   }
   // the cars parked along the curb (map instances until you take one)
-  for (const pc of parkedCars) {
+  for (const pc of parkedCars) { if (pc.shut) continue;          // (a food truck, at work)
     const d = Math.hypot(pc.x - FOOT.x, pc.z - FOOT.z) - 1.2;
     if (d < bd) { bd = d; best = { mapCar: pc, x: pc.x, z: pc.z, parked: true, kind: 'car' }; }
   }
@@ -29,7 +29,7 @@ function carToTake() {
 const OWN_CARS = [];
 function realizeParked(pc) {
   if (pc.body) { const zero = new THREE.Matrix4().makeScale(0, 0, 0); pc.body.setMatrixAt(pc.k, zero); pc.wh.setMatrixAt(pc.k, zero); pc.body.instanceMatrix.needsUpdate = true; pc.wh.instanceMatrix.needsUpdate = true; }
-  const oi = pc.t.obs ? pc.t.obs.indexOf(pc.ob) : -1; if (oi >= 0) pc.t.obs.splice(oi, 1);
+  const oi = pc.t.obs ? pc.t.obs.indexOf(pc.ob) : -1; if (oi >= 0) { pc.t.obs.splice(oi, 1); obsClear(pc.t, pc.ob); }
   TAKEN_PARKED.add(parkedKey(pc.x, pc.z)); parkedCars.splice(parkedCars.indexOf(pc), 1);
   const mdl = buildCarModel(pc.type, carPaint[pc.ci % carPaint.length], pc.look ? { model: pc.look.model } : {}); if (pc.look) mdl.g.userData.car = pc.look; mdl.g.userData.tilt = true; scene.add(mdl.g);
   mdl.g.position.set(pc.x, roadY(3), pc.z); mdl.g.rotation.set(0, pc.a, 0);

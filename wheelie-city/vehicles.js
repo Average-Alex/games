@@ -261,8 +261,8 @@ function buildUnitPools() {
     decalMat: new THREE.MeshBasicMaterial({ map: decalTexture(C.cop.text, C.cop.stripe === C.cop.body ? '#111' : C.cop.stripe), transparent: true, side: THREE.DoubleSide }),
   };
   const types = ['sedan', 'sedan', 'suv', 'hatch', 'suv', 'pickup', 'van', 'sedan'];
-  const nCars = quality === 'low' ? 26 : quality === 'ultra' ? 60 : quality === 'high' ? 44 : 38;
-  for (let i = 0; i < nCars; i++) {
+  const nCars = quality === 'low' ? 26 : quality === 'ultra' ? 60 : quality === 'high' ? 44 : 38, nAll = Math.round(nCars * (C.lively ? 1.5 : 1));
+  for (let i = 0; i < nAll; i++) {
     const paintIdx = i % carPaint.length, isTaxi = C.taxi && C.cars[paintIdx] === '#f2c230';
     const type = isTaxi ? 'sedan' : types[i % types.length], model = CARS.ok ? (isTaxi ? 'taxi' : TRAFFIC_MIX[i % TRAFFIC_MIX.length]) : null;
     const mdl = buildCarModel(type, carPaint[paintIdx], { taxi: isTaxi, model, vary: 1, colour: model && carColour(model, hash2(i, 61), hash2(i, 62)) });
@@ -372,7 +372,7 @@ function snapToGraph(u) {
 function activate(u, near) {
   if (!MAP) return false;
   for (let tries = 0; tries < 16; tries++) {
-    const a = Math.random() * TAU, dist = near ? 45 + Math.random() * 170 : 120 + Math.random() * 150;
+    const a = C.lively && Math.random() < 0.55 ? S.psi + (Math.random() < 0.6 ? 0 : Math.PI) + rnd(0.22) : Math.random() * TAU, dist = near ? 45 + Math.random() * 170 : 120 + Math.random() * 150;
     const x = S.x + Math.sin(a) * dist, z = S.z + Math.cos(a) * dist;
     const q = roadQuery(x, z, 30, drivable); if (q.e < 0) continue;
     const e = q.e, R = RC[MAP.eCls[e]];

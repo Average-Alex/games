@@ -46,7 +46,7 @@ function buildPeds() {
   // real people (people.js) once their models are loaded; until then (or if they fail) the simple built ones
   if (typeof PEOPLE !== 'undefined' && PEOPLE.ready) {
     const N = quality === 'low' ? 10 : quality === 'ultra' ? 34 : quality === 'high' ? 26 : 16;
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < Math.round(N * (C.lively || 1)); i++) {
       const r = mulberry(i * 977 + 13), m = makePed(r, { kids: true });
       const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.add(m.root);
       g.scale.setScalar(m.size);      // (tall, short, children: people.js)
@@ -58,7 +58,7 @@ function buildPeds() {
   }
   if (typeof loadPeople === 'function' && !PEOPLE.failed) loadPeople().then((ok) => { if (ok && MAP) buildPeds(); if (ok && typeof rig !== 'undefined' && rig) attachRiderModel(rig); });
   const N = quality === 'low' ? 14 : quality === 'ultra' ? 84 : quality === 'high' ? 54 : 30;
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < Math.round(N * (C.lively || 1)); i++) {
     const r = mulberry(i * 977 + 13), skin = pick(r, PED_SKIN), top = pick(r, PED_TOP), legs = pick(r, PED_LEGS), hair = pick(r, PED_HAIR);
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
     body.add(new THREE.Mesh(mergeColored([[PED.torso, top], [PED.hips, legs], [PED.neck, skin], [PED.head, skin], [PED.hair, hair]]), pedMat));
@@ -80,11 +80,11 @@ function spawnPed(p) {
   if (p.model && p.model.folk && p.model.folk.rag) { p.model.folk.rag = null; p.model.cur = p.model.curA = null; }
   p.hp = 100; p.bleedT = 0; p.hits = 0;          // (a fresh person each time the slot is reused)
   if (typeof rollTemper === 'function') rollTemper(p);   // scared, tough, a knife, a gun (fight.js)
-  p.seat = null; if (Math.random() < 0.16 && seatTake(p)) return true;       // (on a bench: carry.js)
+  p.seat = null; if (Math.random() < (C.lively ? 0.5 : 0.16) && seatTake(p)) return true;       // (on a bench: carry.js)
   for (let tries = 0; tries < 10; tries++) {
-    const a = Math.random() * TAU, d = 30 + Math.random() * 110, x = S.x + Math.sin(a) * d, z = S.z + Math.cos(a) * d;
+    const a = Math.random() * TAU, d = 30 + (C.lively ? Math.random() ** 1.6 : Math.random()) * 110, x = S.x + Math.sin(a) * d, z = S.z + Math.cos(a) * d;
     const q = roadQuery(x, z, 30, pedEdge); if (q.e < 0) continue;
-    const R = RC[MAP.eCls[q.e]];
+    const R = RC[MAP.eCls[q.e]]; if (C.lively && tries < 6 && MAP.eCls[q.e] > 4) continue;          // (mostly where the shops are)
     const idle = Math.random() < 0.22;
     Object.assign(p, { on: true, e: q.e, s: q.s, dir: Math.random() < 0.5 ? 1 : -1, side: Math.random() < 0.5 ? 1 : -1, v: 0.95 + Math.random() * 0.75, knock: null, dodge: 0,
       idle: idle ? 6 + Math.random() * 18 : 0, pose: idle ? pick(Math.random, IDLE_POSES) : 'stand', watch: null, busy: Math.random() < 0.25 ? 'phone' : '',
@@ -95,7 +95,7 @@ function spawnPed(p) {
     pedPlace(p);
     if (buildingAt(p.x, p.z, 0.3) >= 0 || hitAt(p.x, p.z, 0.3)) continue;
     p.g.visible = true; p.g.position.set(p.x, p.off > 1.5 ? CURB : 0.03, p.z); p.g.rotation.set(0, p.yaw, 0);
-    if (!idle || Math.random() < 0.6) maybeMate(p);
+    livelyRun(p); if (!p.run && (!idle || Math.random() < 0.6)) maybeMate(p);
     return true;
   }
   return false;
@@ -201,7 +201,7 @@ function updatePeds(d) {
     if (p.model) {
       // real animation clips: walking (brisk walkers jog), standing about, chatting on the phone, and the odd dancer
       const m = p.model; if (m.folk) { if (walking && m.folk.hold === 'film') m.folk.hold = p.has || null; carryWeather(p); }
-      if (walking) personPlay(m, leap ? 'Jog_Fwd_Loop' : p.v / (m.stride || 1) > 1.55 ? (m.folk ? 'Walk_Fast_Loop' : 'Jog_Fwd_Loop') : p.busy === 'phone' && !m.folk ? 'Walk_Formal_Loop' : 'Walk_Loop', 0.3, (leap ? 1.35 : p.v / (m.stride || 1) > 1.55 ? p.v / (m.folk ? 1.8 : 3.2) : p.v * (p.slow || 1) / 1.3) / (m.stride || m.size || 1));
+      if (walking) personPlay(m, leap ? 'Jog_Fwd_Loop' : p.v / (m.stride || 1) > 1.55 ? (m.folk && !p.run ? 'Walk_Fast_Loop' : 'Jog_Fwd_Loop') : p.busy === 'phone' && !m.folk ? 'Walk_Formal_Loop' : 'Walk_Loop', 0.3, (leap ? 1.35 : p.v / (m.stride || 1) > 1.55 ? p.v / (m.folk && !p.run ? 1.8 : 3.2) : p.v * (p.slow || 1) / 1.3) / (m.stride || m.size || 1));
       else if (m.folk) personPlay(m, standAct(p, d), 0.45, 1);
       else personPlay(m, p.pose === 'phone' || p.pose === 'text' ? 'Idle_Talking_Loop' : p.dance ? 'Dance_Loop' : 'Idle_Loop', 0.4, 1);
       // animate the ones near you every frame, the far ones less often
@@ -231,7 +231,7 @@ function updatePeds(d) {
       if (Math.hypot(p.x - hx, p.z - hz) < 0.75) hitPed(p);
     }
   }
-  if (active < want && Math.random() < d * 4) { const p = peds.find((x) => !x.on && !x.kid) || peds.find((x) => !x.on); if (p) spawnPed(p); }
+  if (active < want && Math.random() < d * (C.lively ? 9 : 4)) { const p = peds.find((x) => !x.on && !x.kid) || peds.find((x) => !x.on); if (p) spawnPed(p); }
 }
 // something coming at them fast (your bike, your car, or you at a run): out of its way, along or across the pavement,
 // whichever gets them clear, the side they're already nearer to. (true: they're busy doing that)

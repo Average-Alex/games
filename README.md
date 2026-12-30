@@ -393,3 +393,5 @@ Speed (`depth.js`, `perf.js`, `fittings.js`, `windows.js`, `transit.js`): the sa
 - **Hitches:** pictures are squeezed in strips, one a frame, and the program for it is tried out while the game loads (it used to stop the game for over half a second soon after you set off). Cushions in shop interiors are made once and reused.
 
 `tools/build_lods.mjs` uses [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT); only its results are in the game.
+
+**Los Angeles streets (`lively.js`)**: cafés with parasols, food trucks, ice cream and coffee carts, dancers with a crowd, joggers, banners on the lamp posts and stars in the pavement of Hollywood Boulevard; more people, traffic and parked cars. Any city gets the same with `lively: 1.55` in its entry in `core.js`. The trucks, carts, furniture and boombox are models the game already had; the parasols, awnings, signs and banners are drawn in code.

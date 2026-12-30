@@ -87,7 +87,7 @@ function buildStreet(t, g, disp, segs, obs) {
           for (let j = 0; j < c; j++) { const p = streetPoint(e, s + (j % 4) * 0.52, side, 0.42 + (j > 3 ? 0.2 : hash2(e, n + j, 522) * 0.25)); if (streetFree(p, e, 0.3) && clear(p.x, p.z, 0.35)) put(j && hash2(e, n + j, 523) < 0.24 ? 'box' : 'bag', p.x, CURB + (j > 3 ? 0.34 : 0), p.z, hash2(e, n + j, 524) * 6.28, 0.85 + hash2(e, n + j, 525) * 0.5); }
         });
         if (busy) each(58, side > 0 ? 14 : 42, (s, n) => {
-          if (hash2(e, n, side + 530) > 0.5) return; const p = streetPoint(e, s, side, 2.3); if (!streetFree(p, e, 0.7) || !clear(p.x, p.z, 1.2)) return;
+          if (hash2(e, n, side + 530) > more(0.5)) return; const p = streetPoint(e, s, side, 2.3); if (!streetFree(p, e, 0.7) || !clear(p.x, p.z, 1.2)) return;
           put('bench', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz)); seatAdd(p.x, p.z, Math.atan2(-p.nx, -p.nz), CURB); obs.push([p.x - p.tx * 0.95, p.z - p.tz * 0.95, p.x + p.tx * 0.95, p.z + p.tz * 0.95, 'Hit a bench', 0.25]);
         });
         each(130, side > 0 ? 27 : 92, (s, n) => { if (hash2(e, n, side + 540) > 0.4) return; const p = streetPoint(e, s, side, 2.35); if (!streetFree(p, e, 0.35) || !clear(p.x, p.z, 0.8)) return; put('cabinet', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz)); obs.push([p.x, p.z, 0.3, 'Hit a power box']); });
@@ -136,6 +136,7 @@ function hitObs(obs, x, z, r) {
 // ---------------------------------------------------------------- round buildings
 // before a shop: a café's tables and chairs, planters by the door
 function streetFront(put, obs, H, P, k, L, yaw, worn) {
+  if (C.lively && worn < 0.6 && livelyFront(put, obs, H, P, k, L, yaw)) return;
   const walkOK = (x, z) => { const q = roadQuery(x, z, 16); return q.e < 0 || q.d - q.hw > 2.9 || (!q.in && !RC[MAP.eCls[q.e]].walk); };
   for (let s = 2.4, i = 0; s < L - 2 && i < 10; s += 3.1, i++) {
     const r = H(k, i, 601); if (r > 0.2 && r < 0.8) shopClutter(put, H, P, k, i, s, yaw); const [x, z] = P(s, 1.05); if (r < 0.11 && worn < 0.5 && walkOK(x, z)) { const ux = Math.cos(yaw), uz = -Math.sin(yaw), j = (H(k, i, 602) - 0.5) * 0.5; put('table', x, 0, z, yaw + j); put('chair', x + ux * 0.62, 0, z + uz * 0.62, yaw - 1.57 + j); put('chair', x - ux * 0.62, 0, z - uz * 0.62, yaw + 1.57 - j); }
@@ -163,7 +164,7 @@ function adFrame(K, F, s0, s1, y, hh, o, both) {
 }
 function roofAd(K, ads, I) {
   const { b, xs, zs, n, sgn, h, area, fronts } = I; if (I.h0 < h || !ads || !facOn() || I.pitched || I.dome || I.lift || h < 5 || h > 20 || area < 180) return;
-  if (hash2(b, 631) > ({ la: 0.16, vegas: 0.22, nyc: 0.13, miami: 0.07, van: 0.03 }[cityKey] || 0.08)) return; let best = -1, bL = 11;
+  if (hash2(b, 631) > ({ la: 0.3, vegas: 0.22, nyc: 0.13, miami: 0.07, van: 0.03 }[cityKey] || 0.08)) return; let best = -1, bL = 11;
   for (let k = 0; k < n; k++) { const L = Math.hypot(xs[(k + 1) % n] - xs[k], zs[(k + 1) % n] - zs[k]); if (fronts && fronts[k] && L > bL) { best = k; bL = L; } } if (best < 0) return;
   const k2 = (best + 1) % n, x0 = xs[best], z0 = zs[best], ux = (xs[k2] - x0) / bL, uz = (zs[k2] - z0) / bL, nx = uz * sgn, nz = -ux * sgn, q = roadQuery(x0 + ux * bL / 2 + nx * 5, z0 + uz * bL / 2 + nz * 5, 30, (e) => MAP.eCls[e] <= 4); if (q.e < 0) return;
   const F = (s, o) => [x0 + ux * s + nx * o, z0 + uz * s + nz * o]; F.d = [ux, uz, nx, nz]; const W = Math.min(12, bL - 2.4), s0 = (bL - W) / 2, s1 = s0 + W, y = h + 1.9, o = -1.9, st = PART_COL.iron; if (solidBuildingAt(...F(bL / 2, -3.2), 0) !== b) return;
@@ -222,7 +223,7 @@ function busShelter(grp, si) {
 // ---------------------------------------------------------------- every frame
 const _sV = new THREE.Vector3();
 function streetFrame(d) {
-  if (!facOn()) return; if (STREET.ad) STREET.ad.emissiveIntensity = 0.75 * FACU.lit.value;
+  if (!facOn()) return; if (STREET.ad) STREET.ad.emissiveIntensity = 0.75 * FACU.lit.value; if (LIVELY.mat) LIVELY.mat.emissiveIntensity = 0.42 * FACU.lit.value;
   for (let i = STREET.fly.length - 1; i >= 0; i--) {
     const f = STREET.fly[i], p = f.g.position; f.t += d; if (f.t > 40 || Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 160) { scene.remove(f.g); STREET.fly.splice(i, 1); continue; } if (f.rest) continue;
     f.vy -= 9.81 * d; p.x += f.vx * d; p.y += f.vy * d; p.z += f.vz * d; f.g.rotateOnWorldAxis(f.ax, f.w * d); const g = GH(p.x, p.z) + f.r;

@@ -95,9 +95,9 @@ function dressStreets(t, segs, out, put, clear, obs, kit, g, disp) {
       // parking meters between the cars
       if (busy && parks && hash2(e, side, 833) < (w === 0 ? 0.35 : 0.75)) { const old = w === 0 || hash2(e, 834) < 0.35; each(6.6, 3.3, (s, n) => { if (H(n, 835) < 0.12) return; const p = spot(s, side, 0.36, 0.2, 0.14); if (p) put(old ? 'meter_old' : 'meter', p.x, CURB, p.z, yaw(p, old ? 0 : 0)); }); }
       if (busy) {
-        each(47, side > 0 ? 14 : 38, (s, n) => { if (H(n, 840) > 0.55) return; const c = 2 + Math.floor(H(n, 841) * 3); for (let k = 0; k < c; k++) { const p = spot(s + k * 0.62, side, 0.5, 0.35, 0.27); if (p) put(['news', 'news_red', 'news_gold'][Math.floor(H(n + k, 842) * 3)], p.x, CURB, p.z, yaw(p, (H(n + k, 843) - 0.5) * 0.16)); } });
+        each(47, side > 0 ? 14 : 38, (s, n) => { if (H(n, 840) > more(0.55)) return; const c = 2 + Math.floor(H(n, 841) * 3); for (let k = 0; k < c; k++) { const p = spot(s + k * 0.62, side, 0.5, 0.35, 0.27); if (p) put(['news', 'news_red', 'news_gold'][Math.floor(H(n + k, 842) * 3)], p.x, CURB, p.z, yaw(p, (H(n + k, 843) - 0.5) * 0.16)); } });
         each(43, side > 0 ? 30 : 9, (s, n) => {                                        // a rack with whoever's bicycles are on it
-          if (H(n, 850) > (van || nyc ? 0.7 : 0.5)) return; const p = spot(s, side, 0.6, 0.4, 0.95); if (!p) return; const y = Math.atan2(-p.tz, p.tx); put('rack', p.x, CURB, p.z, y); obs.push([p.x - p.tx * 1.1, p.z - p.tz * 1.1, p.x + p.tx * 1.1, p.z + p.tz * 1.1, 'Hit a bike rack', 0.05]);
+          if (H(n, 850) > (van || nyc ? 0.7 : more(0.5))) return; const p = spot(s, side, 0.6, 0.4, 0.95); if (!p) return; const y = Math.atan2(-p.tz, p.tx); put('rack', p.x, CURB, p.z, y); obs.push([p.x - p.tx * 1.1, p.z - p.tz * 1.1, p.x + p.tx * 1.1, p.z + p.tz * 1.1, 'Hit a bike rack', 0.05]);
           for (const k of [-1, 1]) if (H(n + k, 851) < 0.75) put(['cycle', 'cycle_road', 'cycle_family'][Math.floor(H(n + k, 852) * 3)], p.x + p.nx * 0.2 * k + p.tx * (H(n + k, 853) - 0.5) * 0.7, CURB, p.z + p.nz * 0.2 * k + p.tz * (H(n + k, 853) - 0.5) * 0.7, y + (H(n + k, 854) < 0.5 ? Math.PI : 0));
         });
         each(90, side > 0 ? 58 : 5, (s, n) => { if (w > 1 || H(n, 860) > (van ? 0.15 : 0.45)) return; const p = spot(s, side, 2.42, 0.34, 0.45); if (p) { put('phone', p.x, CURB, p.z, yaw(p, Math.PI)); obs.push([p.x, p.z, 0.32, 'Hit a phone booth']); } });
@@ -117,6 +117,7 @@ function dressStreets(t, segs, out, put, clear, obs, kit, g, disp) {
       each(210, side > 0 ? 66 : 160, (s, n) => { if (H(n, 905) > 0.55) return; const b = streetPoint(e, s, side, 6), l = landAt(b.x, b.z); if (l !== 2 && l !== 4) return; const p = spot(s, side, 2.7, 0.8, 0.9); if (p) { put('icecream', p.x, 0.02, p.z, yaw(p, Math.PI / 2)); obs.push([p.x, p.z, 0.65, 'Hit an ice cream cart']); } });
     }
   }
+  livelyStreets(t, segs, put, clear, claim, obs, kit, g, disp);          // (lively.js)
   // earth round the trees that grow out of the pavement, in a steel edge
   if (typeof onRoadway === 'function') for (const o of obs.slice()) {
     if (o[3] !== 'Hit a tree' || o.length !== 4) continue; const q = roadQuery(o[0], o[1], 9); if (q.e < 0 || q.in || !RC[m.eCls[q.e]].walk || q.d < q.hw + 0.75 || q.d > q.hw + 2.1) continue;

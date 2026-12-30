@@ -8,7 +8,7 @@ const FIT_KINDS = { ac: 90, ac_rust: 90, duct: 110, duct_turn: 110, fan: 60, pip
 const FIT_Q = { low: 0, med: 0.6, high: 1, ultra: 1.5 }, FIT_MAX = { med: 260, high: 900, ultra: 1600 };
 function fitLoad() {
   if (FITS.on || !facOn()) return; FITS.on = true;
-  for (const k of Object.keys(FIT_KINDS)) propFetch(k, STREET_KINDS[k] ? 'street' : 'fittings').then((P) => { if (P) { FITS.got[k] = P; FITS.dirty = true; } }).catch(() => {});
+  for (const k of Object.keys(FIT_KINDS)) if (!PARASOLS[k]) propFetch(FIT_FROM[k] || k, FIT_FROM[k] ? 'props' : STREET_KINDS[k] ? 'street' : 'fittings', true).then((P) => { if (P) { FITS.got[k] = P; FITS.dirty = true; } }).catch(() => {});
   new THREE.TextureLoader().load('wheelie-city/assets/fittings/graffiti.webp?v=1', (t) => { t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; fitTagMat().map = t; FITS.tag.visible = true; FITS.tag.needsUpdate = true; });
 }
 function fitTagMat() { if (!FITS.tag) { FITS.tag = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.9 }); FITS.tag.visible = false; } return FITS.tag; }

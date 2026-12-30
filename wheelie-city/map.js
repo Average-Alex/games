@@ -391,8 +391,21 @@ function solidBuildingAt(x, z, pad = 0) {
 function hitAt(x, z, pad) {
   if (!MAP) return null;
   if (solidBuildingAt(x, z, pad) >= 0 && !onRoadway(x, z)) return 'Hit a wall';
-  const t = tiles.get(MAP.tkey(x, z));
-  if (t && t.obs) for (const o of t.obs) {
+  const key = MAP.tkey(x, z), t = tiles.get(key);
+  return (t && t.obs && hitList(t.obs, x, z, pad)) || (OVER.has(key) && hitList(OVER.get(key), x, z, pad)) || null;
+}
+// what a tile holds that stands in another one (a road belongs to one tile, and runs on into the next): that tile's key -> what
+const OVER = new Map();
+function obsOver(t) {
+  obsClear(t); const own = t.key, at = t.over = [];
+  for (const o of t.obs) {
+    const l = o.length === 4, r = (l ? o[2] : o[5]) + 1.2, x0 = Math.floor(((l ? o[0] : Math.min(o[0], o[2])) - r) / TILE), x1 = Math.floor(((l ? o[0] : Math.max(o[0], o[2])) + r) / TILE), z0 = Math.floor(((l ? o[1] : Math.min(o[1], o[3])) - r) / TILE), z1 = Math.floor(((l ? o[1] : Math.max(o[1], o[3])) + r) / TILE);
+    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const k = (i + 2048) * 4096 + j + 2048; if (k === own) continue; let L = OVER.get(k); if (!L) OVER.set(k, L = []); L.push(o); at.push([k, o]); }
+  }
+}
+function obsClear(t, one) { if (!t.over) return; t.over = t.over.filter(([k, o]) => { if (one && o !== one) return true; const L = OVER.get(k), i = L ? L.indexOf(o) : -1; if (i >= 0) L.splice(i, 1); if (L && !L.length) OVER.delete(k); return false; }); }
+function hitList(list, x, z, pad) {
+  for (const o of list) {
     if (o.length === 4) { const dx = o[0] - x, dz = o[1] - z, r = o[2] + pad; if (dx * dx + dz * dz < r * r) return o[3]; }
     else {
       // line obstacle [x0, z0, x1, z1, label, halfWidth]: barriers, railings, parked cars
@@ -653,7 +666,7 @@ function tileRadius() { return Math.max(1, (quality === 'ultra' ? 3 : 2) - GOV.d
 function disposeTile(t) {
   if (TJOB && TJOB.t === t) tileWork(1e9);          // (finish a half-built one first: then everything it made is known)
   for (const part of ['base', 'detail']) if (t[part]) disposePart(t, part);
-  tiles.delete(t.key); if (t.fits) { t.fits = null; FITS.dirty = true; }
+  obsClear(t); tiles.delete(t.key); if (t.fits) { t.fits = null; FITS.dirty = true; }
 }
 function disposePart(t, part) {
   const p = t[part]; if (!p) return;
@@ -662,7 +675,7 @@ function disposePart(t, part) {
   if (p.signs) for (const s of p.signs) releaseSign(s);
   if (p.signals) for (const s of p.signals) liveSignals.delete(s);
   if (part === 'base' && p.drawn && MAP) for (const b of p.drawn) { MAP.bDrawn[b] = 0; MAP.bLift[b] = 0; }
-  if (part === 'detail') { t.street = null; FITS.dirty = true; t.obs = t.baseObs ? t.baseObs.slice() : []; for (let i = parkedCars.length - 1; i >= 0; i--) if (parkedCars[i].t === t) parkedCars.splice(i, 1); }
+  if (part === 'detail') { t.street = null; FITS.dirty = true; t.obs = t.baseObs ? t.baseObs.slice() : []; for (let i = parkedCars.length - 1; i >= 0; i--) if (parkedCars[i].t === t) parkedCars.splice(i, 1); obsOver(t); }
   t[part] = null;
 }
 function clearTiles() { winReset(); for (const t of [...tiles.values()]) disposeTile(t); tiles.clear(); liveSignals.clear(); parkedCars.length = 0; TAKEN_PARKED.clear(); }
@@ -857,7 +870,7 @@ function* baseSteps(t) {
           for (const [p, s, o] of [[a0, lo, 0], [b1, hi, 2.6], [a1, hi, 0], [a0, lo, 0], [b0, lo, 2.6], [b1, hi, 2.6]]) sw.v(p[0], CURB, p[1], 0, 1, 0, colWalk, p[0] / 5, p[1] / 5, [o, s, 1, 0]);
           vergeQuads(vb, m, e, P, lo, hi, sd, w, CURB, vergeBox);
           // where the shops stand back from it a little, the paving runs on to their doors (and falls to their floor)
-          const reach = m.eCls[e] <= 4 ? 7 : 3, np = Math.max(1, Math.round((hi - lo) / 5)), sg = 0.2;
+          const reach = m.eCls[e] <= 4 ? (C.lively ? 17 : 7) : C.lively ? 5 : 3, np = Math.max(1, Math.round((hi - lo) / 5)), sg = 0.2;
           const paved = (s) => { const p = P(s, sd * (w + 0.05)), d = wallDist(m, p[0], p[1], reach); return d < reach - 0.05 && d > 0.25 ? d + 0.12 : 0; };
           for (let q = 0; q < np; q++) {
             const g0 = lerp(lo, hi, q / np), g1 = lerp(lo, hi, (q + 1) / np), d0 = paved(g0 + sg), d1 = paved(g1 - sg); if (!d0 || !d1) continue;
@@ -1233,7 +1246,7 @@ function* baseSteps(t) {
   scene.add(g);
   t.base = { g, disp, signs: signKeys, near, drawn };
   const allObs = obs.concat(lineObs);
-  t.baseObs = allObs; t.obs = t.detail ? t.obs.concat(allObs) : allObs.slice();
+  t.baseObs = allObs; t.obs = t.detail ? t.obs.concat(allObs) : allObs.slice(); obsOver(t);
 }
 // Merge a tile's static meshes that share a material into one draw each. Laptop GPUs (and Chromebooks) are held back
 // by the number of draws far more than by triangles: a tile was ~30 separate poles, signs, posts, shelters and kerbs.
@@ -1431,7 +1444,7 @@ function* detailSteps(t) {
   }
   if (C.streetTrees) for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e];
-    if (cls < 2 || cls > 6 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL)) || hash2(e, 17) > 0.5) continue;
+    if (cls < 2 || cls > 6 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL)) || hash2(e, 17) > (C.lively ? 0.8 : 0.5)) continue;
     const hw = m.eHW[e];
     for (let s = Math.ceil(m.pc[i] / 15) * 15; s < m.pc[i + 1]; s += 15) {
       if (s < m.nodeHW[m.eA[e]] + 6 || s > m.eLen[e] - m.nodeHW[m.eB[e]] - 6) continue;
@@ -1630,9 +1643,10 @@ function* detailSteps(t) {
     const hw = m.eHW[e], L = m.eLen[e];
     for (const side of [-1, 1]) {
       if (hash2(e, side + 5) < 0.25) continue;                 // some blocks have no parking
+      const truck = livelyParks(e, side);
       for (let s = Math.ceil(m.pc[i] / 6.6) * 6.6; s < m.pc[i + 1]; s += 6.6) {
         if (s < m.nodeHW[m.eA[e]] + 9 || s > L - m.nodeHW[m.eB[e]] - 9) continue;
-        const hh = hash2(e * 7 + side, Math.round(s), 5); if (hh > 0.55) continue;
+        const hh = hash2(e * 7 + side, Math.round(s), 5); if (hh > (C.lively ? 0.8 : 0.55)) continue; if (truck > 0 && Math.abs(s - truck) < 9.5) continue;
         const f = (s - m.pc[i]) / (m.pc[i + 1] - m.pc[i] || 1), nx = m.mx[i] + (m.mx[i + 1] - m.mx[i]) * f, nz = m.mz[i] + (m.mz[i + 1] - m.mz[i]) * f;
         const off = hw - (cls <= 4 ? 1.1 : 0.95), x = m.px[i] + (m.px[i + 1] - m.px[i]) * f + nx * off * side, z = m.pz[i] + (m.pz[i + 1] - m.pz[i]) * f + nz * off * side;
         const tx = m.px[i + 1] - m.px[i], tz = m.pz[i + 1] - m.pz[i], tl = Math.hypot(tx, tz) || 1;
@@ -1675,7 +1689,7 @@ function* detailSteps(t) {
   yield* shadowShape(g, disp); settle(g);
   scene.add(g);
   t.detail = { g, disp, signs: signNames, signals, leafy: leafyList(trees.deci, yard, leafPal) };
-  t.obs = (t.baseObs || []).concat(obs);
+  t.obs = (t.baseObs || []).concat(obs); obsOver(t);
 }
 
 // Signal groups: approaches roughly parallel to the junction's first road share a phase

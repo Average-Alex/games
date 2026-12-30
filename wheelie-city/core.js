@@ -59,7 +59,7 @@ const CITIES = {
     land: { none: '#6e7158', yard: '#5f7340', grass: '#56762f', forest: '#435a2c', sand: '#b8aa86', paved: '#858278', water: '#3f7f9e' },
     road: '#4a4a4a', concrete: '#9a9a96', walk: '#c4c8c8', path: '#bdb29a',
     walls: { house: ['#ead8bb', '#dcbb9b', '#f2e4cb', '#c9ab8c', '#e7cfc0', '#f4efe6', '#b98c6e'], mid: ['#ead8bb', '#d9c3a5', '#cfc6bb', '#e3d5c2'], glass: ['#6e8ba3', '#8aa3b5', '#5a7690', '#a0b4c2'] },
-    trees: 'palms', streetTrees: true, backdrop: 'hills', traffic: 30, cars: ['#e8e4dc', '#1f2226', '#9aa1a8', '#b3262e', '#2d4f7a', '#d9c7a1', '#f2f2f2', '#3b3f45'],
+    trees: 'palms', streetTrees: true, backdrop: 'hills', traffic: 46, lively: 1.55, cars: ['#e8e4dc', '#1f2226', '#9aa1a8', '#b3262e', '#2d4f7a', '#d9c7a1', '#f2f2f2', '#3b3f45'],
     cop: { body: '#111317', panel: '#f4f4f2', stripe: '#111317', text: 'POLICE' },
     signs: [['TACOS', '#ff5c8a'], ['MOTEL', '#ffcf5c'], ['DONUTS', '#5ce1ff'], ['LIQUOR', '#ff7a3d'], ['BURGERS', '#ffcf5c']],
   },
