@@ -295,6 +295,7 @@ function carsFrame() {
     draw(c, u.g.matrixWorld, u.body.matrixWorld, u.player || u.parked ? null : u.kind === 'cop' ? COP_SHIRT : c.shirt, u.vb && u.vb.air ? Math.max(0, u.vb.Y - GH(u.g.position.x, u.g.position.z)) : 0);
   }
   for (const p of parkedCars) if (p.look) draw(p.look, p.m, p.m, null);
+  for (const p of BASE.show) draw(p.look, p.m, p.m, null);          // (in your garage: base.js)
   for (const b of B.values()) {
     b.mesh.count = b.n; b.mesh.visible = b.n > 0; if (!b.n) continue;
     const im = b.mesh.instanceMatrix; if (b.new & 16) { im.updateRange.count = b.n * 16; im.needsUpdate = true; } for (let k = 0; k < 4; k++) if (b.new & 1 << k) { const a = b.a[CAR_ATTR[k]]; a.updateRange.count = b.n * 4; a.needsUpdate = true; } b.new = 0;

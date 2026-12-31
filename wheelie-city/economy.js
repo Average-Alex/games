@@ -101,6 +101,7 @@ function openPhone() {
   storeMenu.insertAdjacentHTML('beforeend', `<p style="margin:0 4px 4px;opacity:.7">Net worth ${money(netWorth())}${typeof JOB !== 'undefined' && JOB.on ? ` · on a job: ${JOB.title}` : ''}</p>`);
   const grid = document.createElement('div'); grid.className = 'ph-apps'; storeMenu.appendChild(grid);
   const app = (icon, bg, label, fn, dis) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<i style="background:${bg}">${icon}</i><span>${label}</span>`; b.disabled = !!dis; b.onclick = () => { sfx.tap && sfx.tap(); fn(); }; grid.appendChild(b); };
+  app(ic('home'), '#1f7a68', 'Home base', baseApp);
   app(ic('people'), '#6d3b46', 'My guys', () => (typeof guysApp === 'function' ? guysApp() : null));
   app(ic('wave'), '#4a5a7a', 'Friends', partyApp);
   app(ic('jobs'), '#3c5f50', 'Jobs', () => (typeof jobsApp === 'function' ? jobsApp() : null));
@@ -457,6 +458,7 @@ async function flyToCity(key) {
 function drawOwnBlips(g, P) {
   if (!MAP) return;
   g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (BASE.at && BASE.key === cityKey) { const [px, py] = P(BASE.at.x, BASE.at.z); drawIcon(g, 'home', px, py, 17, '#2affd0'); }
   for (const h of myProps()) { const [px, py] = P(h.x, h.z); g.fillStyle = '#3dff8a'; g.strokeStyle = '#05140a'; drawIcon(g, 'home', px, py, 15, '#e9e7e1'); }
   for (const u of units) if (u.on && u.owned) { const [px, py] = P(u.x, u.z); g.fillStyle = '#4ab0ff'; g.beginPath(); g.arc(px, py, 3.5, 0, TAU); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1; g.stroke(); }
   for (const r of AIRCRAFT) if (r.own && r !== FOOT.air) { const [px, py] = P(r.x, r.z); g.fillStyle = '#4ab0ff'; g.strokeStyle = '#05101a'; drawIcon(g, 'plane', px, py, 16, '#9cc3f0'); }

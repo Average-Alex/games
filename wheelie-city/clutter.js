@@ -47,7 +47,7 @@ function signPlate(buf, x, z, nx, nz, y, h, front, back) {
 function dressStreets(t, segs, out, put, clear, obs, kit, g, disp) {
   const m = MAP, van = cityKey === 'van', nyc = cityKey === 'nyc', signs = new GeoBuf(false, true), post = _pc('#7d8386'), used = out.map((f) => [f[1], f[3], f[0] === 'bench' ? 1 : 0.45]);
   // is there room for something r metres across; if so it's taken
-  const claim = (x, z, r) => { if (!clear(x, z, r)) return false; for (const u of used) if (Math.abs(u[0] - x) < u[2] + r && Math.abs(u[1] - z) < u[2] + r) return false; used.push([x, z, r]); return true; };
+  const claim = (x, z, r) => { if (!clear(x, z, r) || baseClear(x, z, r)) return false; for (const u of used) if (Math.abs(u[0] - x) < u[2] + r && Math.abs(u[1] - z) < u[2] + r) return false; used.push([x, z, r]); return true; };
   const box = (x, z, tx, tz, w, d, y0, y1, col) => { const F = (a, o) => [x + tx * a - tz * o, z + tz * a + tx * o]; F.d = [tx, tz, -tz, tx]; kit.box(F, -w, w, -d, d, y0, y1, col); };
   // a post with signs on it: [height, size, front, back]; (nx, nz): the way they face
   const sign = (p, nx, nz, list, h) => { if (!claim(p.x, p.z, 0.12)) return false; box(p.x, p.z, nz, -nx, 0.027, 0.027, 0, CURB + h, post); for (const [y, s, f, b, sx, sz] of list) signPlate(signs, p.x, p.z, sx ?? nx, sz ?? nz, CURB + y, s, f, b); obs.push([p.x, p.z, 0.05, 'Hit a sign post']); return true; };

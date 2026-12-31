@@ -86,7 +86,7 @@ function livelyFront(put, obs, H, P, k, L, yaw) {
   if (L < 7 || H(k, 971) > 0.34) return false; const gap = 1 + Math.floor(H(k, 972) * 2), kind = Object.keys(PARASOLS)[Math.floor(H(k, 973) * 4)]; let any = false;          // (one colour of parasol to a café; a gap to get to the door by)
   for (let s = 1.9, i = 0; s < L - 1.6 && i < 8; s += 2.75, i++) {
     if (i % 3 === gap) continue; let [x, z] = P(s, 2.05), q = roadQuery(x, z, 22); const room = (d) => q.e < 0 || (!q.in && q.d - q.hw > d); let sun = room(2.75) && buildingAt(x, z, 1.2) < 0;
-    if (!sun) { [x, z] = P(s, 0.72); q = roadQuery(x, z, 16); if (!room(2.15)) continue; } if (hitObs(obs, x, z, 0.9)) continue;
+    if (!sun) { [x, z] = P(s, 0.72); q = roadQuery(x, z, 16); if (!room(2.15)) continue; } if (hitObs(obs, x, z, 0.9) || baseClear(x, z, 0.9)) continue;
     const y = q.e >= 0 && q.d < q.hw + 2.6 && RC[MAP.eCls[q.e]].walk ? CURB : 0, w = yaw + (H(k, i, 974) - 0.5) * 0.4; livelyTable(put, x, z, y, w, H(k, i, 975) * 1e4); if (sun) put(kind, x + Math.sin(yaw) * 0.42, y, z + Math.cos(yaw) * 0.42, H(k, i, 976) * 0.8); any = true;
   }
   return any;

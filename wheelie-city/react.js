@@ -37,7 +37,7 @@ const rxSolid = (x, z) => ROOM.solids.some((s) => x > s.x0 && x < s.x1 && z > s.
 function rxTurn(p, yaw, d, k = 6) { p.yaw += wrapPi(yaw - p.yaw) * Math.min(1, d * k); p.g.rotation.y = p.yaw; }
 // once a frame indoors, for the room as a whole
 function roomNotice(d) {
-  if (FOOT.downT > 0 || ROOM.shut || ROOM.kind === 'cab' || ROOM.kind === 'myhome' || ROOM.alarm || ROOM.called > 0 || ROOM.reported) { RX.who = null; return; }
+  if (FOOT.downT > 0 || ROOM.shut || ROOM.kind === 'cab' || ROOM.kind === 'myhome' || ROOM.kind === 'base' || ROOM.alarm || ROOM.called > 0 || ROOM.reported) { RX.who = null; return; }
   if (RX.visit !== ROOM.visit) Object.assign(RX, { visit: ROOM.visit, back: 0, backN: 0, run: 0, gun: 0, who: null });
   const calm = ROOM.people.filter((p) => rxCalm(p) && !p.kid);
   // behind the counter

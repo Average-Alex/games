@@ -66,7 +66,7 @@ function wireSpan(buf, ax, ay, az, bx, by, bz, sag, r) {
 function buildStreet(t, g, disp, segs, obs) {
   t.street = null; FITS.dirty = true; if (!facOn()) return; streetMats();
   const m = MAP, out = [], wires = new GeoBuf(), chain = new GeoBuf(false, true), kit = new PartKit(), ads = new GeoBuf(false, true), stops = (m.tStop.get(t.key) || []).map((i) => m.stops[i]), nyc = cityKey === 'nyc';
-  const put = (k, x, y, z, yaw, s = 1) => out.push([k, x, y, z, yaw, s, null]), clear = (x, z, r) => !hitObs(obs, x, z, r) && !stops.some((o) => Math.hypot(o[0] - x, o[1] - z) < 4.5);
+  const put = (k, x, y, z, yaw, s = 1) => out.push([k, x, y, z, yaw, s, null]), clear = (x, z, r) => !hitObs(obs, x, z, r) && !baseClear(x, z, r) && !stops.some((o) => Math.hypot(o[0] - x, o[1] - z) < 4.5);
   for (const i of segs) {
     const e = m.pE[i], cls = m.eCls[e], R = RC[cls]; if (m.eFlag[e] & (F_BRIDGE | F_TUNNEL)) continue;
     const s0 = m.pc[i], s1 = m.pc[i + 1], L = m.eLen[e], a = m.nodeHW[m.eA[e]] + 5, z = L - m.nodeHW[m.eB[e]] - 5;
@@ -140,7 +140,7 @@ function streetFront(put, obs, H, P, k, L, yaw, worn) {
   if (C.lively && worn < 0.6 && livelyFront(put, obs, H, P, k, L, yaw)) return;
   const walkOK = (x, z) => { const q = roadQuery(x, z, 16); return q.e < 0 || q.d - q.hw > 2.9 || (!q.in && !RC[MAP.eCls[q.e]].walk); };
   for (let s = 2.4, i = 0; s < L - 2 && i < 10; s += 3.1, i++) {
-    const r = H(k, i, 601); if (r > 0.2 && r < 0.8) shopClutter(put, H, P, k, i, s, yaw); const [x, z] = P(s, 1.05); if (r < 0.11 && worn < 0.5 && walkOK(x, z)) { const ux = Math.cos(yaw), uz = -Math.sin(yaw), j = (H(k, i, 602) - 0.5) * 0.5; put('table', x, 0, z, yaw + j); put('chair', x + ux * 0.62, 0, z + uz * 0.62, yaw - 1.57 + j); put('chair', x - ux * 0.62, 0, z - uz * 0.62, yaw + 1.57 - j); if (C.lively) for (const o of [1, -1]) { const cx = x + ux * 0.62 * o, cz = z + uz * 0.62 * o; livelySpot(cx, cz, yaw - o * (1.57 - j), 0, { chair: _sKey('chair', cx, cz) }); } }
+    if (baseClear(...P(s, 1.05), 0.6)) continue; const r = H(k, i, 601); if (r > 0.2 && r < 0.8) shopClutter(put, H, P, k, i, s, yaw); const [x, z] = P(s, 1.05); if (r < 0.11 && worn < 0.5 && walkOK(x, z)) { const ux = Math.cos(yaw), uz = -Math.sin(yaw), j = (H(k, i, 602) - 0.5) * 0.5; put('table', x, 0, z, yaw + j); put('chair', x + ux * 0.62, 0, z + uz * 0.62, yaw - 1.57 + j); put('chair', x - ux * 0.62, 0, z - uz * 0.62, yaw + 1.57 - j); if (C.lively) for (const o of [1, -1]) { const cx = x + ux * 0.62 * o, cz = z + uz * 0.62 * o; livelySpot(cx, cz, yaw - o * (1.57 - j), 0, { chair: _sKey('chair', cx, cz) }); } }
     else if (r > 0.87 && worn < 0.3) { const [px, pz] = P(s + 1.1, 0.34); const rq = roadQuery(px, pz, 8); if (rq.in) continue; const y0 = rq.e >= 0 && rq.d < rq.hw + 2.6 && RC[MAP.eCls[rq.e]].walk ? CURB : 0, low = H(k, i, 603) < 0.5, hh = 0.34; put(low ? 'planter_low' : 'planter', px, y0, pz, yaw, 1.1); for (const o of low ? [-0.3, 0.3] : [0]) { const [qx, qz] = P(s + 1.1 + o, 0.34); put('shrub', qx, y0 + hh, qz, yaw + (o > 0 ? 3.14 : 0), 1.15 + H(k, i, 604) * 0.5); } obs.push([px, pz, 0.35, 'Hit a planter']); }
   }
 }

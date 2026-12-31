@@ -178,6 +178,7 @@ function footKey(code) {
   }
   if (code === 'KeyT') { typeof openPhone === 'function' ? openPhone() : openMarket(); return true; }    // your phone (economy.js): works from the driver's seat too
   if (FOOT.air && FOOT.air.fighter && code === 'KeyE' && !FOOT.air.needsStart) { fireMissile(FOOT.air); return true; }
+  if (FOOT.car && code === 'KeyE' && baseKey()) return true;          // (into your garage: base.js)
   if (FOOT.car || FOOT.air || FOOT.pass) return code === 'KeyE' || code.startsWith('Digit');   // (no fighting from the driver's seat)
   // on a roof: E takes the elevator back down (levels.js)
   if (FOOT.roof && code === 'KeyE' && !aircraftNear() && FOOT.roof.tower) { roofToElevator(); return true; }
@@ -461,6 +462,7 @@ function buildingIs(bi) {
 const shopInFront = () => { const b = buildingInFront(); return b && b.type === 'store' ? b : null; };
 function interact() {
   if (FOOT.store) { roomInteract(); return; }
+  if (baseAtDoor()) { baseIn(); return; }          // (base.js)
   const p = nearestPedInFront(2.2);
   if (p) { if (p.rough) roughGive(p); else robPerson(p); return; }
   const b = buildingInFront();
@@ -642,8 +644,8 @@ function roomPanic() {
 // the ground floor of a building (also when you come back down the stairs: floors.js)
 function buildBuildingRoom(b) {
   // malls and high-rises (levels.js) have more inside: shops off a concourse; a lobby, elevators, floors of apartments
-  if (b.type === 'myhome') buildMyHome(b.prop); else if (b.type === 'mall') buildMall(b); else if (b.type === 'tower') buildLobby(b); else if (b.type === 'store') buildStoreRoom(b); else if (typeof buildHouse === 'function') buildHouse(b, b.tier ?? 1); else buildHomeRoom(b);
-  if (b.type !== 'mall' && mulberry(b.bi * 97 + 13)() < 0.5) mirrorRoom();          // half the buildings have the layout the other way round
+  if (b.type === 'base') baseRoom(); else if (b.type === 'myhome') buildMyHome(b.prop); else if (b.type === 'mall') buildMall(b); else if (b.type === 'tower') buildLobby(b); else if (b.type === 'store') buildStoreRoom(b); else if (typeof buildHouse === 'function') buildHouse(b, b.tier ?? 1); else buildHomeRoom(b);
+  if (b.type !== 'mall' && b.type !== 'base' && mulberry(b.bi * 97 + 13)() < 0.5) mirrorRoom();          // half the buildings have the layout the other way round
 }
 function enterRoom(b, at) {
   streetSnap(); WIN.show = [];
@@ -660,6 +662,7 @@ function enterRoom(b, at) {
   if (b.type === 'store') popup(ROOM.kind === 'store' ? `${b.name} · E at the counter, E at a shelf to pocket something` : `${b.name} · walk up to things: the key to press shows over them`, '');
   else if (b.type === 'mall') popup(`${b.name} · walk up to a shop to go in`, '');
   else if (b.type === 'tower') popup(`${b.name} · take the elevator up (E)`, '');
+  else if (b.type === 'base') popup('Home base · walk up to a car, the bench, the bed, the laptop', 'good');
   else if (b.type === 'myhome') myHomeArrive(b);
   else homeArrive(b.name);
 }
@@ -679,7 +682,7 @@ function leaveStore() {
   const D = FOOT.store.door, W = FOOT.store.wall; if (W) streetDoor(W, FOOT.store.b, false, 3);
   FOOT.store = null;
   FOOT.x = D.x; FOOT.z = D.z; FOOT.yaw = D.yaw; FOOT.camYaw = D.yaw;
-  winLeave(); clearRoom();
+  winLeave(); clearRoom(); BASE.show = [];
   camSnap = true;
   if (typeof afterLeave === 'function') afterLeave();          // (a car out of your garage, waiting: economy.js)
 }
@@ -891,7 +894,7 @@ function setKeyBubble(key, label, pos) {
 function footFrame(dt = 1 / 60) {
   updateRideables(dt); updateFacadeDoors(dt); outStep(dt); winStep(dt);
   if (typeof fightFrame === 'function') fightFrame(dt);
-  if (typeof jobsFrame === 'function') jobsFrame(dt);
+  if (typeof jobsFrame === 'function') jobsFrame(dt); baseFrame(dt);
   if (typeof missionsFrame === 'function') missionsFrame(dt);
   bleedStep(peds, dt, (p) => p.g.position.y || 0);
   if (FOOT.store) bleedStep(ROOM.people, dt, () => STORE_Y);
@@ -919,6 +922,7 @@ function footFrame(dt = 1 / 60) {
   } else if (FOOT.car) {
     const u = FOOT.car;
     if (u.needsWire) kb = ['E', `Hold E: hotwire ${Math.round((u.wireT || 0) / (u.wireNeed || 4) * 100)}%`, V(u.x, 2.4, u.z)];
+    else if (baseAtCurb()) kb = ['E', basePrompt(), V(u.x, 2.4, u.z)];
     else if (Math.abs(DRIVE.v) < 6) kb = ['F', 'Get out', V(u.x, 2.4, u.z)];
   } else if (FOOT.pass) {
     const u = FOOT.pass.u; if (u && Math.abs(u.v) < 6) kb = ['F', 'Get out', V(u.x, u.g.position.y + 2.4, u.z)];
@@ -939,6 +943,7 @@ function footFrame(dt = 1 / 60) {
     if (lift && lift.d < bikeD) kb = ['F', `Ride with ${lift.p.meta.n}`, V(lift.p.car.x, lift.p.car.g.position.y + 2.3, lift.p.car.z)];
     else if (bikeD < 2.6) kb = ['F', 'Ride', V(FOOT.park.x, 1.6, FOOT.park.z)];
     else if (ride) kb = ['F', `Take the ${BIKES[ride.key].name}`, V(ride.x, 1.5, ride.z)];
+    else if (baseAtDoor()) kb = ['E', 'Home base', V(FOOT.x + fx, FOOT.y + 1.9, FOOT.z + fz)];
     else if (p) kb = p.rough ? ['E', p.model.folk.asleep ? 'Asleep' : p.gave ? 'Helped' : 'Give $5', V(p.x, (p.g.position.y || 0) + (p.rough.kind === 'stand' ? 2.15 : 1.3), p.z)] : ['E', p.net ? `Rob ${p.net.meta.n}` : 'Rob', V(p.x, (p.g.position.y || 0) + 2.15, p.z)];
     else if (car) kb = ['F', typeof carPrompt === 'function' ? carPrompt(car) : car.parked ? 'Get in' : car.kind === 'cop' ? 'Steal the police car' : 'Hijack', V(car.x, 2.3, car.z)];
     else if (b) kb = ['E', b.type === 'myhome' ? 'Go home' : b.type === 'home' ? `Break into the ${b.name.toLowerCase()}` : b.type === 'shops' ? `${b.shops.length} shops: pick one` : `Enter ${b.name}`, V(FOOT.x + fx * 1.0, FOOT.y + 1.9, FOOT.z + fz * 1.0)];

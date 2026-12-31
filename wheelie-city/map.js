@@ -1660,6 +1660,7 @@ function* detailSteps(t) {
         if (hitAt(x, z, 1.2) || obs.some((o) => o.length === 4 && Math.hypot(o[0] - x, o[1] - z) < o[2] + 1.6)) continue;
         if (m.stops.length && (m.tStop.get(t.key) || []).some((si) => Math.hypot(m.stops[si][0] - x, m.stops[si][1] - z) < 12)) continue;
         const type = PT[Math.floor(hash2(e, Math.round(s), 7) * 3)];
+        if (baseClear(x, z, 2.4)) continue;          // (your garage's door: base.js)
         if (TAKEN_PARKED.has(parkedKey(x, z))) continue;          // (taken earlier: it's a real car now, or gone)
         // never parked across another street (a driveway, a side road joining mid-block, a lane at a skewed junction)
         let across = false;
