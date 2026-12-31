@@ -679,7 +679,7 @@ function disposePart(t, part) {
   if (p.signs) for (const s of p.signs) releaseSign(s);
   if (p.signals) for (const s of p.signals) liveSignals.delete(s);
   if (part === 'base' && p.drawn && MAP) for (const b of p.drawn) { MAP.bDrawn[b] = 0; MAP.bLift[b] = 0; }
-  if (part === 'detail') { t.street = null; FITS.dirty = true; t.obs = t.baseObs ? t.baseObs.slice() : []; for (let i = parkedCars.length - 1; i >= 0; i--) if (parkedCars[i].t === t) parkedCars.splice(i, 1); obsOver(t); }
+  if (part === 'detail') { t.street = t.rough = null; FITS.dirty = true; t.obs = t.baseObs ? t.baseObs.slice() : []; for (let i = parkedCars.length - 1; i >= 0; i--) if (parkedCars[i].t === t) parkedCars.splice(i, 1); obsOver(t); }
   t[part] = null;
 }
 function clearTiles() { winReset(); for (const t of [...tiles.values()]) disposeTile(t); tiles.clear(); liveSignals.clear(); parkedCars.length = 0; TAKEN_PARKED.clear(); }
@@ -1018,7 +1018,7 @@ function* baseSteps(t) {
     bxs.length = 0; bzs.length = 0;
     const ins = fl & 16 ? 0.22 : 0.08;
     for (let i = o0; i < o1; i++) { const dx = cx - m.bx[i], dz = cz - m.bz[i], L = Math.hypot(dx, dz) || 1; bxs.push(m.bx[i] + dx / L * ins); bzs.push(m.bz[i] + dz / L * ins); }
-    const style = buildingStyle(b, h), col = buildingColor(b, style);
+    const style = buildingStyle(b, h), col = hoodWall(b, buildingColor(b, style));
     const [texW, texH] = FACADE_SIZE[style];
     // houses get a pitched roof: a gable over a plain four-cornered house (most of them), a hip roof otherwise
     const pitched = style === 'house' && n >= 4 && n <= 12 && h < 11 && absA < 400;
@@ -1451,7 +1451,7 @@ function* detailSteps(t) {
   }
   if (C.streetTrees) for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e];
-    if (cls < 2 || cls > 6 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL)) || hash2(e, 17) > (C.lively ? 0.8 : 0.5)) continue;
+    if (cls < 2 || cls > 6 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL)) || hash2(e, 17) > (C.lively ? 0.8 : 0.5) * lerp(0.45, 1.2, streetIncome(e))) continue;
     const hw = m.eHW[e];
     for (let s = Math.ceil(m.pc[i] / 15) * 15; s < m.pc[i + 1]; s += 15) {
       if (s < m.nodeHW[m.eA[e]] + 6 || s > m.eLen[e] - m.nodeHW[m.eB[e]] - 6) continue;
@@ -1468,13 +1468,13 @@ function* detailSteps(t) {
   if (quality !== 'low') for (const i of segs) { yield;
     const e = m.pE[i], cls = m.eCls[e];
     if (cls < 5 || cls > 7 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL))) continue;
-    const hw = m.eHW[e], segL = m.pc[i + 1] - m.pc[i] || 1;
+    const hw = m.eHW[e], segL = m.pc[i + 1] - m.pc[i] || 1, leafy = streetIncome(e);
     for (let s = Math.ceil(m.pc[i] / 9) * 9; s < m.pc[i + 1]; s += 9) {
       if (s < m.nodeHW[m.eA[e]] + 7 || s > m.eLen[e] - m.nodeHW[m.eB[e]] - 7) continue;
       const f = (s - m.pc[i]) / segL, nx = m.mx[i] + (m.mx[i + 1] - m.mx[i]) * f, nz = m.mz[i] + (m.mz[i + 1] - m.mz[i]) * f;
       const cx = m.px[i] + (m.px[i + 1] - m.px[i]) * f, cz = m.pz[i] + (m.pz[i + 1] - m.pz[i]) * f;
       for (const side of [-1, 1]) {
-        const k = hash2(e * 13 + Math.round(s), side + 9, 31); if (k > 0.6) continue;
+        const k = hash2(e * 13 + Math.round(s), side + 9, 31); if (k > lerp(0.26, 0.72, leafy)) continue;
         const off = k < 0.18 ? hw + 1.5 : hw + 5.2 + (k - 0.18) * 6, x = cx + nx * off * side, z = cz + nz * off * side;
         if (!offRoad(x, z, 0.9) || buildingAt(x, z, 2.0) >= 0) continue;
         const bi = buildingAt(x + nx * side * 6, z + nz * side * 6, 7);
@@ -1491,7 +1491,7 @@ function* detailSteps(t) {
     if (cls < 4 || cls > 7 || (m.eFlag[e] & (F_BRIDGE | F_TUNNEL))) continue;
     const hw = m.eHW[e], dx = m.px[i + 1] - m.px[i], dz = m.pz[i + 1] - m.pz[i], segL = Math.hypot(dx, dz) || 1, rot = Math.atan2(dx, dz);
     for (const side of [-1, 1]) {
-      const lotL = 12 + hash2(e, side + 3, 21) * 8, phase = hash2(e, side + 5, 22) * lotL, off = hw + 3.15;
+      if (hoodBare(e, side)) continue; const lotL = 12 + hash2(e, side + 3, 21) * 8, phase = hash2(e, side + 5, 22) * lotL, off = hw + 3.15;
       for (let s = Math.ceil(m.pc[i] / 2) * 2 + 1; s < m.pc[i + 1]; s += 2) {
         if (s < m.nodeHW[m.eA[e]] + 6 || s > m.eLen[e] - m.nodeHW[m.eB[e]] - 6) continue;
         const ls = (s + phase) % lotL, lot = Math.floor((s + phase) / lotL);

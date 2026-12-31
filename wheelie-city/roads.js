@@ -108,14 +108,14 @@ function roadDecals(t) {
   for (const i of m.tSeg.get(t.key) || []) {
     const e = m.pE[i], cls = m.eCls[e], R = RC[cls], fl = m.eFlag[e], ln = laneInfo(e); if (!ln || (fl & F_TUNNEL)) continue;
     const s0 = m.pc[i], s1 = m.pc[i + 1], len = s1 - s0; if (len < 0.5) continue;
-    const hw = m.eHW[e], L = m.eLen[e], y = roadY(R.rank) + 0.014, tx = (m.px[i + 1] - m.px[i]) / len, tz = (m.pz[i + 1] - m.pz[i]) / len;
+    const hw = m.eHW[e], L = m.eLen[e], inc = streetIncome(e), y = roadY(R.rank) + 0.014, tx = (m.px[i + 1] - m.px[i]) / len, tz = (m.pz[i + 1] - m.pz[i]) / len;
     const lo = Math.max(s0, m.nodeDeg[m.eA[e]] >= 3 ? m.nodeHW[m.eA[e]] + 2 : 0), hi = Math.min(s1, L - (m.nodeDeg[m.eB[e]] >= 3 ? m.nodeHW[m.eB[e]] + 2 : 0));
     // every so many metres along: fn(distance, random numbers)
     const each = (gap, salt, fn, from = 0) => { for (let s = Math.ceil((lo - from) / gap) * gap + from; s < hi; s += gap) fn(s, (k) => hash2(e * 13 + Math.round(s), k, salt)); };
     const lay = (k, s, o, w, l, dir = 1, turn = 0, up = 0) => { const f = (s - s0) / len, nx = m.mx[i] + (m.mx[i + 1] - m.mx[i]) * f, nz = m.mz[i] + (m.mz[i + 1] - m.mz[i]) * f, c = Math.cos(turn), sn = Math.sin(turn), ax = tx * dir, az = tz * dir; put(k, m.px[i] + (m.px[i + 1] - m.px[i]) * f + nx * o, m.pz[i] + (m.pz[i + 1] - m.pz[i]) * f + nz * o, ax * c - az * sn, ax * sn + az * c, w, l, y + up); };
     const lane = (h) => (Math.floor(h * ln.n) + 0.5 - ln.n / 2) * ln.lw;
-    each(23, 61, (s, h) => { if (h(1) < 0.42) lay(DECAL.tar, s, (h(2) - 0.5) * 2 * Math.max(0.2, hw - 2.2), 2.2 + h(3) * 1.6, 5 + h(4) * 4, h(5) < 0.5 ? 1 : -1, (h(6) - 0.5) * 0.3); });
-    each(41, 90, (s, h) => { const v = h(1); if (v < 0.3) lay(DECAL.patch, s, (h(2) - 0.5) * 2 * Math.max(0.2, hw - 1.6), 1.4 + h(3) * 1.5, 1.2 + h(4) * 3); else if (v < 0.52) lay(DECAL.sealed, s, (h(2) - 0.5) * 2 * Math.max(0.2, hw - 2), 2.6 + h(3), 3 + h(4) * 2.4, h(5) < 0.5 ? 1 : -1); else if (v < 0.6 && !R.hwy) lay(DECAL.pothole, s, (h(2) - 0.5) * 2 * Math.max(0.2, hw - 1.4), 0.55 + h(3) * 0.4, 0.55 + h(4) * 0.5, 1, h(5) * 6); });
+    each(23, 61, (s, h) => { if (h(1) < lerp(0.66, 0.24, inc)) lay(DECAL.tar, s, (h(2) - 0.5) * 2 * Math.max(0.2, hw - 2.2), 2.2 + h(3) * 1.6, 5 + h(4) * 4, h(5) < 0.5 ? 1 : -1, (h(6) - 0.5) * 0.3); });
+    each(41, 90, (s, h) => { const v = h(1) * lerp(0.62, 1.7, inc); if (v < 0.3) lay(DECAL.patch, s, (h(2) - 0.5) * 2 * Math.max(0.2, hw - 1.6), 1.4 + h(3) * 1.5, 1.2 + h(4) * 3); else if (v < 0.52) lay(DECAL.sealed, s, (h(2) - 0.5) * 2 * Math.max(0.2, hw - 2), 2.6 + h(3), 3 + h(4) * 2.4, h(5) < 0.5 ? 1 : -1); else if (v < 0.6 && !R.hwy) lay(DECAL.pothole, s, (h(2) - 0.5) * 2 * Math.max(0.2, hw - 1.4), 0.55 + h(3) * 0.4, 0.55 + h(4) * 0.5, 1, h(5) * 6); });
     if (R.hwy) { each(70, 62, (s, h) => { if (h(1) < 0.4) lay(DECAL.skid, s, lane(h(2)), 1.9, 12 + h(3) * 10); }); continue; }
     each(31, 63, (s, h) => { const v = h(1); if (v < 0.34) lay(h(2) < 0.5 ? DECAL.manhole : DECAL.water, s, lane(h(3)) + (h(4) - 0.5) * 0.5, 0.78, 0.78, 1, h(5) * 6); else if (v < 0.5) lay(DECAL.plate, s, (h(3) - 0.5) * 2 * (hw - 1), 0.6, 0.9); else if (v < 0.58) lay(DECAL.spray, s, (h(3) - 0.5) * 2 * (hw - 1), 1.3, 1.5, h(4) < 0.5 ? 1 : -1); });
     each(59, 91, (s, h) => { if (h(1) < 0.4) lay(DECAL.valves, s, (h(2) < 0.5 ? -1 : 1) * (hw - 1.1 - h(3) * 0.8), 0.9, 0.9, 1, h(4) * 6); });
@@ -124,7 +124,7 @@ function roadDecals(t) {
     each(97, 64, (s, h) => { if (h(1) < 0.4) lay(DECAL.trench, s, 0, 0.9 + h(2) * 0.8, hw * 2 - 0.9, 1, Math.PI / 2); });
     if (R.walk && !(fl & F_BRIDGE)) for (const sd of [-1, 1]) {
       each(47, 65 + sd, (s) => lay(DECAL.grate, s, sd * (hw - 0.27), 0.46, 0.92, 1, 0, 0.018), sd > 0 ? 9 : 31);
-      each(17, 94 + sd, (s, h) => { if (h(1) < 0.36) lay(DECAL.litter, s, sd * (hw - 0.4), 0.62, 0.7 + h(2) * 0.4, h(3) < 0.5 ? 1 : -1, h(4) * 6, 0.02); });
+      each(17, 94 + sd, (s, h) => { if (h(1) < lerp(0.8, 0.04, Math.min(1, inc * 1.15))) lay(DECAL.litter, s, sd * (hw - 0.4), 0.62, 0.7 + h(2) * 0.4, h(3) < 0.5 ? 1 : -1, h(4) * 6, 0.02); });
       each(9, 68 + sd, (s, h) => { if (h(1) < (cityKey === 'van' || cityKey === 'nyc' ? 0.34 : 0.16)) lay(DECAL.leaves, s, sd * (hw - 0.3), 0.7, 2.4 + h(2) * 2, h(3) < 0.5 ? 1 : -1, 0, 0.02); });
     }
     // bike symbols on the quieter two-lane streets

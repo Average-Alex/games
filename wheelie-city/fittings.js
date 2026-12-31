@@ -8,12 +8,17 @@ const FIT_KINDS = { ac: 90, ac_rust: 90, duct: 110, duct_turn: 110, fan: 60, pip
 const FIT_Q = { low: 0, med: 0.6, high: 1, ultra: 1.5 }, FIT_MAX = { med: 260, high: 900, ultra: 1600 };
 function fitLoad() {
   if (FITS.on || !facOn()) return; FITS.on = true;
-  for (const k of Object.keys(FIT_KINDS)) if (!PARASOLS[k]) propFetch(FIT_FROM[k] || k, FIT_FROM[k] ? 'props' : STREET_KINDS[k] ? 'street' : 'fittings', true).then((P) => { if (P) { FITS.got[k] = P; FITS.dirty = true; } }).catch(() => {});
+  for (const k of Object.keys(FIT_KINDS)) if (!PARASOLS[k] && !ROUGH_KINDS[k]) propFetch(FIT_FROM[k] || k, FIT_FROM[k] ? 'props' : STREET_KINDS[k] ? 'street' : 'fittings', true).then((P) => { if (P) { FITS.got[k] = P; FITS.dirty = true; } }).catch(() => {});
   new THREE.TextureLoader().load('wheelie-city/assets/fittings/graffiti.webp?v=1', (t) => { t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; fitTagMat().map = t; FITS.tag.visible = true; FITS.tag.needsUpdate = true; });
 }
 function fitTagMat() { if (!FITS.tag) { FITS.tag = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.9 }); FITS.tag.visible = false; } return FITS.tag; }
 // I: the building (see buildParts in modular.js); out: the tile's list; tags: a GeoBuf for graffiti
 const _fitW = new THREE.Color();
+// a piece of graffiti w metres wide, its middle s along the wall
+function fitTag(tags, P, s, w, y, h1, h2, nx, nz, sgn, tall = 0.72) {
+  const hh = w * tall, u = h1 < 0.5 ? 0 : 0.5, [ax, az] = P(s - w / 2, 0.045), [bx, bz] = P(s + w / 2, 0.045), fl = sgn > 0;
+  _fitW.setScalar(0.75 + 0.25 * h2); tags.wall(ax, az, bx, bz, y, y + hh, nx, nz, _fitW, fl ? u + 0.5 : u, fl ? u : u + 0.5, 0, 1);
+}
 function fitBuilding(out, tags, I) {
   if (I.lift || I.dome) return; let { xs, zs, h } = I; h = I.h0 ?? h; const { b, n, sgn, style, shop, col, runs, base, fronts, area } = I, F = FAC[style], H = (...k) => hash2(b, ...k), put = (k, x, y, z, yaw, s = 1, c = null) => out.push([k, x, y, z, yaw, s, c]);
   let poor = -1; const worn = () => (poor < 0 ? (poor = [0.62, 0.22, 0.07, 0.02][clamp(Math.round(homeWealth(b)), 0, 3)]) : poor), masonry = style === 'brick' || style === 'stone' || style === 'brickt', homes = masonry || style === 'mid' || (style === 'tower' && h < 60);
@@ -30,13 +35,16 @@ function fitBuilding(out, tags, I) {
     if (I.obs) { if (front && shop && style !== 'house') streetFront(put, I.obs, H, P, k, L, yaw, worn()); else if (!front) streetBack(put, I.obs, H, P, k, L, yaw, worn(), style === 'house', mx, mz, nx, nz); }
     // the front door, where the wall has its way in
     if (!shop && masonry && L > 5 && base < 0.5) { const nb = Math.max(1, Math.floor(runs.len[k] / F.bay + 0.5)), s = (Math.floor(nb * 0.5) + 0.5) * bw - at; if (s > 1.2 && s < L - 1.2) { const [x, z] = P(s, 0.1); put('door', x, 0, z, yaw, 1); } }
+    // (where it's poor, what's written on the walls isn't only round the back, and some of the shops have closed for good)
+    const bad = front && !I.pitched ? hoodBad(incomeAt(mx, mz)) : 0;
+    if (bad > 0 && shop && h > 5) for (let s = 0.7; s + 2.9 < L; s += 2.95) if (H(k, Math.floor(s / 5.9), 351) < bad * 0.3) { const [x, z] = P(s + 1.48, 0.3); put(H(k, Math.floor(s / 5.9), 352) < 0.55 !== Math.round(s / 2.95) % 2 > 0 ? 'shutter_tag' : 'shutter', x, 0, z, yaw, [2.62, 1.34, 1]); }
+    if (bad > 0 && !shop && h > 5 && style !== 'house') for (let s = 1.8 + H(k, 353) * 3, i = 0; s < L - 2 && i < 5; s += 6.5, i++) if (H(k, i, 354) < bad * 0.4) fitTag(tags, P, s, 1.1 + H(k, i, 355) * 0.7, 0.1 + H(k, i, 356) * 0.12, H(k, i, 357), H(k, i, 358), nx, nz, sgn, 0.5);          // (below the windows)
     if (front || I.pitched) continue;
     // the back: shutters, boxes, pipes, and what the neighbourhood has written on it
     let s = 1.2 + H(k, 321) * 1.6; if (shop) while (s < L - 1.6) { const r = H(k, Math.floor(s * 10), 322); if (r < 0.34) { const [x, z] = P(s, 0.16); put(H(k, Math.floor(s), 5) < worn() * 1.4 ? 'shutter_tag' : 'shutter', x, 0, z, yaw); s += 3; } else if (r < 0.52 && s < L - 2.4) { const [x, z] = P(s + 0.6, 0.16); put(H(k, Math.floor(s), 6) < worn() * 1.4 ? 'win_shutter_tag' : 'win_shutter', x, 0.9, z, yaw); s += 4; } else if (r < 0.62) { const [x, z] = P(s, 0.22); put('utility', x, 0, z, yaw); s += 2; } else if (r < 0.75) { const [x, z] = P(s, 0.2); put('power', x, 1.3, z, yaw); s += 1.6; } else s += 1.9; }
     if (h > 5 && h < 22 && style !== 'house') { const [x, z] = P(H(k, 331) < 0.5 ? 0.35 : L - 0.35, 0.1); for (let y = 0.1; y < h - 1; y += 1) put('downpipe', x, y, z, yaw); }
     for (let s1 = 1.8 + H(k, 341) * 2, i = 0; s1 < L - 2 && i < 8; s1 += 4.4, i++) if (H(k, i, 342) < worn()) {
-      const w = 1.5 + H(k, i, 343) * 1.6, hh = w * (0.62 + 0.25 * H(k, i, 344)), y = 0.35 + H(k, i, 345) * 0.8, u = H(k, i, 346) < 0.5 ? 0 : 0.5, [ax, az] = P(s1 - w / 2, 0.045), [bx, bz] = P(s1 + w / 2, 0.045), fl = sgn > 0;
-      _fitW.setScalar(0.75 + 0.25 * H(k, i, 347)); tags.wall(ax, az, bx, bz, y, y + hh, nx, nz, _fitW, fl ? u + 0.5 : u, fl ? u : u + 0.5, 0, 1);
+      fitTag(tags, P, s1, 1.5 + H(k, i, 343) * 1.6, 0.35 + H(k, i, 345) * 0.8, H(k, i, 346), H(k, i, 347), nx, nz, sgn, 0.62 + 0.25 * H(k, i, 344));
     }
   }
 }
@@ -60,7 +68,7 @@ function fitFrame() {
       const f = L[i], s = f[5], a = Array.isArray(s), sx = a ? s[0] : s, sy = a ? s[1] : s, sz = a ? s[2] : s, c = Math.cos(f[4]), w = Math.sin(f[4]), o = i * 16, y = f[2] + (f.g ?? (f.g = GH(f[1], f[3])));
       M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -w * sx; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = sy; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = w * sz; M[o + 9] = 0; M[o + 10] = c * sz; M[o + 11] = 0; M[o + 12] = f[1]; M[o + 13] = y; M[o + 14] = f[3]; M[o + 15] = 1;
       const r = bh * Math.max(sx, sy, sz); X[i * 4] = f[1]; X[i * 4 + 1] = y + by * sy; X[i * 4 + 2] = f[3]; X[i * 4 + 3] = r; if (r > 0.9) S.big = true;
-      if (k === 'crown' || k === 'coping') { C[i * 3] = f[6].r * 9 + 0.6; C[i * 3 + 1] = f[6].g * 9 + 0.6; C[i * 3 + 2] = f[6].b * 9 + 0.6; } else C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = k === 'door' ? 1.6 : k === 'downpipe' ? 4 : 1;
+      if (k === 'crown' || k === 'coping') { C[i * 3] = f[6].r * 9 + 0.6; C[i * 3 + 1] = f[6].g * 9 + 0.6; C[i * 3 + 2] = f[6].b * 9 + 0.6; } else if (f[6]) { C[i * 3] = f[6].r; C[i * 3 + 1] = f[6].g; C[i * 3 + 2] = f[6].b; } else C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = k === 'door' ? 1.6 : k === 'downpipe' ? 4 : 1;
     }
     // in the wide layer of the shadows (lighting.js), what's big enough to show there
     if (sunFar.castShadow) { const m = fitMesh(k, 4, S.big ? n : 0); if (m) { let j = 0; for (let i = 0; i < n; i++) if (X[i * 4 + 3] > 0.9) fitPut(m, j++, S, i); fitDone(m, j); } }

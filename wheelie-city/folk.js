@@ -4,17 +4,17 @@
 'use strict';
 
 const FOLK = { ok: false, dir: 'wheelie-city/assets/people/rb/', who: {}, order: [], clips: {}, used: {}, look: null, moves: null };
-const FOLK_OLD = new Set(['m004', 'm009', 'f015']), FOLK_LEAD = ['m014', 'f001', 'm019', 'f005', 'm007', 'f014', 'm006', 'f018', 'm027', 'f022', 'm011', 'f006', 'm024', 'f019', 'cm001', 'cf001'];
-const FOLK_COPS = ['m171', 'f170', 'm176'], FOLK_PLAIN = new Set(['f202', 'm102', 'm107', 'm008', 'm016', 'f014', 'f015', 'm004', 'm022', 'm023']);     // (their clothes stay as they are)
+const FOLK_OLD = new Set(['m004', 'm009', 'f015', 'm010', 'm012', 'm106']), FOLK_LEAD = ['m014', 'f001', 'm019', 'f005', 'm007', 'f014', 'm006', 'f018', 'm027', 'f022', 'm011', 'f006', 'm024', 'f019', 'cm001', 'cf001'];
+const FOLK_COPS = ['m171', 'f170', 'm176'], FOLK_PLAIN = new Set(['f202', 'm102', 'm107', 'm008', 'm016', 'f014', 'f015', 'm004', 'm022', 'm023', 'f152', 'm152', 'm108', 'f101', 'm204', 'f201', 'm300']);     // (their clothes stay as they are)
 const FOLK_BARE = new Set(['f002', 'f011', 'f018', 'f022']);          // (bare legs or tights: only the top changes colour)
-const FOLK_TOPS = ['#2f3e58', '#7a2a30', '#d8d4ca', '#2b2c30', '#4a5a3c', '#a8803c', '#5a4668', '#3a6a74', '#9a5434', '#80868c', '#b87888', '#c8c4bc', '#3c5a80', '#6c4a34', '#8a9a88'];
-const FOLK_LEGS = ['#28344c', '#34445c', '#3c3c40', '#1e2024', '#5c4e40', '#7c7668', '#566474', '#a89c84'], FOLK_SHOES = ['#d8d8d4', '#24242a', '#5c4028', '#34343a', '#8a8a8a'];
-const FOLK_HAIR = ['#1c1410', '#2c1e16', '#4a3220', '#6c4a2c', '#8a6a40'];
+const FOLK_TOPS = ['#2f3e58', '#7a2a30', '#d8d4ca', '#2b2c30', '#4a5a3c', '#a8803c', '#5a4668', '#3a6a74', '#9a5434', '#80868c', '#b87888', '#c8c4bc', '#3c5a80', '#6c4a34', '#8a9a88', '#c4552d', '#e0b23c', '#2f7d5b', '#7b3f8c', '#d86a7a', '#f1efe8', '#1d5fa8', '#5a1f2c'];
+const FOLK_LEGS = ['#28344c', '#34445c', '#3c3c40', '#1e2024', '#5c4e40', '#7c7668', '#566474', '#a89c84', '#6a2f34', '#2f4a3c', '#8a8f96', '#c9bfa8'], FOLK_SHOES = ['#d8d8d4', '#24242a', '#5c4028', '#34343a', '#8a8a8a'];
+const FOLK_HAIR = ['#1c1410', '#2c1e16', '#4a3220', '#6c4a2c', '#8a6a40', '#0f0d0c', '#5a2a1c', '#b08a54', '#7f7f80'];
 // how many different people each setting loads
 const folkCount = () => ({ low: 12, med: 20, high: 32, ultra: 99 }[quality] || 32);
 
 async function folkFile(name) {
-  const r = await fetch(FOLK.dir + name + (name === 'moves.bin' ? '?v=2' : '?v=1')); if (!r.ok) throw new Error(name + ' ' + r.status);
+  const r = await fetch(FOLK.dir + name + (name === 'moves.bin' ? '?v=3' : '?v=1')); if (!r.ok) throw new Error(name + ' ' + r.status);
   let ab = await r.arrayBuffer(); const u = new Uint8Array(ab);
   if (u[0] === 0x1f && u[1] === 0x8b) ab = await new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const n = new DataView(ab).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))), T = { Int16Array, Int8Array, Uint16Array, Uint8Array, Float32Array }, D = {};
@@ -190,11 +190,11 @@ function folkAlive(m, d) {
   if (dist > 25 && !F.near) return;
   const B = F.bones, A = folkAxes(F), R = F.W.H.bones;
   // blink every few seconds
-  F.blink -= d; if (F.blink < 0) F.blink = 1.6 + Math.random() * 4.5; const down = F.cur === 'Death01' ? 1 : F.blink < 0.16 ? Math.sin(F.blink / 0.16 * Math.PI) : 0;
+  F.blink -= d; if (F.blink < 0) F.blink = 1.6 + Math.random() * 4.5; const down = F.cur === 'Death01' || F.asleep ? 1 : F.blink < 0.16 ? Math.sin(F.blink / 0.16 * Math.PI) : 0;
   for (const s of [0, 1]) { const b = B[9 + s], r = R[9 + s]; b.position.set(r[0] + A.lid[s].x * down, r[1] + A.lid[s].y * down, r[2] + A.lid[s].z * down); }
   // look at you if you're close and in front; otherwise about
   let want = Math.sin(F.t * 0.43 + F.seed * 9) * Math.sin(F.t * 0.17) * 0.25, pitch = 0;
-  if (!F.near && F.cur !== 'Death01' && dist < 9) { const P = FOOT.on ? FOOT : S, tx = P.x - e[12], tz = P.z - e[14], a = wrapPi(Math.atan2(tx, tz) - Math.atan2(e[8], e[10])); if (Math.abs(a) < 1.5 && Math.hypot(tx, tz) > 0.5) want = clamp(a, -1.15, 1.15); }
+  if (F.asleep) want = 0; else if (!F.near && F.cur !== 'Death01' && dist < 9) { const P = FOOT.on ? FOOT : S, tx = P.x - e[12], tz = P.z - e[14], a = wrapPi(Math.atan2(tx, tz) - Math.atan2(e[8], e[10])); if (Math.abs(a) < 1.5 && Math.hypot(tx, tz) > 0.5) want = clamp(a, -1.15, 1.15); }
   F.gaze += (want - F.gaze) * Math.min(1, d * 4); const calm = !F.cur || /Idle|Walk|Talk|Phone|Listen|Sit|Wait|Drink|Bag|Umbrella/.test(F.cur) ? 1 : 0.3; void pitch;
   B[5].quaternion.premultiply(_fq.setFromAxisAngle(A.neckUp, F.gaze * 0.62 * calm));
   for (const i of [7, 8]) { const r = R[i]; B[i].quaternion.set(r[3], r[4], r[5], r[6]).premultiply(_fq.setFromAxisAngle(A.headUp, clamp(want - F.gaze * 0.62, -0.42, 0.42))); }
@@ -213,15 +213,18 @@ function folkPed(r, opts = {}) {
   FOLK.used[id] = again + 1;
   // the same person met twice wears something else
   if (!FOLK_PLAIN.has(id) && W.role !== 'cop') { if (r() < (again ? 1 : 0.45)) paint.top = pick(r, FOLK_TOPS); if (!FOLK_BARE.has(id) && r() < (again ? 0.8 : 0.3)) paint.legs = pick(r, FOLK_LEGS); if (r() < 0.3) paint.shoes = pick(r, FOLK_SHOES); if (again && !FOLK_OLD.has(id)) paint.hair = pick(r, FOLK_HAIR); }
+  // and has a skin tone of their own: from the one in the picture, some way lighter or darker
+  if (W.role !== 'cop') { const s = (FOLK.look[id] || { skin: [150, 110, 85] }).skin, l = (s[0] + s[1] + s[2]) / 3, to = clamp(l + (r() - 0.5) * (again ? 120 : 46), 48, 168), k = Math.pow(to / l, 2.2); if (Math.abs(to - l) > 6) paint.skin = [Math.pow(k, 0.86), k, Math.pow(k, 1.1)]; }
+  Object.assign(paint, opts.paint);
   // slim, average or heavy
   if (W.role !== 'kid') { const b = r(); paint.build = b < 0.3 ? -0.012 + r() * 0.012 : b < 0.68 ? r() * 0.02 : 0.025 + r() * 0.045; }
-  const m = folkMake([[W, 'all', paint]], { seed: r() }), age = W.role === 'kid' ? 'kid' : FOLK_OLD.has(id) ? 'old' : 'adult', size = age === 'kid' ? 0.8 + r() * 0.2 : 0.95 + (r() + r()) * 0.045;
+  const m = folkMake([[W, 'all', paint]], { seed: r() }), age = W.role === 'kid' ? 'kid' : FOLK_OLD.has(id) ? 'old' : 'adult', size = age === 'kid' ? 0.8 + r() * 0.2 : 0.925 + (r() + r()) * 0.068;
   return Object.assign(m, { age, kid: age === 'kid', size, stride: size * W.hip / 0.9, build: 0 });
 }
 // a slot in the crowd is free again: someone you haven't seen yet, if there is anybody
 function folkSwap(p) {
-  const m = p.model; if (!m || !m.folk || m.kid) return; const id = m.folk.W.H.id; if ((FOLK.used[id] || 0) < 2) return;
-  const n = folkChoose(Math.random, ['street', 'office', 'worker']); if (!n || FOLK.used[n]) return;
+  const m = p.model; if (!m || !m.folk || m.kid || p.mine) return; const id = m.folk.W.H.id, twice = (FOLK.used[id] || 0) > 1, want = hoodRole(), wrong = m.folk.W.role !== want && Math.random() < 0.35; if (!twice && !wrong) return;
+  const n = folkChoose(Math.random, wrong ? [want] : ['street', 'office', 'worker']); if (!n || (FOLK.used[n] || 0) > (wrong ? 1 : 0)) return;
   FOLK.used[id]--; m.mixer.stopAllAction(); folkDrop(m); p.body.remove(m.root); p.model = folkPed(Math.random, { id: n }); p.body.add(p.model.root); p.g.scale.setScalar(p.model.size); p.arms = null;
 }
 function folkDrop(m) { const F = m.folk; if (!F) return; for (const q of F.meshes) q.material.dispose(); if (F.meshes[0].skeleton.boneTexture) F.meshes[0].skeleton.dispose(); }
@@ -253,10 +256,12 @@ function folkGrip(m) { const F = m.folk; if (!F) return; for (const [n, x] of Ob
 
 async function loadFolk() {
   if (typeof DecompressionStream === 'undefined' || typeof createImageBitmap === 'undefined') throw new Error('this browser is too old for the new people');
-  const [mv, look] = await Promise.all([folkFile('moves.bin'), fetch(FOLK.dir + 'look.json?v=1').then((r) => r.json())]);
+  const [mv, look] = await Promise.all([folkFile('moves.bin'), fetch(FOLK.dir + 'look.json?v=2').then((r) => r.json())]);
   FOLK.moves = { H: mv[0], D: mv[1] }; FOLK.look = look; mv[0].clips.forEach((c, i) => { c.key = 'c' + i; });
   for (const [id, sex, role] of mv[0].who) { FOLK.who[id] = { id, sex, role, loaded: false }; FOLK.order.push(id); } FOLK.bald = FOLK.order[FOLK.order.length - 1];
-  const crowd = [...FOLK_LEAD, ...FOLK.order.filter((id) => !FOLK_LEAD.includes(id) && !FOLK_COPS.includes(id))].slice(0, folkCount()), first = [...new Set([...crowd.slice(0, quality === 'low' ? 10 : 16), 'cm001', 'cf001', ...FOLK_COPS, ...folkLookParts(LOOK)])];
+  // (the first sixteen always; who else is about is different every time)
+  const rest = FOLK.order.filter((id) => !FOLK_LEAD.includes(id) && !FOLK_COPS.includes(id)); for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+  const crowd = [...FOLK_LEAD, ...rest].slice(0, folkCount()), first = [...new Set([...crowd.slice(0, quality === 'low' ? 10 : 16), 'cm001', 'cf001', ...FOLK_COPS, ...folkLookParts(LOOK)])];
   await Promise.all(first.map(folkLoad)); FOLK.ok = true;
   // the rest arrive while you play, and join the crowd as places come free
   (async () => { for (const id of crowd) if (!FOLK.who[id].loaded) { await folkLoad(id).catch(() => {}); await new Promise((r) => setTimeout(r, 120)); } FOLK.all = true; })();

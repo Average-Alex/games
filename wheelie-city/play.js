@@ -993,7 +993,7 @@ function updateUnits(d) {
     unitBody(u, d);
     u.body.position.y = u.hv.p; u.body.rotation.z = Math.sin(simTime * 18) * u.rock; u.body.rotation.x = Math.sin(simTime * 13) * u.rock * 0.5 - u.dv.p; if (u.kind === 'moto') copMotoFrame(u, d);
   }
-  if (cars < C.traffic * (quality === 'low' ? 0.7 : quality === 'ultra' ? 1.4 : 1) && Math.random() < d * 3) { const u = units.find((x) => !x.on && x.kind === 'car' && !x.own); if (u) activate(u, false); }
+  if (cars < C.traffic * (quality === 'low' ? 0.7 : quality === 'ultra' ? 1.4 : 1) && Math.random() < d * 3) { const u = hoodTraffic(); if (u) activate(u, false); }
   if (heli.on) copHeliFly(d);          // (copheli.js)
 }
 function busted() {

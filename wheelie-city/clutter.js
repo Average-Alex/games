@@ -118,6 +118,7 @@ function dressStreets(t, segs, out, put, clear, obs, kit, g, disp) {
     }
   }
   livelyStreets(t, segs, put, clear, claim, obs, kit, g, disp);          // (lively.js)
+  roughStreets(t, segs, out, claim, obs);          // (hood.js)
   // earth round the trees that grow out of the pavement, in a steel edge
   if (typeof onRoadway === 'function') for (const o of obs.slice()) {
     if (o[3] !== 'Hit a tree' || o.length !== 4) continue; const q = roadQuery(o[0], o[1], 9); if (q.e < 0 || q.in || !RC[m.eCls[q.e]].walk || q.d < q.hw + 0.75 || q.d > q.hw + 2.1) continue;

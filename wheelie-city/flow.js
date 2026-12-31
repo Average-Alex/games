@@ -66,7 +66,7 @@ function mateFollow(p, d = 0) {
 }
 function maybeMate(p) {
   if (p.kid || p.child || RC[MAP.eCls[p.e]].path || Math.random() > 0.34) return;
-  const q = peds.find((o) => !o.on && !o.kid); if (!q || q.model && q.model.age === 'old') return;
+  const F = peds.filter((o) => !o.on && !o.kid && !o.mine), q = F[Math.floor(Math.random() * F.length)]; if (!q || q.model && q.model.age === 'old') return;
   Object.assign(q, { on: true, kid: false, hp: 100, bleedT: 0, hits: 0, knock: null, dead: false, flee: null, robbed: false, stagger: 0, watch: null, busy: '', dance: false, pose: 'text', mate: p, e: p.e, s: p.s }); p.busy = ''; q.chat = p.chat = null; q.seat = null; if (q.model && q.model.folk) { carryPick(q); if (/text|call/.test(q.has || '')) q.has = q.model.folk.hold = null; }
   if (typeof rollTemper === 'function') rollTemper(q); mateFollow(q); pedPlace(q); q.g.visible = true; q.g.position.set(q.x, CURB, q.z); q.g.rotation.set(0, q.yaw, 0);
 }

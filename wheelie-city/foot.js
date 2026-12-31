@@ -462,7 +462,7 @@ const shopInFront = () => { const b = buildingInFront(); return b && b.type === 
 function interact() {
   if (FOOT.store) { roomInteract(); return; }
   const p = nearestPedInFront(2.2);
-  if (p) { robPerson(p); return; }
+  if (p) { if (p.rough) roughGive(p); else robPerson(p); return; }
   const b = buildingInFront();
   if (b) { if (b.type === 'shops') shopDirectory(b); else openFacadeDoor(b); return; }
   popup('Nothing here');
@@ -702,7 +702,7 @@ function roomInteract() {
   if (s) { s.act(s); return; }
   // inside, holding someone up is a choice: only with a weapon out (walking in is just walking in)
   const p = roomMark();
-  if (p) { robPerson(p); return; }
+  if (p) { if (p.rough) roughGive(p); else robPerson(p); return; }
   const l = nearLoot();
   if (l) {
     if (!takeItem(l.name, l.value)) return;
@@ -939,7 +939,7 @@ function footFrame(dt = 1 / 60) {
     if (lift && lift.d < bikeD) kb = ['F', `Ride with ${lift.p.meta.n}`, V(lift.p.car.x, lift.p.car.g.position.y + 2.3, lift.p.car.z)];
     else if (bikeD < 2.6) kb = ['F', 'Ride', V(FOOT.park.x, 1.6, FOOT.park.z)];
     else if (ride) kb = ['F', `Take the ${BIKES[ride.key].name}`, V(ride.x, 1.5, ride.z)];
-    else if (p) kb = ['E', p.net ? `Rob ${p.net.meta.n}` : 'Rob', V(p.x, (p.g.position.y || 0) + 2.15, p.z)];
+    else if (p) kb = p.rough ? ['E', p.model.folk.asleep ? 'Asleep' : p.gave ? 'Helped' : 'Give $5', V(p.x, (p.g.position.y || 0) + (p.rough.kind === 'stand' ? 2.15 : 1.3), p.z)] : ['E', p.net ? `Rob ${p.net.meta.n}` : 'Rob', V(p.x, (p.g.position.y || 0) + 2.15, p.z)];
     else if (car) kb = ['F', typeof carPrompt === 'function' ? carPrompt(car) : car.parked ? 'Get in' : car.kind === 'cop' ? 'Steal the police car' : 'Hijack', V(car.x, 2.3, car.z)];
     else if (b) kb = ['E', b.type === 'myhome' ? 'Go home' : b.type === 'home' ? `Break into the ${b.name.toLowerCase()}` : b.type === 'shops' ? `${b.shops.length} shops: pick one` : `Enter ${b.name}`, V(FOOT.x + fx * 1.0, FOOT.y + 1.9, FOOT.z + fz * 1.0)];
   }

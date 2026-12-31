@@ -1,8 +1,7 @@
 'use strict';
 // Homes, by how well off the family is. How rich a household is comes from real things: the size of the house (its
-// OpenStreetMap footprint and height) and the neighbourhood it's in (Shaughnessy, Beverly Hills, Coral Gables, the
-// Upper East Side, the Scotch 80s are rich; the Downtown Eastside, Skid Row, Overtown, Mott Haven are poor), with a
-// little luck either way. Four kinds of home:
+// OpenStreetMap footprint and height) and what households earn just there (income.js: census figures), with a little luck
+// either way. Four kinds of home:
 //   0 struggling: a small, dim, cluttered room; an old TV, a jar of cash
 //   1 ordinary:   the standard family home (foot.js buildHomeRoom)
 //   2 well off:   bigger and brighter, a big TV, art, a kitchen island, a wine fridge, jewellery, a watch, a safe
@@ -10,20 +9,6 @@
 //                 a bar, a vault to drill, staff, and an armed security guard (and an alarm that goes off)
 // Every home's style (colours, floor, furniture, where things are) comes from the house's own seed, so no two match.
 
-const RICH_AREAS = {
-  van: /West Vancouver|Shaughnessy|Point Grey|Kerrisdale|Dunbar|British Properties|Southlands|Arbutus Ridge|Quilchena|Kitsilano Point|Altamont|Caulfeild|Dundarave|Ambleside|Hollyburn|Kerrisdale/i,
-  la: /Beverly Hills|Bel[ -]Air|Holmby|Hancock Park|Brentwood|Pacific Palisades|Hollywood Hills|Los Feliz|Trousdale|Beverly Crest|Benedict Canyon|Bird Streets|Laurel Canyon|Windsor Square|Carthay|Cheviot Hills|Santa Monica Canyon/i,
-  vegas: /Scotch 80|Rancho Circle|Country Club|Spanish Hills|Ridges|Summerlin|Southern Highlands|Rancho Bel Air|Tournament Hills|Paradise Palms/i,
-  miami: /Coral Gables|Key Biscayne|Star Island|Fisher Island|Coconut Grove|Brickell Key|Bay Point|Morningside|Palm Island|Hibiscus Island|Venetian|Sunset Islands|La Gorce|Bay Harbor/i,
-  nyc: /Upper East Side|Tribeca|Lenox Hill|Carnegie Hill|SoHo|Greenwich Village|West Village|Brooklyn Heights|Sutton Place|Gramercy|Central Park West|Upper West Side|Murray Hill|Chelsea|Battery Park City|DUMBO/i,
-};
-const POOR_AREAS = {
-  van: /Downtown Eastside|Strathcona|Oppenheimer|Whalley|Victoria-Fraserview|Renfrew|Collingwood|Grandview/i,
-  la: /Skid Row|Westlake|Pico-Union|Boyle Heights|South Los Angeles|Watts|Central-Alameda|MacArthur Park|Historic South Central|Vermont Square|Koreatown/i,
-  vegas: /Naked City|East Las Vegas|Downtown|Huntridge|Sunrise Manor|North Las Vegas/i,
-  miami: /Overtown|Little Haiti|Liberty City|Allapattah|Little Havana|Wynwood|Model City|Edison/i,
-  nyc: /Mott Haven|Hunts Point|Brownsville|East New York|Port Morris|Melrose|Highbridge|Bushwick|East Harlem/i,
-};
 const WEALTH_NAME = ['struggling', 'ordinary', 'well-off', 'wealthy'];
 
 // 0..3 for a building on the map
@@ -31,13 +16,11 @@ function homeWealth(bi) {
   const m = MAP; if (!m || bi < 0 || bi >= m.bH.length) return 1;
   const bb = bi * 4, area = (m.bBox[bb + 2] - m.bBox[bb]) * (m.bBox[bb + 3] - m.bBox[bb + 1]), h = m.bH[bi];
   const cx = (m.bBox[bb] + m.bBox[bb + 2]) / 2, cz = (m.bBox[bb + 1] + m.bBox[bb + 3]) / 2;
-  const where = `${placeAt(cx, cz)} ${muniAt(cx, cz)}`, key = MAP.key;
   // (area is the footprint's bounding box, m²: a typical house is 100-250, a mansion 700+)
   let s = 1;
   if (m.bKind[bi] === 1) { if (area > 900) s += 1.6; else if (area > 380) s += 0.9; else if (area < 110) s -= 0.8; }
   if (h > 10 && m.bKind[bi] === 1) s += 0.4;
-  if (RICH_AREAS[key] && RICH_AREAS[key].test(where)) s += 1.1;
-  if (POOR_AREAS[key] && POOR_AREAS[key].test(where)) s -= 1.2;
+  s += (incomeAt(cx, cz) - 0.5) * 2.5;
   s += (mulberry(bi * 71 + 5)() - 0.5) * 0.9;                     // some families are better off than their street
   return clamp(Math.round(s), 0, 3);
 }

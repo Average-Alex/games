@@ -313,9 +313,11 @@ const COP_SHIRT = [0.012, 0.018, 0.045, 0];
 // a car standing at the curb (map.js): what it is, and where, once and for all
 function parkedLook(x, z, yaw, h1, h2, before) {
   let i = Math.floor(h1 * PARKED_MIX.length), model = PARKED_MIX[i]; if (model === before) model = PARKED_MIX[(i + 1) % PARKED_MIX.length];
+  const inc = incomeAt(x, z); model = hoodCar(inc, (h1 * 7.31 + h2 * 3.7) % 1, model); if (model === before) model = PARKED_MIX[(i + 1) % PARKED_MIX.length];
   if (C.taxi && h2 > 0.93) model = 'taxi';
   const look = carLook(model, carColour(model, (h2 * 13.7) % 1, (h2 * 57.3) % 1), { seed: (h1 * 91.7 + h2 * 7.1) % 1, vary: 1 });
-  if (look.seed > 0.9) look.dmg[Math.floor(h2 * 40) % 4] = 0.12 + 0.3 * h1;          // (somebody's been careless)
+  if (inc < 0.45) look.a[3] = Math.min(1, look.a[3] + hoodBad(inc) * 0.4 * h1);
+  if (look.seed > 0.9 - 0.3 * hoodBad(inc)) look.dmg[Math.floor(h2 * 40) % 4] = 0.12 + 0.3 * h1;          // (somebody's been careless)
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw).premultiply(groundTilt(x, z)), m = new THREE.Matrix4().compose(new THREE.Vector3(x, roadY(3) + GH(x, z), z), q, new THREE.Vector3(1, 1, 1));
   return { look, m, type: CAR_MODELS[model] };
 }

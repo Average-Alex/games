@@ -42,7 +42,7 @@ Car model credits (also on the start screen). Both are [CC BY 4.0](https://creat
 - The trucks and buses: [Generic civil service vehicles pack](https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465) by comrade1280.
 
 **Stage 5, people** (`folk.js`, plus `people.js`, `life.js`, `wardrobe.js`, `footcops.js`, `foot.js` and `play.js`)
-- 44 realistic people with skeletons (`FOLK`): pedestrians, office and shop workers, police, children, and you. They have their own faces, hair and clothes, and most outfits are recoloured (`folkMat`), so a crowd repeats less.
+- 61 realistic people with skeletons (`FOLK`): pedestrians, office, shop, building and hospital workers, police, children, and you. They have their own faces, hair and clothes; outfits and hair are recoloured, and skin tones and heights vary (`folkMat`), so a crowd repeats less. Which of them you load changes from one session to the next, and who you meet suits the area (`hoodRole`).
 - Motion capture for standing, walking, running, talking, phoning, texting, dancing and cheering. `folkAlive` adds blinking, eyes and heads that follow you, and moving jaws.
 - Limp bodies in crashes and when somebody is knocked down: `ragStart`, `ragStep`, `ragEnd`. Looks only; where a body ends up is still decided by the crash code.
 - **Hands and habits** (`carry.js`): coffees, shopping bags, phones (texting, calling, filming a crash) and umbrellas when it rains. The arm that holds something takes its pose from a recorded movement while the rest of the body walks. People standing about wait, fidget, sip and check their phones, changing every few seconds; friends stop and talk face to face; some sit on benches. Everyone walks at the speed their own walk was recorded at.
@@ -408,6 +408,12 @@ Speed (`depth.js`, `perf.js`, `fittings.js`, `windows.js`, `transit.js`): the sa
 **Los Angeles streets (`lively.js`)**: cafés with parasols, food trucks, ice cream and coffee carts, dancers with a crowd, joggers, banners on the lamp posts and stars in the pavement of Hollywood Boulevard; more people, traffic and parked cars. Any city gets the same with `lively: 1.55` in its entry in `core.js`. The trucks, carts, furniture and boombox are models the game already had; the parasols, awnings, signs and banners are drawn in code.
 
 - **Cafés and music:** regulars fill the café chairs from the start (`cafeFolk`). The dancers' boomboxes play three tunes made by the browser itself, no recordings (`boombox.js`): they fade with distance, are muffled indoors, and stop if you knock the box over.
+
+**Rich and poor areas (`income.js`, `hood.js`)**: every part of each city has an income, from 0 to 1 (`incomeAt`). For the US cities it is median household income by census tract; Vancouver's figures are rough ones by neighbourhood. It decides how worn the buildings and roads are, litter, graffiti and shut shops, bare yards and wire fences or hedges, trees and planters, which cars are parked and driving, and who is on the pavement.
+
+- **Living on the street:** where it's poorest there are tents, tarps, bedrolls and trolleys along the pavement, and people sitting, sleeping or standing by them (`roughStreets`, `roughFolk`; Medium and up). They get out of your way, and on foot you can give them $5 (E).
+- To rebuild the incomes: `python -I tools/build_income.py <folder>`; the top of the file says which Census files it needs. `FIX` holds the places where the figures mislead (student halls, Times Square).
+- Source: US Census Bureau, American Community Survey 2018-2022, table B19013, and 2022 tract boundaries (public domain). This game is not endorsed or certified by the Census Bureau.
 
 **Sparing the processor (`perf.js`)**: a frame limit (60 unless you choose 120 or none; 30 in menus, on the map and in another window), and people out of view, bones and cars that haven't changed are not worked out or sent to the graphics card again.
 

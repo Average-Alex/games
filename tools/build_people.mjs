@@ -129,7 +129,32 @@ const G = 1.3, MOVES = {
   Walk_Fast_Loop: [['walk_fast_01', 0, 30, 1.8], ['walk_fast_02', 0, 30, 1.8]],
   Drink_Loop: [['drink_idle', 14, 12], ['drink_drinking', 14, 12]], Bag_Loop: [[['hold_bag_idle', 'hold_bag_idle_01'], 12, 12]], Umbrella_Loop: [['umbrella_idle_01', 12, 12]], Photo_Loop: [['take_picture', 12, 15]],
   Laugh_Loop: [['gestic_laugh_low', 10, 15]], Angry_Loop: [['idle_angry_01', 10, 12]], Clap_Loop: [['claphands_01', 6, 20]], Sit_Loop: [['sit_chair_idle_neutral_01', 14, 12], ['sit_chair_idle_neutral_02', 14, 12]],
+  // (on the ground against a wall: made from sitting on a chair, see onGround)
+  Ground_Loop: [['sit_chair_idle_neutral_01', 14, 12, 0, 'knees'], ['sit_chair_idle_neutral_02', 14, 12, 0, 'cross'], ['sit_chair_idle_relaxed_01', 14, 12, 0, 'out'], ['sit_chair_idle_look_around', 0, 12, 0, 'knees']],
+  Crouch_Loop: [['crouch_idle', 14, 12]], Cough_Loop: [['idle_cough_01', 0, 15]],
 };
+// Sitting on the ground: the top half does what it did on the chair, leaning back a little; legs and arms are put where they
+// go. how: 'knees' drawn up, 'cross' legged, or one leg 'out'
+function onGround(W, sex, how) {
+  const R = REF[sex], X = V(1, 0, 0), rot = (a) => Q().setFromAxisAngle(X, a), lean = { pelvis: -0.2, spine_01: -0.2, spine_02: -0.17, spine_03: -0.14, clavicle_l: -0.14, clavicle_r: -0.14, neck_01: -0.02, Head: 0.08 };
+  const O = W.map((q) => q.clone()), P = []; W = W.map((q) => q.clone()); for (const [n, a] of Object.entries(lean)) W[BI[n]].premultiply(rot(a)); for (const i of FACE) W[i] = rot(lean.Head).multiply(O[i]);
+  const place = (i) => { const p = PAR[i]; P[i] = p < 0 ? V(0, 0.115, 0) : R.P[i].clone().sub(R.P[p]).applyQuaternion(W[p].clone().multiply(R.W[p].clone().invert())).add(P[p]); };
+  BONES.forEach((_, i) => { if (!/arm|wrist|^f\d|thigh|calf|foot|ball/.test(BONES[i][0])) place(i); });
+  // two bones to a point, bent toward `pole`; what hangs off the second one turns with it
+  const limb = (a, b, c, goal, pole) => {
+    [a, b, c] = [a, b, c].map((n) => BI[n]); place(a); const l1 = R.P[b].distanceTo(R.P[a]), l2 = R.P[c].distanceTo(R.P[b]), d = goal.clone().sub(P[a]), D = Math.min(d.length(), (l1 + l2) * 0.995); d.normalize();
+    const k = (l1 * l1 + D * D - l2 * l2) / (2 * D), h = Math.sqrt(Math.max(0, l1 * l1 - k * k)), side = pole.clone().addScaledVector(d, -pole.dot(d)).normalize(), mid = P[a].clone().addScaledVector(d, k).addScaledVector(side, h), end = P[a].clone().addScaledVector(d, D);
+    const turn = (i, j, to) => { const now = R.P[j].clone().sub(R.P[i]).applyQuaternion(O[i].clone().multiply(R.W[i].clone().invert())).normalize(); W[i] = Q().setFromUnitVectors(now, to.normalize()).multiply(O[i]); }; turn(a, b, mid.clone().sub(P[a])); turn(b, c, end.clone().sub(mid)); P[b] = mid; P[c] = end; return mid;
+  };
+  for (const [s, k] of [['l', 1], ['r', -1]]) {
+    const up = how === 'knees' || (how === 'out' && k < 0), long = how === 'out' && k > 0, F = BI['foot_' + s], B = BI['ball_' + s], w = BI['wrist_' + s];
+    const knee = limb('thigh_' + s, 'calf_' + s, 'foot_' + s, long ? V(0.17, 0.085, 0.86) : up ? V(k * 0.13, 0.1, 0.5) : V(-k * 0.12, 0.1, 0.36 + k * 0.05), long ? V(0.15, 1, 0) : up ? V(k * 0.12, 1, 0.2) : V(k, 0.3, 0.2));
+    const tip = up ? Q().setFromAxisAngle(V(0, 1, 0), k * 0.2) : Q().setFromUnitVectors(R.P[F].clone().sub(R.P[BI['calf_' + s]]).normalize(), P[F].clone().sub(knee).normalize()); W[F] = tip.clone().multiply(R.W[F]); W[B] = tip.multiply(R.W[B]);
+    limb('upperarm_' + s, 'lowerarm_' + s, 'wrist_' + s, up ? knee.clone().add(V(-k * 0.03, 0.055, 0.05)) : how === 'cross' ? V(k * 0.09, 0.2, 0.2) : V(k * 0.15, 0.235, 0.24), V(k * 0.7, -1, -0.3));
+    const t = W[BI['lowerarm_' + s]].clone().multiply(O[BI['lowerarm_' + s]].clone().invert()); W[w] = t.clone().multiply(O[w]); BONES.forEach(([n], i) => { if (new RegExp('^f\\d._' + s).test(n)) W[i] = t.clone().multiply(O[i]); });
+  }
+  return { q: locals(W), p: V(0, 0.115, 0) };
+}
 const mParts = {}, clips = [];
 function store(name, sex, variant, dur, fps, frames, extra = {}) {      // frames: [{ q: [Quaternion per MOVING bone], p: Vector3 (hips, as a share of hip height) }]
   const nf = frames.length, q = new Int16Array(nf * MOVING.length * 4), p = new Int16Array(nf * 3), last = MOVING.map(() => null);
@@ -140,12 +165,12 @@ const locals = (W) => MOVING.map((i) => (PAR[i] < 0 ? W[i].clone() : W[PAR[i]].c
 // closing a hand: each finger bone turns about the line of the knuckles, seen from its own side
 const curlAxis = (sex, n) => { const R = REF[sex], s = n.slice(-1), k = R.P[BI['f4a_' + s]].clone().sub(R.P[BI['f1a_' + s]]).normalize(); if (s === 'r') k.negate(); return k.applyQuaternion(R.W[BI[n]].clone().invert()); };
 const fingers = {}, curl = {}; for (const sex of ['m', 'f']) curl[sex] = Object.fromEntries(BONES.filter((b) => /^f[1-4]/.test(b[0])).map((b) => [b[0], curlAxis(sex, b[0]).toArray().map((x) => +x.toFixed(4))]));
-for (const sex of ['m', 'f']) for (const [name, list] of Object.entries(MOVES)) list.forEach(([ff, keep, fps, speed], variant) => {
+for (const sex of ['m', 'f']) for (const [name, list] of Object.entries(MOVES)) list.forEach(([ff, keep, fps, speed, ground], variant) => {
   const f = Array.isArray(ff) ? ff[sex === 'm' ? 0 : 1] : ff;       // ([men, women] where the library has different ones)
   let file = `${sex}_${f}.max`, from = sex; if (!fs.existsSync(path.join(SRC, file + '.fbx'))) { from = sex === 'm' ? 'f' : 'm'; file = `${from}_${f}.max`; if (!fs.existsSync(path.join(SRC, file + '.fbx'))) { console.log('missing', f); return; } }
   const o = fbx(file), B = byPlain(o), src = BONES.map((b) => B[b[2]]), clip = o.animations[0], mixer = new THREE.AnimationMixer(o), act = mixer.clipAction(clip); act.play();
   const root = clip.tracks.find((t) => /^Bip0\d\.position/.test(t.name)), hip = REF[from].hip, len = keep && keep < clip.duration ? keep : clip.duration, nf = Math.max(2, Math.round(len * fps) + 1), blend = keep && keep < clip.duration ? Math.round(fps * 0.8) : 0;
-  const pose = (t) => { mixer.setTime(Math.min(t, clip.duration - 1e-4)); o.updateMatrixWorld(true); const W = src.map((b, i) => (b ? wq(b) : REF[from].W[i])); return { q: locals(W), p: wp(src[0]) }; };
+  const pose = (t) => { mixer.setTime(Math.min(t, clip.duration - 1e-4)); o.updateMatrixWorld(true); const W = src.map((b, i) => (b ? wq(b) : REF[from].W[i])); return ground ? onGround(W, from, ground) : { q: locals(W), p: wp(src[0]) }; };
   const frames = []; for (let i = 0; i < nf; i++) frames.push(pose(len * i / (nf - 1)));
   const k = root.values, travel = Math.hypot(k[k.length - 3] - k[0], k[k.length - 1] - k[2]) * CM;
   frames.forEach((F, i) => { if (speed) { const a = i / (nf - 1); F.p.z -= travel * a; F.p.x -= (k[k.length - 3] - k[0]) * CM * a; } F.p.divideScalar(hip); });

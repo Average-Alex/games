@@ -20,7 +20,7 @@ const streetKept = (L) => STREET.gone.size ? L.filter((f) => !STREET.gone.has(_s
 // how well off a street is: 0 poor, 1 ordinary, 2 rich
 function streetClass(e) {
   if (STREET.key !== cityKey) { STREET.key = cityKey; STREET.kind.clear(); STREET.gone.clear(); }
-  let c = STREET.kind.get(e); if (c === undefined) { edgePoint(e, MAP.eLen[e] / 2, EP); const w = `${placeAt(EP.x, EP.z)} ${muniAt(EP.x, EP.z)}`; c = POOR_AREAS[cityKey] && POOR_AREAS[cityKey].test(w) ? 0 : RICH_AREAS[cityKey] && RICH_AREAS[cityKey].test(w) ? 2 : 1; STREET.kind.set(e, c); }
+  let c = STREET.kind.get(e); if (c === undefined) { const v = streetIncome(e); c = v < 0.3 ? 0 : v > 0.74 ? 2 : 1; STREET.kind.set(e, c); }
   return c;
 }
 // ---------------------------------------------------------------- materials
@@ -91,13 +91,14 @@ function buildStreet(t, g, disp, segs, obs) {
           put('bench', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz)); seatAdd(p.x, p.z, Math.atan2(-p.nx, -p.nz), CURB); obs.push([p.x - p.tx * 0.95, p.z - p.tz * 0.95, p.x + p.tx * 0.95, p.z + p.tz * 0.95, 'Hit a bench', 0.25]);
         });
         each(130, side > 0 ? 27 : 92, (s, n) => { if (hash2(e, n, side + 540) > 0.4) return; const p = streetPoint(e, s, side, 2.35); if (!streetFree(p, e, 0.35) || !clear(p.x, p.z, 0.8)) return; put('cabinet', p.x, CURB, p.z, Math.atan2(-p.nx, -p.nz)); obs.push([p.x, p.z, 0.3, 'Hit a power box']); });
-        // wire fences round the yards of the industrial parts, with gaps to get in by
+        // wire fences round the yards of the industrial parts, with gaps to get in by; and before homes on poorer streets
+        const bare = hoodBare(e, side);
         each(1.98, 0, (s, n) => {
           const run = Math.floor(s / 31.68), at = Math.floor((s - run * 31.68) / 1.98 + 0.01); if (at > 11 || hash2(e, run * 2 + side, 550) > 0.72) return;
-          const mid = streetPoint(e, clamp(run * 31.68 + 12, 0, L), side, 0), b = [7, 13, 20, 28].map((o) => buildingAt(mid.x + mid.nx * o, mid.z + mid.nz * o, 0)).find((v) => v >= 0); if (b === undefined || buildingStyle(b, m.bH[b]) !== 'industrial') return;
+          const mid = streetPoint(e, clamp(run * 31.68 + 12, 0, L), side, 0), b = [7, 13, 20, 28].map((o) => buildingAt(mid.x + mid.nx * o, mid.z + mid.nz * o, 0)).find((v) => v >= 0); if (b === undefined) return; const works = buildingStyle(b, m.bH[b]) === 'industrial'; if (!works && !(bare && (m.bKind[b] === 1 || m.bKind[b] === 2))) return;
           const p = streetPoint(e, s, side, 2.85); if (buildingAt(p.x, p.z, 1.2) >= 0 || !streetFree(p, e, 1) || !clear(p.x, p.z, 0.6)) return;
           const ax = p.x - p.tx * 0.99, az = p.z - p.tz * 0.99, bx = p.x + p.tx * 0.99, bz = p.z + p.tz * 0.99; put('fence', p.x, 0, p.z, Math.atan2(p.nx, p.nz)); chain.wall(ax, az, bx, bz, 0.1, 2.4, p.nx, p.nz, null, 0, 3.96, 0, 4.6); obs.push([ax, az, bx, bz, 'Hit a fence', 0.08]);
-          if (at === 11 || at === 0) { const q = streetPoint(e, s + (at ? 2.2 : -2.2), side, 3.2); if (streetFree(q, e, 0.9)) { put(hash2(e, n, 551) < 0.5 ? 'block' : 'jersey', q.x, 0, q.z, Math.atan2(p.nx, p.nz) + (hash2(e, n, 552) - 0.5) * 0.5); obs.push([q.x, q.z, 0.6, 'Hit a concrete block']); } }
+          if (!works) return; if (at === 11 || at === 0) { const q = streetPoint(e, s + (at ? 2.2 : -2.2), side, 3.2); if (streetFree(q, e, 0.9)) { put(hash2(e, n, 551) < 0.5 ? 'block' : 'jersey', q.x, 0, q.z, Math.atan2(p.nx, p.nz) + (hash2(e, n, 552) - 0.5) * 0.5); obs.push([q.x, q.z, 0.6, 'Hit a concrete block']); } }
           else if (hash2(e, n, 553) < 0.1) { const q = streetPoint(e, s, side, 3.7); put(['tyre', 'barrel', 'barrel_blue', 'crate'][Math.floor(hash2(e, n, 554) * 4)], q.x, 0, q.z, hash2(e, n, 555) * 6.28); }
         });
       }

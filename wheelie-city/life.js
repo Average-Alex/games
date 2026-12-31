@@ -54,7 +54,7 @@ function buildPeds() {
       g.visible = false; scene.add(g);
       peds.push({ g, body, model: m, legL: dummy(), legR: dummy(), armL: dummy(), armR: dummy(), on: false, x: 0, z: 0, yaw: 0, phase: r() * TAU, knock: null, dodge: 0, hitCd: 0 });
     }
-    cafeFolk();
+    cafeFolk(); roughFolk();
     return;
   }
   if (typeof loadPeople === 'function' && !PEOPLE.failed) loadPeople().then((ok) => { if (ok && MAP) buildPeds(); if (ok && typeof rig !== 'undefined' && rig) attachRiderModel(rig); });
@@ -109,15 +109,16 @@ function pedPlace(p) {
 function updatePeds(d) {
   if (!MAP) return;
   updateCalls(d); crowdSteer(d); comingAt();
-  const want = peds.length - CAFE.n, bx = S.x, bz = S.z, fx = Math.sin(S.psi), fz = Math.cos(S.psi);
+  const want = peds.length - CAFE.n - ROUGH.pool.reduce((n, p) => n + (peds.includes(p) ? 1 : 0), 0), bx = S.x, bz = S.z, fx = Math.sin(S.psi), fz = Math.cos(S.psi);
   let active = 0;
   for (const p of peds) {
     if (!p.on) continue;
-    if (!p.reg) active++;
+    if (!p.reg && !p.mine) active++;
     const dist = Math.hypot(p.x - bx, p.z - bz); if (p.reg && cafeGone(p, dist)) continue;
     if (p.parent && (!p.parent.on || p.parent.dead)) { p.parent.child = null; p.parent = null; p.on = false; p.g.visible = false; continue; }   // (a child goes with their parent)
     if (dist > 180 && !p.knock && !p.keep) { if (p.child) { p.child.on = false; p.child.g.visible = false; p.child.parent = null; p.child = null; } p.on = false; p.g.visible = false; p.dead = false; p.flee = null; p.bleedT = 0; p.hits = 0; continue; }
     p.hitCd -= d;
+    if (p.rough) { if (p.knock || p.flee || p.fight || p.dead) roughUp(p); else { roughStep(p, d, dist); continue; } }          // (somebody living on the street: hood.js)
     if (p.dead) {
       // down for good: lies there a while, then is gone
       p.deadT += d;
@@ -233,7 +234,8 @@ function updatePeds(d) {
       if (Math.hypot(p.x - hx, p.z - hz) < 0.75) hitPed(p);
     }
   }
-  if (active < want && Math.random() < d * (C.lively ? 9 : 4)) { const p = peds.find((x) => !x.on && !x.kid && !x.reg) || peds.find((x) => !x.on && !x.reg); if (p) spawnPed(p); }
+  if (active < want && Math.random() < d * (C.lively ? 9 : 4)) { const p = hoodPed(); if (p) spawnPed(p); }
+  roughFrame(d);
   if (CAFE.n) cafeFill(d);
 }
 // something coming at them fast (your bike, your car, or you at a run): out of its way, along or across the pavement,

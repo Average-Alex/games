@@ -160,7 +160,7 @@ function livelySeat(L) {
 // what they do there; a change now and then
 function livelyAct(p, s, d) { p.poseT = (p.poseT || 0) - d; if (p.poseT <= 0 || !s.act.includes(p.act)) { p.poseT = 5 + Math.random() * 8; p.act = s.act[Math.floor(Math.random() * s.act.length)]; } return p.act; }
 // out for a run (by the look of them they could be)
-function livelyRun(p) { const F = p.model && p.model.folk; p.run = false; if (!C.lively || !F || F.W.role !== 'street' || p.model.age === 'old' || p.mate || p.idle > 0 || Math.random() > 0.22) return; p.run = true; p.busy = ''; p.has = F.hold = null; p.v = 2.7 + Math.random() * 0.6; }
+function livelyRun(p) { const F = p.model && p.model.folk; p.run = false; if (!C.lively || !F || F.W.role !== 'street' || p.model.age === 'old' || p.mate || p.idle > 0 || Math.random() > 0.08 + 0.26 * incomeAt(p.x, p.z)) return; p.run = true; p.busy = ''; p.has = F.hold = null; p.v = 2.7 + Math.random() * 0.6; }
 
 // ---------------------------------------------------------------- the cafés' own customers
 // a crowd besides the passers-by, who only ever sit at the tables near you: the nearest empty chair first, so tables fill in
