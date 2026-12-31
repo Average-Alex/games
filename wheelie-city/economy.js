@@ -107,6 +107,7 @@ function openPhone() {
   app(ic('market'), '#8a5638', 'Market', openMarket);
   app(ic('bank'), '#3a4e6c', 'Bank', bankApp);
   app(ic('home'), '#7a6448', 'Homes', homesApp);
+  app(ic('bike'), '#7a4a2c', 'Garage', garageApp);
   app(ic('car'), '#6a3a3a', 'Autos', autosApp);
   app(ic('heli'), '#46606e', 'Aircraft', airShopApp);
   app(ic('key'), '#55505f', 'My stuff', myStuffApp);

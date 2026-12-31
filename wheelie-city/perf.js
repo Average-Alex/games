@@ -167,7 +167,7 @@ function governFrame(ms, active) {
 const PACE = { cap: 60, iv: 16.7, seen: 0, last: 0, ease: 1 }; { const c = store.get('wc-fps', 60); if ([60, 120, 0].includes(c)) PACE.cap = c; }
 function paceDue(now) {
   const P = PACE, d = now - P.seen; P.seen = now; if (d > 1 && d < 60) P.iv += (d - P.iv) * (d < P.iv ? 0.2 : 0.003);          // (the shortest gaps are the screen's; longer ones are ours)
-  const idle = !(state === 'play' && !mapOpen || state === 'wardrobe') || !document.hasFocus(), cap = idle ? 30 : P.cap; if (!cap) { P.last = now; P.ease = 1; return true; }
+  const idle = !(state === 'play' && !mapOpen || state === 'wardrobe' || GAR.on) || !document.hasFocus(), cap = idle ? 30 : P.cap; if (!cap) { P.last = now; P.ease = 1; return true; }
   const n = Math.max(1, Math.round(1000 / cap / P.iv)), per = n * P.iv; if (!idle) P.per = per; P.ease = Math.min(1, 1000 / 60 / per); if (now - P.last < per - P.iv * 0.5) return false; P.last = now; return true;
 }
 // a bone is never drawn, only what hangs on it (a cup, a hat): the renderer passes by those with nothing on them

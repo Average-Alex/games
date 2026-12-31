@@ -184,7 +184,8 @@ function spring(s, target, k, c, d) { s.v += ((target - s.p) * k - s.v * c) * d;
 
 // ---------------------------------------------------------------- the bike
 // how hard a landing each bike takes (m/s straight into the ground); what its suspension does is in suspension.js
-function bikeSusp(B) { return B.style === 'scooter' ? { max: 4.6 } : B.style === 'grom' ? { max: 8 } : B.knobby ? { max: 13.5 } : B.style === 'smc' ? { max: 11.5 } : { max: 9 }; }
+// (soft: better suspension takes a harder one, and forgives a worse angle)
+function bikeSusp(B) { const s = BIKES[bikeKey]; return { max: (s.style === 'scooter' ? 4.6 : s.style === 'grom' ? 8 : s.knobby ? 13.5 : s.style === 'smc' ? 11.5 : 9) * B.soft, slack: 0.4 * (B.soft - 1) }; }
 // how far the wheels are above the ground at x, z (somebody standing there is about 1.7 m tall)
 const bikeAbove = (x, z) => S.vb ? S.vb.Y - GH(x, z) : S.y || 0;
 const bikeAirborne = () => !!(S.vb && S.vb.air && S.vb.airT > 0.1);
@@ -196,7 +197,7 @@ function bikeSlope() {
 }
 // after the bike has moved along the ground: is it still on it? (true: it crashed)
 function bikeContact(d, gy) {
-  const o = S.vb, B = BIKES[bikeKey]; let g0 = GH(S.x, S.z), f = floorRel(S.x, S.z, o.Y - g0);
+  const o = S.vb, B = bikeNow(); let g0 = GH(S.x, S.z), f = floorRel(S.x, S.z, o.Y - g0);
   S.cy += (gy - S.cy) * Math.min(1, d * 18);
   // into the side of a ramp: it turns you along it, and you lose some speed
   const R = RAMPS.length ? rampFind(S.x, S.z) : null;
@@ -267,8 +268,8 @@ function bikeLand(ev, B) {
   S.v = Math.max(0, (S.v + ev.vy * sl) / (1 + sl * sl)) * Math.max(0.3, Math.cos(yawOff));
   if (stuck && rel < 0.25) { crash(stuck.hands ? 'Hands off the bars' : 'Feet off the pegs', 'loop'); return; }
   // (however high it was, the height doesn't throw you off: only coming down upside down does)
-  if (rel > 1.75) { crash('Over-rotated', 'loop'); return; }
-  if (rel < -1.25) { crash('Nosedived', 'nose'); return; }
+  if (rel > 1.75 + T.slack * 0.5) { crash('Over-rotated', 'loop'); return; }
+  if (rel < -1.25 - T.slack) { crash('Nosedived', 'nose'); return; }
   // down: the tyres bite, the springs take it, dust or rubber smoke
   const hard = Math.min(1.25, impact / T.max); S.theta = clamp(rel, 0, 0.55); S.omega = rel > 0.05 ? -Math.min(3.5, impact * 0.28) : 0; S.wob += (Math.random() - 0.5) * hard * 1.5; if (hard > 0.7) S.v *= 0.86; if (rel < -0.25) S.v *= 0.9;
   S.psi = S.psi - yawOff * 0.45; sfx.thump(Math.min(1, 0.25 + hard)); if (hard > 0.5 && sfx.plastic) sfx.plastic(hard * 0.6);

@@ -68,7 +68,8 @@ function bikeArt(name, paint, accent) {
 
 // ---------------------------------------------------------------- the surface
 const BD_FRAG = `
-uniform sampler2D bT, bDec; uniform vec4 bBox; uniform vec3 bSoil; uniform float bScr, bKnob, bGroove; uniform vec2 bSpin; float bH;
+uniform sampler2D bT, bDec; uniform vec4 bBox; uniform vec3 bSoil; uniform vec4 bSeat; uniform float bScr, bKnob, bGroove; uniform vec2 bSpin; float bH;
+float bdBand( float x, float a, float b ) { float w = fwidth( x ) + 1e-4; return smoothstep( a - w, a + w, x ) - smoothstep( b - w, b + w, x ); }          // (between two places)
 float bdLine( float x, float at, float w ) { float f = max( w, fwidth( x ) * 2.0 ); return ( 1.0 - smoothstep( f * 0.2, f, abs( x - at ) ) ) * w / f; }`;
 const BD_BODY = `
 { vec3 nO = normalize( vBN + 1e-5 ), an = abs( nO ); vec2 u = an.y > 0.62 ? vBO.xz : an.x > an.z ? vBO.zy : vBO.xy; float mid = texture2D( bN, u * 0.9 + 0.13 ).g, fine = texture2D( bN, u * 4.7 ).g, grit = texture2D( bN, u * 13.0 ).r, k = floor( vBK.x + 0.5 ), wh = floor( vBK.y + 0.5 ), rad = length( vBO.yz ), body = k == 1.0 || k == 0.0 ? 1.0 : 0.0, grime = 0.0, keep = 1.0;
@@ -82,7 +83,7 @@ const BD_BODY = `
   if ( k == 9.0 && wh > 0.0 ) { float t1 = texture2D( bN, vec2( rad * 11.0, 0.37 ) ).r, t2 = texture2D( bN, vec2( rad * 2.3, 0.71 ) ).g; diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 1.02, 0.9, 0.74 ), vec3( 0.7, 0.76, 0.98 ), smoothstep( 0.35, 0.65, t2 ) ), 0.4 ) * ( 0.68 + 0.5 * t1 ); roughnessFactor = 0.2 + 0.22 * t1; bH = 0.00022 * t1 * step( 0.5, an.x ); keep = 0.35; }
   if ( k == 10.0 ) { float t = texture2D( bN, vBO.zy * vec2( 0.55, 0.42 ) + vec2( 0.31, 0.07 ) ).g * 1.15 + 0.08 * fine; vec3 h = mix( vec3( 0.62, 0.5, 0.36 ), vec3( 0.56, 0.36, 0.2 ), smoothstep( 0.3, 0.45, t ) ); h = mix( h, vec3( 0.3, 0.2, 0.34 ), smoothstep( 0.47, 0.57, t ) ); h = mix( h, vec3( 0.24, 0.31, 0.46 ), smoothstep( 0.57, 0.68, t ) ); h = mix( h, vec3( 0.55, 0.55, 0.53 ), smoothstep( 0.72, 0.85, t ) ); diffuseColor.rgb = h * ( 0.8 + 0.3 * fine ); roughnessFactor = 0.26 + 0.2 * mid; }
   if ( k == 11.0 ) { diffuseColor.rgb *= 0.7 + 0.6 * grit; grime = 0.45; }
-  if ( k == 5.0 ) { diffuseColor.rgb *= 0.75 + 0.5 * fine; bH = 0.0004 * grit; float rib = bKnob * smoothstep( 0.25, 0.55, nO.y ) * smoothstep( 0.2, 0.7, sin( vBO.z * 165.0 ) ); bH += 0.0011 * rib; diffuseColor.rgb *= 1.0 + 0.5 * rib * near; roughnessFactor -= 0.1 * rib; }
+  if ( k == 5.0 ) { diffuseColor.rgb = mix( diffuseColor.rgb, bSeat.rgb, step( 0.001, bSeat.w ) * smoothstep( 0.42, 0.5, an.x ) * bdBand( ( vBO.z + vBO.y * 0.5 ) / max( bSeat.w, 0.1 ), 0.42, 0.7 ) ); diffuseColor.rgb *= 0.75 + 0.5 * fine; bH = 0.0004 * grit; float rib = max( bKnob, step( 0.001, bSeat.w ) ) * smoothstep( 0.25, 0.55, nO.y ) * smoothstep( 0.2, 0.7, sin( vBO.z * 165.0 ) ); bH += 0.0011 * rib; diffuseColor.rgb *= 1.0 + 0.5 * rib * near; roughnessFactor -= 0.1 * rib; }
   if ( k == 12.0 ) { diffuseColor.rgb *= 0.8 + 0.4 * fine; }
   if ( k == 2.0 && wh > 0.0 ) {
     float oR = vBK.z / 500.0, bd = vBK.w / 500.0, tr = clamp( ( rad - bd ) / max( oR - bd, 0.01 ), 0.0, 1.0 ), side = smoothstep( 0.45, 0.7, an.x ), a = atan( vBO.y, vBO.z ) / 6.2831853 * ( vBO.x > 0.0 ? 2.0 : -2.0 ), a2 = fract( a + 0.5 ) - 0.5; if ( fwidth( a2 ) < fwidth( a ) ) a = a2;
@@ -110,7 +111,7 @@ let _bdNone = null;
 const bdNone = () => _bdNone || (_bdNone = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat));
 // what every bike (and helmet) material needs told
 function bikeUniforms(o) {
-  const v = { bN: detailTex, bHead: 0, bStop: 0, bDirt: 0.03, bHi: 0, bAcc: new THREE.Color('#888'), bLine: new THREE.Vector4(), bT: tyreTex(), bDec: bdNone(), bBox: new THREE.Vector4(), bSoil: new THREE.Vector3(0.17, 0.135, 0.095), bScr: 0, bKnob: 0, bGroove: 0, bSpin: new THREE.Vector2(), ...o }, U = { srWet: WET };
+  const v = { bN: detailTex, bHead: 0, bStop: 0, bDirt: 0.03, bHi: 0, bAcc: new THREE.Color('#888'), bLine: new THREE.Vector4(), bT: tyreTex(), bDec: bdNone(), bBox: new THREE.Vector4(), bSoil: new THREE.Vector3(0.17, 0.135, 0.095), bScr: 0, bKnob: 0, bGroove: 0, bSeat: new THREE.Vector4(), bSpin: new THREE.Vector2(), ...o }, U = { srWet: WET };
   for (const k in v) U[k] = { value: v[k] }; return U;
 }
 
@@ -136,8 +137,8 @@ function sprocket(r, pitch, w) {
   if (r > 0.05) for (let i = 0; i < 6; i++) { const h = new THREE.Path(), a = i / 6 * TAU; h.absarc(Math.cos(a) * r * 0.68, Math.sin(a) * r * 0.68, r * 0.2, 0, TAU, true); s.holes.push(h); }
   const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false, curveSegments: 10 }); g.translate(0, 0, -w / 2); g.rotateY(Math.PI / 2); return g;
 }
-function bikeChain(name, s, at, swing, wheel, mat, accent) {
-  const C = BIKE_CHAIN[name]; if (!C || quality === 'low') return null; const [f1, f0] = [at(C[3], C[4]), at(0, 0)], x = C[0] * s, ra = C[1] * s, rb = C[2] * s, dz = f1[1] - f0[1], dy = f1[0] - f0[0], L = Math.hypot(dz, dy), ph = Math.atan2(dy, dz), al = Math.acos((ra - rb) / L), run = Math.sqrt(L * L - (ra - rb) ** 2), aF = 2 * al, aR = TAU - 2 * al, total = 2 * run + rb * aF + ra * aR;
+function bikeChain(name, s, at, swing, wheel, mat, accent, big = 1, fitted = false) {
+  const C = BIKE_CHAIN[name]; if (!C || quality === 'low') return null; const [f1, f0] = [at(C[3], C[4]), at(0, 0)], x = C[0] * s, ra = C[1] * s * big, rb = C[2] * s, dz = f1[1] - f0[1], dy = f1[0] - f0[0], L = Math.hypot(dz, dy), ph = Math.atan2(dy, dz), al = Math.acos((ra - rb) / L), run = Math.sqrt(L * L - (ra - rb) ** 2), aF = 2 * al, aR = TAU - 2 * al, total = 2 * run + rb * aF + ra * aR;
   const n = Math.round(total / C[5] / 2) * 2, p = total / n, sh = new THREE.Shape(), q = p * 0.38; sh.absarc(-p / 2, 0, q, Math.PI / 2, Math.PI * 1.5, false); sh.quadraticCurveTo(0, q * 0.1, p / 2, -q); sh.absarc(p / 2, 0, q, -Math.PI / 2, Math.PI / 2, false); sh.quadraticCurveTo(0, -q * 0.1, -p / 2, q);
   const pl = new THREE.ExtrudeGeometry(sh, { depth: 0.0016, bevelEnabled: false, curveSegments: 4 }), bits = [pl.clone().translate(0, 0, 0.0052), pl.clone().translate(0, 0, -0.0068), new THREE.CylinderGeometry(p * 0.26, p * 0.26, 0.0104, 7, 1, true).toNonIndexed().rotateX(Math.PI / 2).translate(p / 2, 0, 0)];
   const g = new THREE.BufferGeometry(), tot = bits.reduce((a, b) => a + b.attributes.position.count, 0); for (const k of ['position', 'normal']) { const A = new Float32Array(tot * 3); let o = 0; for (const b of bits) { A.set(b.attributes[k].array, o); o += b.attributes[k].array.length; } g.setAttribute(k, new THREE.BufferAttribute(A, 3)); }
@@ -154,13 +155,13 @@ function bikeChain(name, s, at, swing, wheel, mat, accent) {
   };
   let was = null; const step = (turn) => { const o = (turn * ra) % (2 * p); if (was !== null && Math.abs(o - was) < 1e-5) return; was = o; for (let i = 0; i < n; i++) place(i * p + o, i); m.instanceMatrix.needsUpdate = true; }; step(0);
   const add = (r, to, X, Y, Z, c) => { const o = new THREE.Mesh(bikePart(sprocket(r, p, 0.004), c, [0.35, 0.9, 0], 8), mat.plain); o.position.set(X, Y, Z); o.castShadow = true; to.add(o); return o; };
-  add(ra, wheel, x, 0, 0, name === 'talaria' ? '#3a3c40' : accent); const f = add(rb, swing, x, f1[0] - swing.position.y, f1[1] - swing.position.z, '#4a4c50');
+  add(ra, wheel, x, 0, 0, name === 'talaria' && !fitted ? '#3a3c40' : accent); const f = add(rb, swing, x, f1[0] - swing.position.y, f1[1] - swing.position.z, '#4a4c50');
   return (turn) => { step(turn); f.rotation.x = turn * ra / rb; };
 }
 // brake hoses and cables. The top half turns with the bars, the bottom half slides with the wheel
 const BIKE_HOSE = { talaria: [0.09, 0.05], varg: [0.105, 0.05], two: [0.115, 0.045], ktm: [0.12, 0.05], smc: [0.12, 0.05] };
-function bikeHoses(name, H, at, steer, low, pv, s, mat) {
-  const C = BIKE_HOSE[name]; if (!C || quality === 'low') return; const [[z1, y1], [z0, y0]] = H.fork, leg = (y) => z1 + (y1 - y) / (y1 - y0) * (z0 - z1), G = H.grip;
+function bikeHoses(name, H, at, steer, low, pv, s, mat, rise = 0) {
+  const C = BIKE_HOSE[name]; if (!C || quality === 'low') return; const [[z1, y1], [z0, y0]] = H.fork, leg = (y) => z1 + (y1 - y) / (y1 - y0) * (z0 - z1), G = [H.grip[0], H.grip[1] + rise, H.grip[2]];
   const run = (to, r, c, pts) => { const P = pts.map(([x, y, z]) => { const [u, a] = at(z, y); return new THREE.Vector3(x * s, u - pv[1], a - pv[2]); }), m = new THREE.Mesh(bikePart(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), pts.length * 7, r, 7), c, [0.55, 0, 0.2], 12), mat.plain); m.castShadow = true; to.add(m); };
   const hx = G[0] * 0.62, top = y1 + 0.03, mid = y1 - 0.2, X = C[0], f = C[1];
   run(steer, 0.0034, '#17181a', [[-hx, G[1] + 0.012, G[2] + 0.025], [-hx * 0.75, G[1] + 0.02, G[2] + 0.085], [-hx * 0.2, G[1] - 0.01, G[2] + 0.115], [X * 0.75, top - 0.04, leg(top) + f + 0.05], [X, mid + 0.06, leg(mid) + f + 0.022], [X, mid - 0.04, leg(mid) + f]]);

@@ -113,7 +113,7 @@ function netTell(id, d) { const L = netLinks().reverse().find((l) => l.ids.has(i
 // what you look like, and what you're in
 function netMeta() {
   const car = FOOT.car && FOOT.car.g.userData.car, a = FOOT.air;
-  return { n: NET.me.name, bike: bikeKey, rl: { ...riderLook }, lk: { ...LOOK }, car: car ? { m: car.model, c: '#' + new THREE.Color(car.a[0], car.a[1], car.a[2]).convertLinearToSRGB().getHexString() } : null, air: a ? { k: a.fighter ? 'fighter' : a.jet ? 'jet' : a.kind } : null, in: FOOT.pass ? FOOT.pass.id : '', seat: FOOT.pass ? FOOT.pass.seat : 0, fp: NET.fp || '', fight: NET.fight };
+  return { n: NET.me.name, bike: bikeKey, rl: { ...riderLook, fit: cleanFit(bikeKey, modsOf(bikeKey)) }, lk: { ...LOOK }, car: car ? { m: car.model, c: '#' + new THREE.Color(car.a[0], car.a[1], car.a[2]).convertLinearToSRGB().getHexString() } : null, air: a ? { k: a.fighter ? 'fighter' : a.jet ? 'jet' : a.kind } : null, in: FOOT.pass ? FOOT.pass.id : '', seat: FOOT.pass ? FOOT.pass.seat : 0, fp: NET.fp || '', fight: NET.fight };
 }
 const _netCol = (v, d) => (typeof v === 'string' && (/^#[0-9a-f]{6}$/i.test(v) || v === 'bike' || v === 'stock') ? v : d);
 function netClean(d) {
@@ -121,8 +121,9 @@ function netClean(d) {
   for (const k of ['helmet', 'jersey', 'pants', 'gloves', 'skin', 'bike']) rl[k] = _netCol(a[k], k === 'bike' ? 'stock' : k === 'helmet' || k === 'gloves' ? 'bike' : '#50555c'); for (const k of ['jersey', 'pants', 'skin']) if (rl[k][0] !== '#') rl[k] = '#50555c';
   for (const k of ['hairCol', 'topCol', 'legsCol', 'shoes']) { lk[k] = _netCol(b[k], LOOK_DEFAULT[k]); if (lk[k][0] !== '#') lk[k] = LOOK_DEFAULT[k]; }
   lk.sex = b.sex === 'female' ? 'female' : 'male'; lk.tone = clamp(b.tone | 0, 0, SKIN_SWATCH.length - 1); lk.beard = !!b.beard; lk.hair = Object.hasOwn(HAIR_NAMES, b.hair) ? b.hair : 'none'; lk.top = b.top === 'tee' ? 'tee' : 'long'; lk.legs = b.legs === 'shorts' ? 'shorts' : 'trousers';
+  const bike = typeof d.bike === 'string' && Object.hasOwn(BIKES, d.bike) && d.bike !== 'police' ? d.bike : Object.keys(BIKES)[0]; rl.fit = cleanFit(bike, a.fit);          // (always there, or their bike would be drawn with your parts on)
   const cars = CARS.ok ? CARS.H.models : null, car = d.car && typeof d.car.m === 'string' && (!cars || Object.hasOwn(cars, d.car.m)) ? { m: d.car.m, c: _netCol(d.car.c, '#8a8f96') } : null, air = d.air && ['fighter', 'jet', 'plane', 'heli'].includes(d.air.k) ? { k: d.air.k } : null;
-  return { n: netName(d.n), bike: Object.hasOwn(BIKES, d.bike) ? d.bike : Object.keys(BIKES)[0], rl, lk, car, air, in: typeof d.in === 'string' && d.in.length < 40 ? d.in : '', seat: clamp(d.seat | 0, 0, 2), fp: typeof d.fp === 'string' && d.fp.length === 24 ? d.fp : '', fight: d.fight === 'party' || d.fight === 'off' ? d.fight : 'all' };
+  return { n: netName(d.n), bike, rl, lk, car, air, in: typeof d.in === 'string' && d.in.length < 40 ? d.in : '', seat: clamp(d.seat | 0, 0, 2), fp: typeof d.fp === 'string' && d.fp.length === 24 ? d.fp : '', fight: d.fight === 'party' || d.fight === 'off' ? d.fight : 'all' };
 }
 function netWho(id, d, where) {
   const m = netClean(d); let p = NET.players.get(id); if (!p && NET.players.size > 14) return;
@@ -336,7 +337,7 @@ function netFrame(dt) {
   netDraw(dt); coopFrame(dt);
 }
 function netSend() {
-  const L = netLinks(); if (!L.length || !L.some((l) => l.ids.size)) return; const w = JSON.stringify([bikeKey, riderLook, LOOK, NET.me.name, FOOT.car && FOOT.car.g.userData.car && FOOT.car.g.userData.car.model, FOOT.air && FOOT.air.x && (FOOT.air.jet || FOOT.air.fighter || FOOT.air.kind), FOOT.pass && [FOOT.pass.id, FOOT.pass.seat], NET.fight, NET.fp]);
+  const L = netLinks(); if (!L.length || !L.some((l) => l.ids.size)) return; const w = JSON.stringify([bikeKey, riderLook, BIKE_MODS[bikeKey], LOOK, NET.me.name, FOOT.car && FOOT.car.g.userData.car && FOOT.car.g.userData.car.model, FOOT.air && FOOT.air.x && (FOOT.air.jet || FOOT.air.fighter || FOOT.air.kind), FOOT.pass && [FOOT.pass.id, FOOT.pass.seat], NET.fight, NET.fp]);
   if (w !== _netWho) { _netWho = w; const m = netMeta(); for (const l of L) if (l.ids.size) l.meta.send(m, { target: [...l.ids] }).catch(() => {}); }
   const a = netPack(); for (const l of L) if (l.ids.size) l.st.send(a, { target: [...l.ids] }).catch(() => {});
 }

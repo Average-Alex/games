@@ -57,58 +57,67 @@ function bikeMaterial(U) {
 }
 const _bmC = new THREE.Color();
 // one piece as geometry: sized, painted. ao: its shade (bikeShade); info: for a wheel [1 back / 2 front, tyre's outside,
-// tyre's inside], otherwise where the piece sits on the bike; pick(material): only some of it
-function bikeGeometry(H, D, col, s, tilt, move, ao = null, info = [0, 100 + move[1] * 100, 100 + move[2] * 100], pick = null) {
+// tyre's inside], otherwise where the piece sits on the bike; pick(material): only some of it; mod: what a fit
+// changes on it (modLook)
+function bikeGeometry(H, D, col, s, tilt, move, ao = null, info = [0, 100 + move[1] * 100, 100 + move[2] * 100], pick = null, mod = null) {
   const low = quality === 'low';
   const g = new THREE.BufferGeometry(), b = H.buf, o = H.base, n = D.n, q = new Int16Array(b, o + D.p, n * 3), nn = new Int8Array(b, o + D.nn, n * 4), p = new Float32Array(n * 3), k = D.S / 32767 * s, c = Math.cos(tilt), t = Math.sin(tilt), nr = new Int8Array(n * 4), cl = new Float32Array(n * 3), lk = new Uint8Array(n * 4), kd = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) {
     const x = q[i * 3] * k, y = q[i * 3 + 1] * k, z = q[i * 3 + 2] * k; p[i * 3] = x - move[0]; p[i * 3 + 1] = y * c + z * t - move[1]; p[i * 3 + 2] = z * c - y * t - move[2];
     nr[i * 4] = nn[i * 4]; nr[i * 4 + 1] = nn[i * 4 + 1] * c + nn[i * 4 + 2] * t; nr[i * 4 + 2] = nn[i * 4 + 2] * c - nn[i * 4 + 1] * t;
-    const L = col[nn[i * 4 + 3]]; const a = ao ? ao[i] : 255, f = low ? 0.35 + 0.65 * a / 255 : 1; cl[i * 3] = L.c[0] * f; cl[i * 3 + 1] = L.c[1] * f; cl[i * 3 + 2] = L.c[2] * f; lk[i * 4] = L.r; lk[i * 4 + 1] = L.m; lk[i * 4 + 2] = L.v; lk[i * 4 + 3] = a; kd[i * 4] = L.k; kd[i * 4 + 1] = info[0]; kd[i * 4 + 2] = info[1]; kd[i * 4 + 3] = info[2];
+    const L = mod && mod[0] && mod[0](H.mats[nn[i * 4 + 3]], x / s, y / s, z / s) || col[nn[i * 4 + 3]]; const a = ao ? ao[i] : 255, f = low ? 0.35 + 0.65 * a / 255 : 1; cl[i * 3] = L.c[0] * f; cl[i * 3 + 1] = L.c[1] * f; cl[i * 3 + 2] = L.c[2] * f; lk[i * 4] = L.r; lk[i * 4 + 1] = L.m; lk[i * 4 + 2] = L.v; lk[i * 4 + 3] = a; kd[i * 4] = L.k; kd[i * 4 + 1] = info[0]; kd[i * 4 + 2] = info[1]; kd[i * 4 + 3] = info[2];
   }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nr, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.setAttribute('aLook', new THREE.BufferAttribute(lk, 4, true)); g.setAttribute('aKind', new THREE.BufferAttribute(kd, 4));
   let ix = n > 65535 ? new Uint32Array(b.slice(o + D.ix, o + D.ix + D.i * 4)) : new Uint16Array(b.slice(o + D.ix, o + D.ix + D.i * 2));
   if (pick) ix = ix.filter((_, i) => { const v = ix[i - i % 3]; return pick(H.mats[nn[v * 4 + 3]], v); });
+  // (a mod part goes on where this one was: modparts.js)
+  if (mod && mod[1]) { const f = D.S / 32767; ix = ix.filter((_, i) => { const v = ix[i - i % 3]; return mod[1](H.mats[nn[v * 4 + 3]], q[v * 3] * f, q[v * 3 + 1] * f, q[v * 3 + 2] * f); }); }
   g.setIndex(new THREE.BufferAttribute(ix, 1)); return g;
 }
 // a tyre's outside and inside, in the model's metres (a stray corner or two doesn't count)
 function tyreSize(H, D) {
   const q = new Int16Array(H.buf, H.base + D.p, D.n * 3), nn = new Int8Array(H.buf, H.base + D.nn, D.n * 4), k = D.S / 32767, r = []; let rim = 0; for (let i = 0; i < D.n; i++) { const m = H.mats[nn[i * 4 + 3]], l = Math.hypot(q[i * 3 + 1], q[i * 3 + 2]) * k; if (m === 'tyre') r.push(l); else if (m === 'rim') rim = Math.max(rim, l); }
-  r.sort((a, b) => a - b); return r.length ? [r[Math.floor(r.length * 0.985)], Math.max(rim, r[Math.floor(r.length * 0.08)])] : [0.3, 0.2];
+  r.sort((a, b) => a - b); return r.length ? [r[Math.floor(r.length * 0.985)], Math.max(rim, r[Math.floor(r.length * 0.08)]), rim] : [0.3, 0.2, 0.2];
 }
-function bikeColours(H, names) { return H.mats.map((m) => { const [c, r, me, v, k] = BLOOK[m] || BLOOK.black; _bmC.set(names[c] || (c[0] === '#' ? c : '#888888')); return { c: [_bmC.r, _bmC.g, _bmC.b], r: r * 255, m: me * 255, v: v * 255, k }; }); }
+// (names.finish: how the paint and the accents are finished, 'matte' or 'metal'; gloss as they come)
+const BIKE_FINISH = { matte: [0.78, 0, 0], metal: [0.3, 0.72, 1] };
+function bikeColours(H, names) { return H.mats.map((m) => { let [c, r, me, v, k] = BLOOK[m] || BLOOK.black; const fi = (c === 'paint' || c === 'accent') && BIKE_FINISH[names.finish]; if (fi) [r, me, v] = fi; _bmC.set(names[c] || (c[0] === '#' ? c : '#888888')); return { c: [_bmC.r, _bmC.g, _bmC.b], r: r * 255, m: me * 255, v: v * 255, k }; }); }
 
 // where on the paint the stripe goes: [height at the back axle, slope, half width, how strong]
 const BIKE_LINES = { talaria: [0.07, 0.36, 0.016, 1], varg: [0.62, -0.1, 0.022, 0.9], two: [0.44, 0.04, 0.03, 1], ktm: [0.36, 0.1, 0.03, 1], smc: [0.36, 0.1, 0.03, 1], naked: [0.56, 0.12, 0.012, 0.9], z1000: [0, 0, 0, 0], r3: [0, 0, 0, 0], cbr: [0, 0, 0, 0], scooter: [-0.02, 0, 0.004, 1] };
 
 // put the model together inside `body`. Returns what the rest of the game needs, or null (then the simple bike is built)
-function modelBike(body, B, bodyCol) {
+function modelBike(body, B, bodyCol, F = NO_FIT) {
   const name = BIKE_MODELS[bikeKey], H = BMODEL.got[name]; if (!H) { const key = bikeKey; if (name) loadBike(key).then(() => bikeArrived(key)); return null; }
-  const prop = typeof bikePropMode !== 'undefined' && bikePropMode, G0 = H.lods[prop || quality === 'low' ? 1 : 0], s = B.L / H.L, R = B.R, Rf = B.Rf || R, yF = Rf - R, tilt = Math.asin(clamp(yF / B.L, -0.2, 0.2));
-  const low0 = quality === 'low', lod = prop || quality === 'low' ? 1 : 0, shade = bikeShade(H, lod), wear = wearOf(bikeKey), hi = quality === 'ultra' || quality === 'high', art = bikeKey === 'police' ? null : bikeArt(name, bodyCol, B.accent), col = bikeColours(H, { paint: bodyCol, accent: B.accent, frame: B.frame, rim: B.rim || (B.knobby ? '#1b1c1f' : '#1a1b1e'), spring: B.type === 'gas' ? '#c9b32a' : B.accent, fork: name === 'naked' ? '#b98a3a' : '#b7bbbf' });
-  _bmC.set(B.accent);
-  const U = bikeUniforms({ bHead: 0.4, bStop: 0.5, bDirt: wear.base, bHi: hi ? 1 : 0, bAcc: _bmC.clone(), bLine: new THREE.Vector4(...(art ? [0, 0, 0, 0] : BIKE_LINES[name] || [0, 0, 0, 0])), bKnob: B.knobby ? 1 : 0, bGroove: B.knobby || name === 'scooter' ? 0 : 1 });
+  const prop = typeof bikePropMode !== 'undefined' && bikePropMode, G0 = H.lods[prop || quality === 'low' ? 1 : 0], s = B.L / H.L, R = B.R, Mo = typeof modLook === 'function' ? modLook(name, F) : null, accent = F.paint.accent || B.accent, knobby = Object.keys(F.parts).length ? bikeSpec(bikeKey, F).knobby : B.knobby, Rf = B.Rf || R, yF = Rf - R, tilt = Math.asin(clamp(yF / B.L, -0.2, 0.2));
+  const low0 = quality === 'low', lod = prop || quality === 'low' ? 1 : 0, shade = bikeShade(H, lod), wear = wearOf(bikeKey), hi = quality === 'ultra' || quality === 'high', art = bikeKey === 'police' ? null : bikeArt(name, bodyCol, accent), col = bikeColours(H, { paint: bodyCol, accent, finish: F.paint.finish, frame: F.paint.frame || B.frame, rim: F.paint.rim || B.rim || (B.knobby ? '#1b1c1f' : '#1a1b1e'), spring: Mo && Mo.spring || F.paint.spring || (B.type === 'gas' ? '#c9b32a' : accent), fork: name === 'naked' ? '#b98a3a' : '#b7bbbf' });
+  _bmC.set(accent);
+  const U = bikeUniforms({ bHead: 0.4, bStop: 0.5, bDirt: wear.base, bHi: hi ? 1 : 0, bAcc: _bmC.clone(), bLine: new THREE.Vector4(...(art ? [0, 0, 0, 0] : BIKE_LINES[name] || [0, 0, 0, 0])), bKnob: knobby ? 1 : 0, bGroove: knobby || name === 'scooter' ? 0 : 1, bSeat: Mo && Mo.seat ? new THREE.Vector4(_bmC.r, _bmC.g, _bmC.b, s) : new THREE.Vector4() });
   if (art) { U.bDec.value = art; U.bBox.value.set(...BIKE_ART[name]).multiplyScalar(s); }
   U.bLine.value.x *= s; U.bLine.value.z *= s;
   const mat = bikeMaterial(U), matI = bikeMaterial(U); matI.plain = mat.plain = mat; const at = (z, y) => { const c = Math.cos(tilt), t = Math.sin(tilt); return [y * s * c + z * s * t, z * s * c - y * s * t]; };       // (up, along)
-  const add = (g, into, move = [0, 0, 0]) => { if (!G0[g]) return null; const m = new THREE.Mesh(bikeGeometry(H, G0[g], col, s, tilt, move, shade[g], undefined, g === 'B' && coil ? (m) => m !== 'spring' : g === 'A' && name === 'two' && !low0 ? (m, v) => !looseLinks(H, lod)[v] : null), mat); m.castShadow = m.receiveShadow = true; into.add(m); return m; };
+  const add = (g, into, move = [0, 0, 0]) => { if (!G0[g]) return null; const m = new THREE.Mesh(bikeGeometry(H, G0[g], col, s, tilt, move, shade[g], undefined, g === 'B' && coil ? (m) => m !== 'spring' : g === 'A' && name === 'two' && !low0 ? (m, v) => !looseLinks(H, lod)[v] : null, Mo && Mo.at(g)), mat); m.castShadow = m.receiveShadow = true; into.add(m); return m; };
   // (the shock's coil is a piece of its own, so it can squash)
   const coil = G0.B && H.mats.includes('spring') ? bikeCoil(H, G0.B, col, s, tilt, shade.B, mat) : null; if (coil) body.add(coil.mesh);
   add('B', body);
   // the steering: everything on it turns about a line a hand's width behind the fork legs
   const [f0, f1] = H.fork.map(([z, y]) => at(z, y)), dy = f0[0] - f1[0], dz = f0[1] - f1[1], dl = Math.hypot(dy, dz), axis = new THREE.Vector3(0, dy / dl, dz / dl), pv = [0, f0[0], f0[1] - 0.05];
-  const steer = new THREE.Group(), low = new THREE.Group(); steer.position.set(...pv); body.add(steer); steer.add(low); add('S', steer, pv); add('L', low, pv);
+  const steer = new THREE.Group(), low = new THREE.Group(); steer.position.set(...pv); body.add(steer); steer.add(low); const bars = add('S', steer, pv); add('L', low, pv);
+  // (on risers: everything on the bars goes up with them, and what holds them stretches to meet it)
+  const rise = Mo ? Mo.rise * s : 0; if (rise && bars) { const p = bars.geometry.attributes.position, gy = at(H.grip[2], H.grip[1])[0] - pv[1]; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + rise * smooth(gy - 0.09, gy - 0.03, p.getY(i))); }
   const swing = new THREE.Group(), sp = at(0.56, 0.11); swing.position.set(0, sp[0], sp[1]); body.add(swing); add('A', swing, [0, sp[0], sp[1]]);
-  const haze = [], wheels = [0, 1].map((i) => {
-    const w = new THREE.Group(), g = i ? 'F' : 'R', k = (i ? Rf : R) / H.r[i], D = G0[g], [ty, bead] = name === 'talaria' ? [[0.272, 0.169], [0.26, 0.165]][i] : tyreSize(H, D), info = [i + 1, ty * k * 500, bead * k * 500], stray = !i && (name === 'two' || name === 'varg') ? 'alu' : '', geo = bikeGeometry(H, D, col, k, 0, [0, 0, 0], shade[g], info, stray ? (m) => m !== stray : null);
+  const haze = [], edges = [], wk = [], wheels = [0, 1].map((i) => {
+    const w = new THREE.Group(), g = i ? 'F' : 'R', k = (i ? Rf : R) / H.r[i], D = G0[g], [ty, bead, edge] = name === 'talaria' ? [[0.272, 0.169, 0.18], [0.26, 0.165, 0.175]][i] : tyreSize(H, D), info = [i + 1, ty * k * 500, bead * k * 500], stray = !i && (name === 'two' || name === 'varg') ? 'alu' : '', geo = bikeGeometry(H, D, col, k, 0, [0, 0, 0], shade[g], info, stray ? (m) => m !== stray : null, Mo && Mo.at(g));
     if (stray) { const m = new THREE.Mesh(bikeGeometry(H, D, col, s, tilt, [0, sp[0], sp[1]], shade[g], undefined, (q) => q === stray), mat); m.castShadow = m.receiveShadow = true; swing.add(m); }      // (part of the swingarm, not of the wheel)
     if (Math.abs(k / s - 1) > 0.02) { const p = geo.attributes.position.array, f = s / k * 0.5 + 0.5; for (let q = 0; q < p.length; q += 3) p[q] *= f; }
+    // (knobbly blocks go on top of a street tyre: it makes room for them)
+    if (knobby && !B.knobby) { const p = geo.attributes.position.array, q = geo.attributes.aKind.array, b = bead * k; for (let j = 0; j < p.length / 3; j++) if (q[j * 4] === 2) { const l = Math.hypot(p[j * 3 + 1], p[j * 3 + 2]), f = l > b ? (b + (l - b) * 0.84) / l : 1; p[j * 3 + 1] *= f; p[j * 3 + 2] *= f; } }
     const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; w.add(m);
     if (i) { w.position.set(0, yF - pv[1], B.L - pv[2]); steer.add(w); } else body.add(w);
-    const hz = prop ? null : wheelHaze(bead * k * (name === 'talaria' ? 1.1 : B.knobby ? 0.98 : 0.93), 0.05, B.knobby, B.knobby ? '#8b8e92' : B.rim || '#24262a'); haze.push(hz); if (hz) w.add(hz);
-    w.userData.home = w.position.clone(); return w;
+    const hz = prop ? null : wheelHaze(bead * k * (name === 'talaria' ? 1.1 : B.knobby ? 0.98 : 0.93), 0.05, B.knobby, F.paint.rim || (B.knobby ? '#8b8e92' : B.rim || '#24262a')); haze.push(hz); if (hz) w.add(hz);
+    w.userData.home = w.position.clone(); edges[i] = edge * k; wk[i] = k; return w;
   });
-  const chain = bikeChain(name, s, at, swing, wheels[0], matI, B.accent); bikeHoses(name, H, at, steer, low, pv, s, mat);
+  const chain = bikeChain(name, s, at, swing, wheels[0], matI, Mo && Mo.gear ? Mo.gear.col : accent, Mo && Mo.gear ? Mo.gear.k : 1, !!(Mo && Mo.gear)); bikeHoses(name, H, at, steer, low, pv, s, mat, rise / s);
   if (G0.G) { const gm = quality === 'low' ? new THREE.MeshLambertMaterial({ color: '#22303a', transparent: true, opacity: 0.5, side: THREE.DoubleSide }) : shiny(new THREE.MeshStandardMaterial({ color: '#10161b', roughness: 0.04, metalness: 0.2, transparent: true, opacity: 0.42, side: THREE.DoubleSide, envMapIntensity: 1.3, depthWrite: false })); const m = new THREE.Mesh(bikeGeometry(H, G0.G, col, s, tilt, [0, 0, 0]), gm); m.renderOrder = 3; body.add(m); }
   const g = at(H.grip[2], H.grip[1]), st = H.seat > 0 ? at(0.42, H.seat) : null, pg = at(H.peg[2], H.peg[1]);
   // springs and steering, every frame: wf, wb = how far each wheel is above where it sits at rest; the body is hb up and tipped
@@ -119,7 +128,7 @@ function modelBike(body, B, bodyCol) {
     steer.quaternion.setFromAxisAngle(axis, ang); low.position.set(0, dn, rake * dn); wheels[1].position.y = home.y + dn; wheels[1].position.z = home.z + rake * dn;
     swing.rotation.x = ph; wheels[0].position.set(0, ub, sp[1] - sp[0] * Math.sin(ph) - sp[1] * Math.cos(ph)); if (coil) coil.squash(ub);
   };
-  return { H, haze, chain, wheels, steer, low, swing, axis, pose, U, mat, grip: { x: H.grip[0] * s, y: g[0], z: g[1] }, seat: st ? st[0] : null, peg: { x: H.peg[0] * s, y: pg[0], z: pg[1] }, pivot: pv };
+  return { H, s, at, mat, rim: edges, wk, haze, chain, wheels, steer, low, swing, axis, pose, U, grip: { x: H.grip[0] * s, y: g[0] + rise, z: g[1] }, seat: st ? st[0] : null, peg: { x: H.peg[0] * s, y: pg[0], z: pg[1] }, pivot: pv };
 }
 // the coil over the shock: its top stays on the frame, and it gets shorter as the back wheel comes up
 function bikeCoil(H, D, col, s, tilt, ao, mat) {

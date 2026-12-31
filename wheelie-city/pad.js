@@ -247,6 +247,7 @@ function padBuzz(dt) {
 
 // ---------------------------------------------------------------- menus: a highlight you move
 function padRoot() {
+  if (GAR.on) return garPanel;
   if (!netEl.hidden) return netEl;
   if (state === 'wardrobe') return wardPanel;
   if (state === 'menu') return $('#start');
@@ -260,7 +261,7 @@ function padMark(el) {
 }
 const padItems = (root) => [...root.querySelectorAll('button, select, input[type=range]')].filter((e) => !e.disabled && e.getClientRects().length);
 // (rows pinned to the bottom of a panel count as being below everything else)
-function padRect(e) { const r = e.getBoundingClientRect(), k = e.closest('.goRow, .done') ? 20000 : 0; return { l: r.left, r: r.right, t: r.top + k, b: r.bottom + k, x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 + k }; }
+function padRect(e) { const r = e.getBoundingClientRect(), k = e.closest('.goRow, .done, .gr-foot') ? 20000 : 0; return { l: r.left, r: r.right, t: r.top + k, b: r.bottom + k, x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 + k }; }
 function padStep(list, dir) {
   const a = padRect(PAD.sel), v = dir === 'up' || dir === 'down', s = dir === 'down' || dir === 'right' ? 1 : -1;
   let best = null, bs = 1e9;
@@ -275,7 +276,7 @@ function padStep(list, dir) {
 }
 function padMenu(dt, P, E, L, R) {
   const root = padRoot(); if (!root) { padMark(null); return; }
-  const list = padItems(root), head = root.querySelector('h2, h3, h1'), key = root.id + (head ? head.textContent : '');
+  const list = padItems(root), head = root.querySelector('h2, h3, h1'), key = root.id + (root === garPanel ? root.dataset.key : head ? head.textContent : '');
   if (!list.length) { padMark(null); return; }
   if (!PAD.sel || !list.includes(PAD.sel)) {
     // a new screen starts at its first choice; one that was drawn again keeps your place
@@ -291,12 +292,13 @@ function padMenu(dt, P, E, L, R) {
   else if (dir !== PAD.repDir) { PAD.repDir = dir; PAD.repT = 0.38; go = !!dir; } else if (dir && (PAD.repT -= dt) <= 0) { PAD.repT = 0.12; go = true; }
   if (go) { const n = padStep(list, dir); if (n) { padMark(n); n.scrollIntoView({ block: 'center', inline: 'nearest' }); } }
   PAD.selI = Math.max(0, list.indexOf(PAD.sel));
-  if (R.m) { if (state === 'wardrobe' && Math.abs(R.x) > Math.abs(R.y)) WARD.spin += R.x * 3 * dt; else (root.querySelector('.slab') || root).scrollTop += R.y * 900 * dt; }
+  if (R.m) { if (root === garPanel) { GAR.spin += padCurve(R.x) * 3.2 * dt; if (Math.abs(R.y) > 0.3) garageZoom(1 - R.y * 0.9 * dt); GAR.vel = 0; GAR.dirty = true; } else if (state === 'wardrobe' && Math.abs(R.x) > Math.abs(R.y)) WARD.spin += R.x * 3 * dt; else (root.querySelector('.slab') || root).scrollTop += R.y * 900 * dt; }
   // choose
   const el = PAD.sel, way = E.A ? 1 : E.X ? -1 : 0;
   if (way && el.tagName === 'SELECT') { el.selectedIndex = (el.selectedIndex + way + el.options.length) % el.options.length; el.dispatchEvent(new Event('change', { bubbles: true })); return; }
   if (way && el.tagName === 'INPUT') { el.value = clamp(+el.value + way * +el.step * 2, +el.min, +el.max); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return; }
   if (E.A) { el.click(); return; }
+  if (root === garPanel && (E.LB || E.RB)) { garageShuffle(E.RB ? 1 : -1); return; }
   if (root.id === 'start' && (E.LB || E.RB)) { const t = ['#tabE', '#tabG', '#tabS'], i = t.findIndex((q) => $(q).getAttribute('aria-pressed') === 'true'); $(t[(i + (E.RB ? 1 : 2)) % 3]).click(); return; }
   if (E.MENU || (E.VIEW && root === storeMenu)) {
     if (root.id === 'start') { if (!$('#go').disabled) $('#go').click(); } else if (root.id === 'over') $('#again').click(); else padBack(root); return;
@@ -304,7 +306,8 @@ function padMenu(dt, P, E, L, R) {
   if (E.B) padBack(root);
 }
 function padBack(root) {
-  if (root === netEl) netPanelShow(false);
+  if (root === garPanel) garageBack();
+  else if (root === netEl) netPanelShow(false);
   else if (root === wardPanel) closeWardrobe();
   else if (root.id === 'pause') $('#resume').click();
   else if (root.id === 'over') $('#overMenu').click();
@@ -357,6 +360,7 @@ const PAD_HELP = {
   plane: [['RT', 'throttle up'], ['LT', 'throttle down'], ['LS', 'pull back to climb, bank'], ['RS', 'look'], ['Y', 'get out / bail out'], ['View', 'map'], ['Menu', 'pause']],
   jet: [['RT', 'throttle up'], ['LT', 'throttle down'], ['LS', 'pull back to climb, bank'], ['RB', 'cannon'], ['X', 'missile'], ['Y', 'bail out'], ['RS', 'look'], ['Menu', 'pause']],
   menu: [['A', 'choose'], ['B', 'back'], ['RS', 'scroll']],
+  garage: [['A', 'choose'], ['LB', ''], ['RB', 'change bike'], ['RS', 'turn, zoom'], ['B', 'back']], garageOpt: [['A', 'more'], ['X', 'less'], ['LB', ''], ['RB', 'change bike'], ['RS', 'turn, zoom'], ['B', 'back']],
   opt: [['A', 'next'], ['X', 'previous'], ['B', 'back'], ['RS', 'scroll']],
   start: [['A', 'choose'], ['LB', ''], ['RB', 'bike type'], ['RS', 'scroll'], ['Menu', 'ride']],
   map: [['LS', 'move'], ['RT', ''], ['LT', 'zoom'], ['A', 'set'], ['LB', 'destination / spawn point'], ['X', 'clear route'], ['Y', 'find me'], ['RB', 'after a crash'], ['B', 'close']],
@@ -367,7 +371,7 @@ const BIKE_KEYS = $('#keyhint').textContent, keyHintText = () => (FOOT.on ? FOOT
 let padShown = '';
 function padHints() {
   const m = PAD.mode, a = FOOT.air, sel = PAD.sel;
-  const k = !PAD.on ? '' : m === 'air' && a ? (a.kind === 'heli' ? 'heli' : a.fighter ? 'jet' : 'plane') : m === 'menu' ? (!padRoot() ? '' : sel && /SELECT|INPUT/.test(sel.tagName) ? 'opt' : state === 'menu' && netEl.hidden ? 'start' : 'menu') : m;
+  const k = !PAD.on ? '' : m === 'air' && a ? (a.kind === 'heli' ? 'heli' : a.fighter ? 'jet' : 'plane') : m === 'menu' ? (!padRoot() ? '' : GAR.on ? (sel && sel.tagName === 'INPUT' ? 'garageOpt' : 'garage') : sel && /SELECT|INPUT/.test(sel.tagName) ? 'opt' : state === 'menu' && netEl.hidden ? 'start' : 'menu') : m;
   if (k === padShown) return; padShown = k;
   const bar = m === 'menu' || m === 'map';
   padBar.hidden = !(k && bar); if (k && bar) padBar.innerHTML = padLine(k);

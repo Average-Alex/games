@@ -18,12 +18,12 @@ function buildCards() {
   $('#tabE').setAttribute('aria-pressed', String(bikeTab === 'e'));
   $('#tabG').setAttribute('aria-pressed', String(bikeTab === 'gas'));
   $('#tabS').setAttribute('aria-pressed', String(bikeTab === 'street'));
-  for (const [k, bk] of Object.entries(BIKES)) {
-    if (bikeCat(bk) !== bikeTab) continue;
+  for (const k of Object.keys(BIKES)) {
+    const bk = bikeSpec(k); if (bikeCat(bk) !== bikeTab) continue;          // (yours, with what you've fitted)
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'card'; b.setAttribute('aria-pressed', String(k === bikeKey));
     const bar = (lbl, v) => `<div class="stat">${lbl}<span><i style="width:${Math.round(v * 100)}%"></i></span></div>`;
-    const spec = `${Math.round(bk.power / 1000 * 1.341)} hp · ${Math.round(bk.vmax * 3.6)} km/h · ${bk.mass} kg${bk.type === 'gas' ? ` · ${bk.stroke}-stroke` : ''}`;
+    const spec = `${Math.round(bk.power / 1000 * 1.341)} hp · ${Math.round(bk.vmax * 3.6)} km/h · ${Math.round(bk.mass)} kg${bk.type === 'gas' ? ` · ${bk.stroke}-stroke` : ''}`;
     b.innerHTML = `<div class="br2">${bk.brand}</div><div class="nm">${bk.name}</div><div class="sub">${bk.blurb}</div><div class="sub">${spec}</div><div class="stats">${bar('Power', bk.bars.power)}${bar('Top speed', bk.bars.speed)}${bar('Weight', bk.bars.weight)}${bar('Easy lift', bk.bars.ease)}</div>`;
     b.addEventListener('click', () => { bikeKey = k; store.set('wc-bike2', k); buildCards(); buildBike(); sfx.setBike(); if (MAP) placeRig(0); });
     bc.appendChild(b);
@@ -181,7 +181,7 @@ function resetRider(x, z, psi, v) {
     x, z, psi, v, y: 0, theta: 0, omega: 0, thr: 0, lean: 0, leanIn: 0, steer: 0, steerMouse: 0, popCd: 0,
     crashed: false, crashT: 0, crashReason: '', cpsi: psi, cb: null, cr: null,
     tricks: freshTricks(), vis: freshVis(), wob: 0, thrLock: 0, offenseT: 0, slideT: 0, alat: 0, roll: 0,
-    gear: 1, rpm: BIKES[bikeKey].engine ? BIKES[bikeKey].engine.idle : 0, shiftT: 0, limiter: false, clutchDump: 0,
+    gear: 1, rpm: BIKES[bikeKey].engine ? bikeNow().engine.idle : 0, shiftT: 0, limiter: false, clutchDump: 0,
     skid: 0, scrape: 0, bodySlide: 0, hitStop: 0, shake: 0, roadE: -1, onRoad: true, surface: 'road', bridgeE: -1,
     muniT: 0, tv: null, skidDist: 0, vb: null, cy: 0, gp: 0, nose: 0, noseV: 0, stop: null, pitch: 0, pitchV: 0, airRot: 0, spawnGrace: 1.5, redCd: 0, lastJunction: -1, riding: false,
   });
@@ -275,7 +275,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyV' && state === 'play') { const i = POVS.findIndex((p) => p[0] === pov); setPov(POVS[(i + 1) % POVS.length][0]); popup(POVS[(i + 1) % POVS.length][1]); }
   if (state === 'play') {
     if (e.code === 'Space' && !S.crashed && S.theta < 0.45 && S.popCd <= 0 && S.v > 1.5) {
-      const B = BIKES[bikeKey];
+      const B = bikeNow();
       let kick = 1.3;
       if (B.type === 'gas') { const f = S.rpm / B.engine.redline; kick = 0.8 + 1.4 * f; S.clutchDump = 1; }
       S.omega += kick / B.inertia; S.popCd = 0.9; sfx.pop();
@@ -368,7 +368,7 @@ function endBurnout() {
   S.burnT = 0;
 }
 function step(d) {
-  const B = BIKES[bikeKey];
+  const B = bikeNow();              // (with the mods on it: mods.js)
   S.steerMouse *= Math.exp(-d * 2.6);
   S.leanIn *= Math.exp(-d * 0.9);
   S.popCd -= d;
@@ -411,7 +411,7 @@ function step(d) {
   const sf = SURF[S.surface] || SURF.pave;
   const wet = (S.surface === 'road' || S.surface === 'pave') ? 1 - 0.22 * WX.wet : 1;
   // (over a crest the tyres barely touch; in a dip they dig in)
-  const load = clamp(S.vb.load, 0.12, 1.7), grip = B.grip * sf.grip * wet * (0.25 + 0.75 * load) * (B.knobby && (S.surface === 'grass' || S.surface === 'sand') ? 1.3 : 1);
+  const load = clamp(S.vb.load, 0.12, 1.7), grip = B.grip * sf.grip * wet * (0.25 + 0.75 * load) * (B.knobby && (S.surface === 'grass' || S.surface === 'sand') ? B.dirt || 1.3 : 1);
   // bridges: you can't ride through the railing
   if (high) S.bridgeE = -1;
   else if (q.in && (MAP.eFlag[q.e] & F_BRIDGE)) S.bridgeE = q.e;
@@ -457,7 +457,8 @@ function step(d) {
   const traction = B.traction * clamp(grip, 0.35, 1.1);
   const motor = S.thr * Math.min(traction, P / (m * Math.max(S.v, 2)));
   const engBrake = B.type === 'gas' ? 0.8 * (S.rpm / B.engine.redline) * (1 - S.thr) * (S.v > 1 ? 1 : 0) : 0.3 * (1 - S.thr) * (S.v > 1 ? 1 : 0);
-  const brakeDecel = brake * (S.theta > 0.05 ? 5.5 : S.nose > 0.05 ? 3.6 : 9) * clamp(grip, 0.4, 1.1);
+  // (better brakes: shorter stops, up to what the tyres hold; in a wheelie they mostly make the back brake easier to hold it on)
+  const bk = B.brake - 1, brakeDecel = brake * (S.theta > 0.05 ? 5.5 * (1 + bk * 0.25) : S.nose > 0.05 ? 3.6 * (1 + bk * 0.4) : 9 * (1 + bk * 0.5)) * clamp(grip, 0.4, 1.1);
   let a = burning ? -6 : motor - B.drag * S.v * S.v - (S.v > 0.1 ? sf.roll : 0) - brakeDecel - engBrake;
   // the hill: up it slows you, down it speeds you up (terrain.js)
   const slope = bikeSlope(); S.gp += (Math.atan(slope) - S.gp) * Math.min(1, d * 20);
@@ -480,7 +481,7 @@ function step(d) {
   const phi = PHI0 + S.lean * 0.2 + S.theta + 0.08 * Vv.stand + 0.05 * Vv.high;
   // (up a hill the bike already leans back: it comes up, and goes over, more easily; down one it's harder)
   const phiW = phi + S.gp;
-  let alpha = (B.ka * a * Math.sin(phi) - G * load * Math.cos(phiW)) / (3.6 * B.inertia) - 2.4 * S.omega + S.wob * 0.6;
+  let alpha = (B.ka * a * Math.sin(phi) - G * load * Math.cos(phiW)) / (3.6 * B.inertia) - (2.4 + 2.2 * bk * brake) * S.omega + S.wob * 0.6;
   if (S.theta <= 0 && alpha < 0 && S.omega <= 0) { alpha = 0; S.omega = 0; }
   S.omega += alpha * d;
   S.theta += S.omega * d;
@@ -490,7 +491,7 @@ function step(d) {
   }
   if (phiW > LOOP) { crash('Looped out', 'loop'); return; }
 
-  stoppieStep(d, grip, brake, leanKey); if (S.crashed) return;
+  stoppieStep(d, grip, brake, leanKey, 1 + bk * 0.5); if (S.crashed) return;
 
   // Steering: bicycle model, limited by what the tyres can hold. Push past the limit for too long and it lowsides.
   const steerIn = handsOff ? 0 : clamp(S.steerMouse + (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + PAD.steer, -1, 1) * (T.knee.on || T.side.on || T.super.on ? 0.6 : 1) * (T.switch.on ? 0.45 : 1) * (S.nose > 0.1 ? 0.4 : 1);
@@ -1081,7 +1082,7 @@ function placeRig(dt) {
   if (FOOT.on && FOOT.park) {
     // parked where you left it, leaning on its stand
     const P = FOOT.park; r.position.set(P.x, P.y + B.R, P.z); r.rotation.set(0, P.psi, 0.12);
-    rig.body.position.set(0, 0, 0); rig.body.rotation.set(0, 0, 0); suspRest(rig);
+    rig.body.position.set(0, 0, 0); rig.body.rotation.set(0, 0, 0); suspRest(rig); modGlow(rig);
     return;
   }
   if (S.crashed && S.cb) {
@@ -1120,6 +1121,7 @@ function placeRig(dt) {
       rig.legR.rotation.set(0.7 * P.nofoot - 1.5 * P.high + 0.35 * P.stand - 0.9 * P.knee, 0, -0.8 * P.nofoot - 0.25 * P.high + 0.5 * P.knee);
     }
   }
+  modGlow(rig);          // (its underglow stays on the road: modparts.js)
   const spin = S.crashed ? 0 : S.v * dt;
   rig.wheels[0].rotation.x += (spin + (S.crashed ? 0 : (S.burnSpin || 0) * dt)) / B.R; rig.wheels[1].rotation.x += spin / (B.Rf || B.R);
   if (rig.model && (S.crashed || (FOOT.on && FOOT.park))) rig.tgt = null;
@@ -1273,7 +1275,7 @@ function drawMinimap() {
 }
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function updateHUD(dt) {
-  const B = BIKES[bikeKey];
+  const B = bikeNow();
   const phiDeg = (PHI0 + S.lean * 0.2 + S.theta + (S.gp || 0)) * 180 / Math.PI;
   const shown = clamp(phiDeg, 0, 135), a = (180 - shown) * Math.PI / 180;
   $('#gNeedle').setAttribute('x2', (110 + 80 * Math.cos(a)).toFixed(1));
@@ -1347,6 +1349,7 @@ function frame(now) {
   requestAnimationFrame(frame); if (!paceDue(now)) return;          // (no more pictures than asked for: perf.js)
   const rawMs = now - last, dt = clamp(rawMs / 1000, 0, 0.05); last = now;
   padFrame(dt);          // an Xbox controller (pad.js)
+  if (GAR.on) { garageFrame(dt); return; }          // in the garage: that, instead of the city (garage.js)
   if (!MAP || !rig) { if (renderer) { renderer.skipUnready = 1; drawCity(); renderer.skipUnready = 0; } return; }
   governFrame(rawMs * PACE.ease, state === 'play' && !mapOpen && rawMs < 500);
   if (state === 'play' && !mapOpen && FOOT.menu) { /* a menu (store, market) is open: the world waits */ }

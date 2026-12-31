@@ -73,9 +73,9 @@ function screenRT() {
   if (!t) { t = RZ.rt = new THREE.WebGLMultisampleRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, encoding: THREE.sRGBEncoding }); t.samples = 4; }
   if (t.width !== w || t.height !== h) t.setSize(w, h); return t;
 }
-function drawCity() {
-  const t = screenRT(); if (!t) { renderer.render(scene, camera); return; }
-  const gl = renderer.getContext(), st = renderer.state; renderer.setRenderTarget(t); renderer.render(scene, camera); renderer.setRenderTarget(null);
+function drawCity(what = scene, cam = camera) {
+  const t = screenRT(); if (!t) { renderer.render(what, cam); return; }
+  const gl = renderer.getContext(), st = renderer.state; renderer.setRenderTarget(t); renderer.render(what, cam); renderer.setRenderTarget(null);
   st.bindFramebuffer(36008, renderer.properties.get(t).__webglFramebuffer); st.bindFramebuffer(36009, null); gl.blitFramebuffer(0, 0, t.width, t.height, 0, 0, t.width, t.height, 16384, 9728); st.bindFramebuffer(36008, null); st.bindFramebuffer(36160, null);
 }
 function screenFree() { if (RZ.rt) { RZ.rt.dispose(); RZ.rt = null; } }

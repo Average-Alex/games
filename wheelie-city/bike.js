@@ -53,9 +53,12 @@ function buildBike() {
   const gas = B.type === 'gas', st = B.style, road = st === 'sport' || st === 'naked';
   const root = new THREE.Group();                // at the rear axle; pitches for the wheelie
   const body = new THREE.Group(); root.add(body);
-  const bodyCol = riderLook.bike === 'stock' ? B.color : riderLook.bike, accent = M(B.accent, 0.4, 0.1), frame = M(B.frame, 0.35, 0.7);
+  // your paint, zone by zone, and the parts on it (mods.js); a bike standing about that isn't yours is as it left the shop
+  const F = bikeFit(), accentCol = F.paint.accent || B.accent, knobs = Object.keys(F.parts).length ? bikeSpec(bikeKey, F).knobby : B.knobby;
+  const bodyCol = F.paint.body || (riderLook.bike === 'stock' || typeof bikePropMode !== 'undefined' && bikePropMode ? B.color : riderLook.bike), accent = M(accentCol, 0.4, 0.1), frame = M(F.paint.frame || B.frame, 0.35, 0.7);
   // glossy clear-coated plastics and paint, real rubber texture on the tyres
   const paint = quality === 'low' ? M(bodyCol, 0.35, 0.25) : new THREE.MeshPhysicalMaterial({ color: bodyCol, roughness: 0.45, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.1 });
+  if (BIKE_FINISH[F.paint.finish]) { const [r, m, v] = BIKE_FINISH[F.paint.finish]; paint.roughness = r; paint.metalness = m; if (paint.isMeshPhysicalMaterial) paint.clearcoat = v; }
   shiny(surface(paint, 'paint', { dust: 0.25, s: 1.2, dustY: 0.3 }));
   const black = M('#141518', 0.6, 0.2), rubber = M('#121212', 0.92, 0, gearTex('rubber', 6, 1)), alloy = M('#b3bac0', 0.3, 0.85), gold = M('#d6a64f', 0.25, 0.85);
   const chrome = M('#d8dde2', 0.18, 1.0), engineM = M('#3c3f44', 0.45, 0.7), fin = M('#7d8186', 0.4, 0.8), pipeM = M(st === 'mx2' ? '#3b3632' : '#c9ccd0', 0.35, 0.9);
@@ -63,7 +66,7 @@ function buildBike() {
   lamp.color.set('#8d9296'); tailLamp.color.multiplyScalar(quality === 'ultra' ? 2.6 : 1.6);
 
   // The real model if it's here (bikemodels.js), else the simple bike below
-  const D = typeof modelBike === 'function' ? modelBike(body, B, bodyCol) : null, sc = st === 'scooter', ys = D && D.seat ? D.seat - 0.015 : ys0;   // (a kick scooter: stem, deck, small wheels, ridden standing)
+  const D = typeof modelBike === 'function' ? modelBike(body, B, bodyCol, F) : null, sc = st === 'scooter', ys = D && D.seat ? D.seat - 0.015 : ys0;   // (a kick scooter: stem, deck, small wheels, ridden standing)
   const dashCv = document.createElement('canvas'); dashCv.width = 256; dashCv.height = 128;
   const dashTex = new THREE.CanvasTexture(dashCv), dash = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.085), new THREE.MeshBasicMaterial({ map: dashTex }));
   const wheels = D ? D.wheels : []; let BAR, handX = 0.37;
@@ -76,13 +79,13 @@ function buildBike() {
     const w = new THREE.Group(); w.position.set(0, y, z);
     const fat = st === 'scooter' ? 0.035 : road ? (z ? 0.07 : 0.095) : st === 'grom' ? 0.085 : B.knobby ? 0.065 : 0.075;
     const tire = new THREE.Mesh(new THREE.TorusGeometry(r - fat, fat, 10, 40), rubber); tire.rotation.y = Math.PI / 2; tire.castShadow = true; w.add(tire);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(r - fat * 1.9, 0.014, 6, 40), B.knobby ? alloy : black); rim.rotation.y = Math.PI / 2; w.add(rim);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r - fat * 1.9, 0.014, 6, 40), F.paint.rim ? M(F.paint.rim, 0.34, 0.75) : B.knobby ? alloy : black); rim.rotation.y = Math.PI / 2; w.add(rim);
     if (B.knobby) {
       const kn = new THREE.InstancedMesh(new THREE.BoxGeometry(0.034, 0.026, 0.034), rubber, 72);
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
       let n = 0;
       for (let i = 0; i < 36; i++) for (const s of [-1, 1]) { const a = (i + (s > 0 ? 0.5 : 0)) / 36 * TAU; q.setFromAxisAngle(Xv, a); p.set(s * 0.036, Math.cos(a) * (r + 0.005), Math.sin(a) * (r + 0.005)); kn.setMatrixAt(n++, m4.compose(p, q, one)); }
-      w.add(kn);
+      if (knobs) w.add(kn); else kn.geometry.dispose();
       const pts = [];
       for (let i = 0; i < 32; i++) { const a = i / 32 * TAU, s = i % 2 ? 1 : -1; pts.push(s * 0.05, 0, 0, s * 0.008, Math.cos(a + 0.2 * s) * (r - 0.13), Math.sin(a + 0.2 * s) * (r - 0.13)); }
       const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
@@ -191,7 +194,7 @@ function buildBike() {
     seg(body, a, b, 0.018, 0.024, black);
     const d = new THREE.Vector3().subVectors(b, a), len = d.length(), pts = [];
     for (let i = 0; i <= 100; i++) { const t = i / 100, an = t * TAU * 8; pts.push(V3(Math.cos(an) * 0.038, len * (0.15 + t * 0.6), Math.sin(an) * 0.038)); }
-    const spring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 200, 0.006, 5), gas ? M('#d6c23a', 0.4, 0.4) : accent);
+    const spring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 200, 0.006, 5), F.paint.spring ? M(F.paint.spring, 0.4, 0.4) : gas ? M('#d6c23a', 0.4, 0.4) : accent);
     const sg = new THREE.Group(); sg.position.copy(a); sg.quaternion.setFromUnitVectors(Yv, d.normalize()); sg.add(spring); body.add(sg);
   }
   const midY = (ys - 0.12 + 0.05) / 2 + 0.02;
@@ -200,7 +203,7 @@ function buildBike() {
     const bw = st === 'rtr' ? 0.21 : 0.22, bl = st === 'rtr' ? 0.42 : 0.48;
     const box = rcube(body, V3(0, midY, 0.86), bw, ys - 0.14, bl, st === 'varg' ? black : paint); box.castShadow = true;
     rcube(body, V3(0, midY, 0.86 + bl / 2 + 0.005), bw + 0.01, 0.08, 0.02, accent);
-    if (st === 'surron' || st === 'talaria') for (const s of [-1, 1]) { const p = rcube(body, V3(s * (bw / 2 + 0.01), midY + 0.05, 0.86), 0.01, (ys - 0.14) * 0.55, bl * 0.8, accent); p.material = M(B.accent, 0.5, 0.1, { transparent: true, opacity: 0.85 }); }
+    if (st === 'surron' || st === 'talaria') for (const s of [-1, 1]) { const p = rcube(body, V3(s * (bw / 2 + 0.01), midY + 0.05, 0.86), 0.01, (ys - 0.14) * 0.55, bl * 0.8, accent); p.material = M(accentCol, 0.5, 0.1, { transparent: true, opacity: 0.85 }); }
     axle(body, V3(0, 0.08, 0.66), st === 'varg' ? 0.12 : 0.11, 0.17, st === 'varg' ? engineM : black, 20);
     beam(body, V3(-0.09, 0.14, 0.62), V3(-0.09, 0.07, 0), 0.012, 0.02, black);
     beam(body, V3(-0.09, 0.02, 0.62), V3(-0.09, -0.06, 0), 0.012, 0.02, black);
@@ -275,7 +278,7 @@ function buildBike() {
 
   // Rider, seated on the back of the seat for wheelies. Limbs pivot at hip and shoulder for tricks.
   // Built like a person in riding gear: shaped torso and pelvis, tapered limbs with joints, MX boots, gloves, a real MX helmet.
-  const gear = gas ? bodyCol : B.accent;
+  const gear = gas ? bodyCol : accentCol;
   // riding gear with real fabric and leather surface detail (Poly Haven scans as normal maps)
   const jersey = M(riderLook.jersey, 0.85, 0, gearTex('jersey', 3, 3)), dark = M(riderLook.pants, 0.9, 0, gearTex('denim', 3, 3)), pads = M('#1a1d21', 0.55, 0, gearTex('leather', 2, 2));
   const bootM = M('#e8e8e4', 0.55, 0, gearTex('leather', 2, 2)), bootSole = M('#1a1a1c', 0.9), buckle = M('#9aa0a6', 0.3, 0.8), skinM = M(riderLook.skin, 0.7);
@@ -373,7 +376,8 @@ function buildBike() {
   root.userData.tilt = true;          // (leans with the hill it's on: terrain.js)
   scene.add(root);
   rig = { root, body, wheels, rider, upper, head, eye, chest, barCam, dashCv, dashTex, B, detailed: D, paint, accent, ...limbs,
-    riderHome: { p: rider.position.clone(), q: rider.quaternion.clone() }, upperHome: upper.rotation.clone(), ragdoll: null, mk };
+    riderHome: { p: rider.position.clone(), q: rider.quaternion.clone() }, upperHome: upper.rotation.clone(), ragdoll: null, mk, barY: { y: BAR.y, z: BAR.z } };
+  if (typeof modDress === 'function') modDress(rig, B, F);
   // the realistic rider body, once the people models have loaded (else when they do: life.js)
   if (typeof attachRiderModel === 'function' && !(typeof bikePropMode !== 'undefined' && bikePropMode)) attachRiderModel(rig);
 }

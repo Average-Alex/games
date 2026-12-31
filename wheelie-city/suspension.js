@@ -14,7 +14,10 @@ const SUSP_LOOK = {
   dirt: { in: 0.15, out: 0.1, k: 105, c: 6.2 }, smc: { in: 0.12, out: 0.085, k: 125, c: 7.2 }, road: { in: 0.085, out: 0.055, k: 165, c: 8.5 },
   mini: { in: 0.085, out: 0.055, k: 140, c: 7 }, scooter: { in: 0.024, out: 0.012, k: 260, c: 11 },
 };
-const suspLook = (B) => SUSP_LOOK[B.style === 'scooter' ? 'scooter' : B.style === 'grom' ? 'mini' : B.style === 'smc' ? 'smc' : B.style === 'sport' || B.style === 'naked' ? 'road' : 'dirt'];
+// (better suspension has a bit more travel and moves more freely)
+const _suspSoft = new Map();
+function suspLook(B) { const k = suspKind(B), s = bikeNow().soft; if (s === 1) return SUSP_LOOK[k]; const id = k + s; let o = _suspSoft.get(id); if (!o) { const q = SUSP_LOOK[k]; _suspSoft.set(id, o = { in: q.in * (1 + (s - 1) * 0.35), out: q.out * (1 + (s - 1) * 0.35), k: q.k / s, c: q.c }); } return o; }
+const suspKind = (B) => (B.style === 'scooter' ? 'scooter' : B.style === 'grom' ? 'mini' : B.style === 'smc' ? 'smc' : B.style === 'sport' || B.style === 'naked' ? 'road' : 'dirt');
 
 function suspStep(r, dt) {
   const B = r.B, K = suspLook(B), L = B.L, T = K.in, d = Math.min(0.05, dt || 0), o = S.vb, high = !(o && o.air) ? 0 : o.Y !== undefined ? o.Y - o.g : S.y, fly = high > 0.02, th = Math.max(0, S.theta), nose = Math.max(0, S.nose || 0);

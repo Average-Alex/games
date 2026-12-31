@@ -7,7 +7,7 @@ Object.defineProperty(BIKES, 'police', { value: { ...BIKES.z900, name: 'Police',
 BIKE_MODELS.police = 'cbr';
 function copMotoBuild() {
   if (COPM.master || !PEOPLE.ready || !BMODEL.got[BIKE_MODELS.police] || state === 'wardrobe') return;
-  const p = { rig: null, meta: { bike: 'police', rl: { ...riderLook, bike: 'stock', helmet: '#f2f2ee', gear: '#1a3f8a' }, lk: { ...copLook(), sex: 'male' } } }, keep = {}; for (const k of NET_S) keep[k] = S[k];
+  const p = { rig: null, meta: { bike: 'police', rl: { ...riderLook, bike: 'stock', helmet: '#f2f2ee', gear: '#1a3f8a', fit: NO_FIT }, lk: { ...copLook(), sex: 'male' } } }, keep = {}; for (const k of NET_S) keep[k] = S[k];
   try {
     netAs(p, () => { buildBike(); p.rig = rig; }); if (!p.rig || !p.rig.detailed) return;
     const rnd = Math.random; Math.random = () => 0.5; try { netAs(p, () => attachRiderModel(p.rig)); } finally { Math.random = rnd; }        // (the officer in the police vest)

@@ -238,7 +238,7 @@ function disposeProp(prop) {
 }
 function placeProp(r) {
   const B = BIKES[r.key];
-  r.prop.root.position.set(r.x, (r.y || 0) + B.R, r.z); r.prop.root.rotation.order = 'YXZ'; r.prop.root.rotation.set(0, r.yaw, 0.12);
+  r.prop.root.position.set(r.x, (r.y || 0) + B.R, r.z); r.prop.root.rotation.order = 'YXZ'; r.prop.root.rotation.set(0, r.yaw, 0.12); modGlow(r.prop, true);
 }
 function spawnRideable() {
   for (let tries = 0; tries < 8; tries++) {
@@ -259,7 +259,7 @@ function spawnRideable() {
 let rideSpawnT = 0;
 function updateRideables(dt) {
   rideSpawnT -= dt;
-  for (let k = RIDE_PARK.length - 1; k >= 0; k--) { const r = RIDE_PARK[k]; if (Math.hypot(r.x - S.x, r.z - S.z) > 220 && !r.mine) { disposeProp(r.prop); RIDE_PARK.splice(k, 1); } }
+  for (let k = RIDE_PARK.length - 1; k >= 0; k--) { const r = RIDE_PARK[k]; if (r.prop.glow) modGlow(r.prop, true); if (Math.hypot(r.x - S.x, r.z - S.z) > 220 && !r.mine) { disposeProp(r.prop); RIDE_PARK.splice(k, 1); } }
   if (FOOT.on && !FOOT.store && rideSpawnT <= 0 && RIDE_PARK.filter((r) => !r.mine).length < 4) { rideSpawnT = 1.5; spawnRideable(); }
 }
 function rideableNear() {

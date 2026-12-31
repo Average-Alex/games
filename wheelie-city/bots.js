@@ -39,6 +39,14 @@ const BOT_BIKES = ['lbx', 'crf450', 'smc', 'ultra', 'duke390', 'varg', 'sx125', 
 const BOT_TRICKS = ['nohand', 'knee', 'nofoot', 'stand', 'high', 'nac', 'side', 'candy'];
 const BOT_AIR = ['super', 'nac', 'nohand', 'nofoot', 'whip', 'whip', 'whip', 'clicker', 'cancan', 'cliff', 'lazy', 'indian', 'shaolin', 'rock', 'seatgrab', 'tsunami'];          // (up in the air; with height enough, a flip)
 const BOT_KIT = ['#e8e6e0', '#17181a', '#c23a2a', '#2a5fa8', '#e07a1c', '#2f7a4a', '#d8b02a', '#7a3a9a', '#2fb0b8', '#d85a8a'];
+// what they've done to their bikes: a few parts that go on it, sometimes some paint, often lights underneath (only looks: they ride the same)
+const BOT_GLOW = ['#37e0cf', '#ff3d7f', '#8a5cf5', '#38a0ff', '#5cff8a', '#ff5a2a', '#f2f2ff'];
+function botFit(bike) {
+  const R = Math.random, f = { parts: {}, paint: {}, glow: '' }; if (R() < 0.15) return f;
+  for (const s of slotsFor(bike)) if (s !== 'glow' && R() < 0.42) f.parts[s] = pick(R, modsFor(bike, s)).id;
+  if (R() < 0.6) { f.parts.glow = 'glow-led'; f.glow = pick(R, BOT_GLOW); }
+  if (R() < 0.4) for (const z of ['accent', 'rim', 'spring']) if (R() < 0.5) f.paint[z] = pick(R, BOT_KIT); return f;
+}
 const botRig = (u, on) => { const r = u.bot.p.rig; if (r) r.root.visible = on; };
 
 function botPool() {
@@ -47,7 +55,7 @@ function botPool() {
   for (let i = 0; i < n; i++) {
     const bike = BOT_BIKES[(i + k0 * 3) % BOT_BIKES.length], male = R() < 0.65, g = new THREE.Group(); g.visible = false;
     const lk = { sex: male ? 'male' : 'female', tone: Math.floor(R() * 6), hair: male ? 'hair_buzzed' : 'hair_long', hairCol: '#2a1d14', beard: false, top: R() < 0.7 ? 'long' : 'tee', topCol: pick(R, BOT_KIT), legs: 'trousers', legsCol: pick(R, ['#17181a', '#262b33', '#3a4656', '#6a6250', '#e2e0da']), shoes: pick(R, ['#e8e8e4', '#1a1a1c', '#6a4a2a']) };
-    const rl = { helmet: pick(R, BOT_KIT), jersey: lk.topCol, pants: lk.legsCol, gloves: pick(R, ['#17181a', '#e8e6e0', '#c23a2a']), skin: '#c99375', bike: R() < 0.45 ? 'stock' : pick(R, BOT_KIT) };
+    const rl = { helmet: pick(R, BOT_KIT), jersey: lk.topCol, pants: lk.legsCol, gloves: pick(R, ['#17181a', '#e8e6e0', '#c23a2a']), skin: '#c99375', bike: R() < 0.45 ? 'stock' : pick(R, BOT_KIT), fit: botFit(bike) };
     const u = { g, body: new THREE.Group(), T: { L: 1.9, W: 0.7, H: 1.6 }, kind: 'car', own: true, on: false, bot: { p: { rig: null, meta: { bike, rl, lk } }, i } }; units.push(u); BOTS.list.push(u);
   }
 }

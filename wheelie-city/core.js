@@ -176,15 +176,17 @@ const BIKES = {
            R: 0.31, Rf: 0.3, L: 1.38, seat: 0.82, knobby: false, color: '#c8102e', accent: '#f2f2f2', frame: '#1f3fa8', style: 'sport',
            engine: { idle: 1300, redline: 15000, gears: 6, curve: 'four', pipe: 62, muffle: 2800, cyl: 4 } },
 };
-for (const b of Object.values(BIKES)) {
+// what follows from those numbers (again, for a bike with mods on it: mods.js)
+function bikeSums(b) {
   const m = b.mass + 75; b.drag = b.power / m / (b.vmax ** 3);
   if (b.engine) {
     // Overall ratios: top gear hits the redline at top speed, first gear ~2.7x taller
-    const e = b.engine, wheelRpmTop = b.vmax / (TAU * b.R) * 60, top = e.redline / wheelRpmTop;
+    const e = b.engine = { ...b.engine }, wheelRpmTop = b.vmax / (TAU * b.R) * 60, top = e.redline / wheelRpmTop;
     e.ratios = Array.from({ length: e.gears }, (_, g) => top * (2.7 ** ((e.gears - 1 - g) / (e.gears - 1))));
   }
   b.bars = { power: clamp(Math.log(b.power / 4000) / Math.log(16), 0.08, 1), speed: clamp((b.vmax - 18) / 32, 0.08, 1), weight: clamp((b.mass - 50) / 100, 0.05, 1), ease: clamp(1.25 - b.inertia * 0.6 - b.power / 120000, 0.1, 1) };
 }
+for (const b of Object.values(BIKES)) { b.brake = b.soft = 1; bikeSums(b); }
 
 const POVS = [
   ['chase', 'Chase'], ['far', 'Far chase'], ['first', 'Helmet cam'], ['chest', 'Chest mount'],

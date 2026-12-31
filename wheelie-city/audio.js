@@ -97,10 +97,10 @@ const sfx = (() => {
   let windG, windF, buffG, rainG, scrapeG, scrapeF, slideG, skidG, skidTone, skidF, heliG, heliP, cityG;
   const sirens = [], traffic = [];
   function engineCfg() {
-    const B = BIKES[bikeKey];
-    if (B.type === 'e') return { type: 'e', tyres: recKey === bikeKey, R: B.R, ratio: B.motor.ratio, poles: B.motor.poles, mesh: B.motor.mesh, chain: B.motor.chain, knobby: B.knobby };
+    const B = bikeNow(), loud = B.loud || 1, open = B.open || 1, P = bikeFit().parts;          // (a pipe is louder and brighter; gearing, controller and motor move the whine: mods.js)
+    if (B.type === 'e') return { type: 'e', tyres: recKey === bikeKey, R: B.R, ratio: B.motor.ratio, poles: B.motor.poles, mesh: B.motor.mesh * (P.motor ? 1.07 : 1) * (P.controller ? 1.03 : 1), chain: B.motor.chain, knobby: B.knobby };
     const E = B.engine, n = E.cyl || 1;      // (the small twins here have 180-degree cranks: they fire in a one-two, then rest)
-    return { type: 'gas', stroke: B.stroke, redline: E.redline, pipe: E.pipe, muffle: B.stroke === 2 ? E.muffle * 0.42 : clamp(E.muffle * 0.52, 520, 1250), fire: B.stroke === 2 ? [0, 0.5] : n === 1 ? [0] : n === 2 ? [0, 0.25] : [0, 0.25, 0.5, 0.75], body: n === 1 ? 95 : n === 2 ? 125 : 160, gain: n === 1 ? 1.25 : 1 };
+    return { type: 'gas', stroke: B.stroke, redline: E.redline, pipe: E.pipe * (P.engine ? 0.95 : 1), muffle: (B.stroke === 2 ? E.muffle * 0.42 : clamp(E.muffle * 0.52, 520, 1250)) * open, fire: B.stroke === 2 ? [0, 0.5] : n === 1 ? [0] : n === 2 ? [0, 0.25] : [0, 0.25, 0.5, 0.75], body: n === 1 ? 95 : n === 2 ? 125 : 160, gain: (n === 1 ? 1.25 : 1) * loud };
   }
   // what's under each kind of bonnet
   const EVEN = (n) => Array.from({ length: n }, (_, i) => i / n), V8 = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875].map((x, i) => x + (i % 4 === 1 ? 0.03 : i % 4 === 2 ? -0.03 : 0));
@@ -211,9 +211,9 @@ const sfx = (() => {
   }
   function recStep(t, on, v) {
     if (!rec) return; const R = recKey === bikeKey && REC_BIKE[bikeKey], play = on && R && !muted; if (!R) { recG.gain.setTargetAtTime(0, t, 0.05); return; }
-    const M = REC.idx[R.r], e = BIKES[bikeKey].type === 'e', thr = clamp(S.thr || 0, 0, 1), f = recPitch(e ? M.hi * R.rev * v / 16 : (S.rpm || 0) / M.turns * R.rev, M.hi), up = clamp(f / M.hi, 0, 1);
+    const M = REC.idx[R.r], B = bikeNow(), e = B.type === 'e', loud = B.loud || 1, open = B.open || 1, thr = clamp(S.thr || 0, 0, 1), f = recPitch(e ? M.hi * R.rev * (B.ratio || 1) * v / 16 : (S.rpm || 0) / M.turns * R.rev, M.hi), up = clamp(f / M.hi, 0, 1);
     rec.port.postMessage({ f: Math.max(M.lo * (e ? 0.12 : 0.55), f), thr, on: play ? 1 : 0, lim: S.limiter ? 1 : 0 });
-    recG.gain.setTargetAtTime(play ? R.v * (e ? Math.min(1, v / 3) * (0.16 + 0.55 * thr) : (0.42 + 0.4 * thr) * (0.72 + 0.4 * up)) : 0, t, 0.05); recLP.frequency.setTargetAtTime(R.dull + (R.bright - R.dull) * Math.min(1, thr * 0.75 + up * 0.35), t, 0.06);
+    recG.gain.setTargetAtTime(play ? R.v * loud * (e ? Math.min(1, v / 3) * (0.16 + 0.55 * thr) : (0.42 + 0.4 * thr) * (0.72 + 0.4 * up)) : 0, t, 0.05); recLP.frequency.setTargetAtTime(open * R.dull + open * (R.bright - R.dull) * Math.min(1, thr * 0.75 + up * 0.35), t, 0.06);
   }
   const tmpV = new THREE.Vector3(), tmpU = new THREE.Vector3();
   function listener() {
