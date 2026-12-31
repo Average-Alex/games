@@ -11,15 +11,16 @@
 //   botWho(pack)     who comes along, and who carries on; botOwnTime(d) is what they do on their own
 //   botCops(d)       now and then a patrol car goes after one of them; botChase() is how it drives
 //   botOff(u, ...)   off the road: up the curb, over the grass, round the corner the short way; botOffRows feels out the ground
+//   botRamp(u, ...)  the ramps: lined up, up to speed and over; botLap() is a pack that stops at one for a few goes at it
 //   botFall(u, ...)  knocked off: the bike goes down and the rider with it
 // They are drawn and posed exactly like you and your friends online (netAs, placeRig), so the suspension, the tricks and
 // the way the rider moves are the real ones. S is theirs while that happens, and is put back straight after.
 'use strict';
-const BOTS = { list: [], outT: 2, buildT: 1, first: 0, serial: 0, hits: 0, offT: 0, cheerT: 0, copT: 20, yours: null, yoursT: -99, meet: null, joinGap: 0 };
+const BOTS = { list: [], outT: 2, buildT: 1, first: 0, serial: 0, hits: 0, offT: 0, cheerT: 0, copT: 20, yours: null, yoursT: -99, meet: null, joinGap: 0, lapT: 3 };
 const BOT_WILD = 0.88, BOT_ALONE = 0.15;          // (how many ride recklessly; how often one goes out alone)
 // those riding with you have a mind of their own (botMind): where each likes to wait when you stop (how far ahead of you),
 // and what they're in the mood for: [how fast next to their usual, seconds at least, seconds at most, how often, weaving]
-const BOT_MIND_SPOTS = [-8, 7, 15, -15, 22, 11, -22];
+const BOT_MIND_SPOTS = [-8, 7, 15, -15, 22, 11, -22, 2, -28];
 const BOT_MIND_MOODS = [[1, 6, 15, 0.32, 0.2], [1.13, 5, 12, 0.18, 0.2], [0.87, 5, 12, 0.18, 0.2], [1.4, 3, 6, 0.1, 0.1], [0.74, 4, 8, 0.1, 0.4], [1, 5, 10, 0.12, 1.3]];          // (cruise, push on, ease off, sprint ahead, hang back, weave)
 // what they say, each voice in its own words: all of it is recorded (voice.js), except under _ (that's for before the voices are in)
 const BOT_SAY = {
@@ -42,7 +43,7 @@ const botRig = (u, on) => { const r = u.bot.p.rig; if (r) r.root.visible = on; }
 
 function botPool() {
   for (const u of BOTS.list) netUnbuild(u.bot.p); BOTS.list = []; BOTS.buildT = 1;
-  const n = quality === 'low' ? 4 : quality === 'med' ? 5 : quality === 'high' ? 6 : 7, k0 = BOTS.serial++, R = Math.random;
+  const n = quality === 'low' ? 6 : quality === 'med' ? 7 : quality === 'high' ? 8 : 9, k0 = BOTS.serial++, R = Math.random;
   for (let i = 0; i < n; i++) {
     const bike = BOT_BIKES[(i + k0 * 3) % BOT_BIKES.length], male = R() < 0.65, g = new THREE.Group(); g.visible = false;
     const lk = { sex: male ? 'male' : 'female', tone: Math.floor(R() * 6), hair: male ? 'hair_buzzed' : 'hair_long', hairCol: '#2a1d14', beard: false, top: R() < 0.7 ? 'long' : 'tee', topCol: pick(R, BOT_KIT), legs: 'trousers', legsCol: pick(R, ['#17181a', '#262b33', '#3a4656', '#6a6250', '#e2e0da']), shoes: pick(R, ['#e8e8e4', '#1a1a1c', '#6a4a2a']) };
@@ -53,30 +54,38 @@ function botPool() {
 function botFresh(u) {
   const b = u.bot; Object.assign(b, { vis: freshVis(), th: 0, om: 0, nose: 0, nv: 0, roll: 0, dodge: (Math.random() - 0.5) * 0.8, dv: 0, thr: 0, lean: 0, pop: 0, vb: null, pitch: 0, pv: 0, y: 0, gp: 0, wt: 0, rest: 0.5 + Math.random() * 3, want: 0.7, t: Math.random() * 50, trick: null, trickT: 0, down: 0, lead: null, path: [], skip: 0, ly: u.yaw, lv: u.v, stopT: 0, fly: false, ramp: null, rampK: 1, rampV: 12, rampT: 0, rampNo: null, rampYes: false, onR: null, offR: 0, kick: false, big: false, air: null, airD: 1, airT: 1, airV: 0, flip: 0, whip: 0, hopT: 5 + Math.random() * 15, friendly: Math.random() < 0.95, me: 0, noMe: 0, cop: null, pull: 0, rider: null, age: 0, wild: Math.random() < BOT_WILD, wrongT: 2 + Math.random() * 6, pk: 0, sway: Math.random() < 0.6 ? 0.45 : 0 });
   Object.assign(b, { joins: null, stay: null, away: 0, hang: null, hangT: 30 + Math.random() * 110 });          // (whose company they keep: botJoins, botOwnTime)
-  Object.assign(b, { offT: 3 + Math.random() * 8, offOn: 0, offSide: 1, offAt: 1.4, offHeld: 0, offFol: Math.random() < 0.7, offNx: null, offShut: false, offGo: 0, offTry: 0, offBk: 0, offSq: false, offIs: false, offO: null, cy: roadY(RC[MAP.eCls[u.e]].rank) });
+  Object.assign(b, { offT: 3 + Math.random() * 8, offOn: 0, offSide: 1, offAt: 1.4, offHeld: 0, offFol: Math.random() < 0.7, offNx: null, offShut: false, offGo: 0, offTry: 0, offBk: 0, offSq: false, offIs: false, offO: null, lap: null, lapNo: 0, cy: roadY(RC[MAP.eCls[u.e]].rank) });
   u.vb = null; u.push = null; u.drv = 1.1 + Math.random() * 0.35; u.g.position.set(u.x, 0, u.z); u.g.rotation.set(0, u.yaw, 0); u.parked = false; if (b.p.rig) { b.p.rig.sus = null; b.p.rig.rider.visible = true; }
+}
+// a pack left a long way behind you, out of sight: off home, so that the next one can turn up ahead
+function botBack() {
+  if (S.v < 5) return; const far = (f) => { const x = f.x - S.x, z = f.z - S.z, r = f.bot.p.rig; return Math.hypot(x, z) > 170 && x * Math.sin(S.psi) + z * Math.cos(S.psi) < -100 && !(r && r.root.visible) && !f.bot.cop; };
+  for (const u of BOTS.list) if (u.on && !u.bot.me && !u.bot.lead && !u.bot.down && far(u)) { const P = botOwnPack(u); if (P.every(far)) { for (const f of P) deactivate(f); return; } }
 }
 // sent out: somewhere in the streets around, going whichever way they're going, mostly with friends behind
 function botOut() {
+  botBack();
   const free = BOTS.list.filter((u) => !u.on && u.bot.p.rig && !(u.bot.wait > simTime)); if (!free.length) return; const alone = Math.random() < BOT_ALONE; if (!alone && free.length < 3 && BOTS.list.some((q) => q.on || !q.bot.p.rig)) { BOTS.outT = 5; return; }          // (waits for somebody to ride with)
   const u = free[0], gang = !alone && free.length > 1; if (!activate(u, BOTS.first++ < 2)) return;
+  // (mostly out on the same sort of trip as you: going your way, wherever they are. What comes the other way is only ever a hello)
+  if (BOTS.first > 2 && Math.random() < 0.75) for (let i = 0; i < 8 && (Math.cos(u.yaw - S.psi) < 0.6 || Math.hypot(u.x - S.x, u.z - S.z) > 160); i++) if (!activate(u)) { deactivate(u); return; }
   // (often out on a street with a ramp in it)
-  if (Math.random() < 0.5) { const R = RAMPS.filter((r) => rampEdge(r) >= 0 && Math.hypot(r.x - S.x, r.z - S.z) > 95); if (R.length) { const r = pick(Math.random, R), was = [u.e, u.dir, u.s, u.off, u.lane]; u.e = r.e; u.dir = MAP.eFlag[r.e] & F_ONEWAY || Math.random() < 0.5 ? 1 : -1; u.s = Math.min(14, MAP.eLen[r.e] * 0.2); u.off = undefined; u.lane = 0; unitPlace(u); if (Math.hypot(u.x - S.x, u.z - S.z) < 70 || units.some((o) => o !== u && o.on && Math.hypot(o.x - u.x, o.z - u.z) < 8)) { [u.e, u.dir, u.s, u.off, u.lane] = was; unitPlace(u); } } }
+  if (Math.random() < 0.65) { const all = RAMPS.filter((r) => rampEdge(r) >= 0 && Math.hypot(r.x - S.x, r.z - S.z) > 95), on = all.filter((r) => ((r.x - S.x) * Math.sin(S.psi) + (r.z - S.z) * Math.cos(S.psi)) / Math.hypot(r.x - S.x, r.z - S.z) > 0.8), R = on.length && Math.random() < 0.75 ? on : all; if (R.length) { const side = (q) => Math.abs((q.x - S.x) * Math.cos(S.psi) - (q.z - S.z) * Math.sin(S.psi)), r = R === on && Math.random() < 0.6 ? on.reduce((p, q) => (side(q) < side(p) ? q : p)) : pick(Math.random, R), was = [u.e, u.dir, u.s, u.off, u.lane]; u.e = r.e; u.dir = MAP.eFlag[r.e] & F_ONEWAY || Math.random() < 0.5 ? 1 : -1; u.s = Math.min(14, MAP.eLen[r.e] * 0.2); u.off = undefined; u.lane = 0; unitPlace(u); if (Math.hypot(u.x - S.x, u.z - S.z) < 70 || units.some((o) => o !== u && o.on && Math.hypot(o.x - u.x, o.z - u.z) < 8)) { [u.e, u.dir, u.s, u.off, u.lane] = was; unitPlace(u); } } }
   if (gang && u.s < 14) { u.s = Math.min(14, MAP.eLen[u.e] * 0.8); u.off = undefined; unitPlace(u); }
   botFresh(u); if (gang) u.bot.wild = true; let back = 0;
-  if (gang) for (const f of free.slice(1, 3 + (Math.random() < 0.6 ? 1 : 0) + (Math.random() < 0.3 ? 1 : 0))) {
+  if (gang) for (const f of free.slice(1, 4 + (Math.random() < 0.6 ? 1 : 0) + (Math.random() < 0.4 ? 1 : 0))) {
     back++; Object.assign(f, { e: u.e, dir: u.dir, s: Math.max(0.5, u.s - Math.ceil(back / 2) * 5), lane: u.lane, mode: 'graph', next: null, prev: null, off: undefined, honkCd: 0, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0, v: u.v }); unitPlace(f);
     if (units.some((o) => o !== f && o !== u && o.on && Math.hypot(o.x - f.x, o.z - f.z) < 5 && !o.bot)) continue; f.on = f.g.visible = true; botFresh(f); f.bot.wild = true; f.bot.lead = u; f.bot.pk = back; f.bot.dodge = back % 2 ? 0.8 : -0.8;
   }
 }
-// which way to go with you: the street that leads nearest to where you're heading
+// which way to go with you: the street that leads nearest to where you're heading (not a one-way the other way: there's no turning round in it)
 function botWith(u, X = S.x, Z = S.z, psi = S.psi) {
   const m = MAP, node = u.dir > 0 ? m.eB[u.e] : m.eA[u.e], back = u.dir > 0 ? u.e * 2 + 1 : u.e * 2, [bx, bz] = dirFromNode(node, back), fx = Math.sin(psi), fz = Math.cos(psi);
   const far = Math.max(25, (m.nx[node] - X) * fx + (m.nz[node] - Z) * fz + 28), tx = X + fx * far, tz = Z + fz * far; let best = null, bd = 1e9;
   for (let k = m.adjS[node]; k < m.adjS[node + 1]; k++) {
     const ent = m.adj[k], e = ent >> 1, dir = ent & 1 ? -1 : 1; if (ent === back || !RC[m.eCls[e]].drive || (m.eFlag[e] & F_ONEWAY) && dir < 0) continue;
     const [dx, dz] = dirFromNode(node, ent), turn = Math.acos(clamp(-bx * dx - bz * dz, -1, 1)); if (turn > 2.7) continue;
-    const q = Math.hypot(m.nx[node] + dx * 28 - tx, m.nz[node] + dz * 28 - tz); if (q < bd) { bd = q; best = { e, dir, turn, w: 1, side: dz * -bx + dx * bz }; }
+    const q = Math.hypot(m.nx[node] + dx * 28 - tx, m.nz[node] + dz * 28 - tz) + (u.bot && m.eFlag[e] & F_ONEWAY && dx * fx + dz * fz < -0.5 ? 60 : 0); if (q < bd) { bd = q; best = { e, dir, turn, w: 1, side: dz * -bx + dx * bz }; }
   }
   return best || chooseNext(u);
 }
@@ -255,6 +264,8 @@ function botSay(u, k) {
 // Meeting: riders you come across aren't looking for you. When you're near each other a moment, going much the same way,
 // one says hello, and some then just fall in and ride with you
 function botMeetPack(u) { const top = u.bot.lead || u; return [u, ...BOTS.list.filter((f) => f !== u && f.on && !f.bot.down && !f.bot.me && !f.bot.cop && (f === top || f.bot.lead === top))]; }
+// (going your way, or able to turn round while you're standing there: the others would be gone again in a moment)
+const botAlong = (u) => { const cs = Math.cos(u.yaw - S.psi); return cs > 0.4 || S.v < 3 && u.v < 12 && !(MAP.eFlag[u.e] & F_ONEWAY); };
 function botMeet(d, you) {
   const m = BOTS.meet, free = you && !S.crashed && !WALK.on && stars() < 1, up = S.y || 0;
   if (m) {
@@ -265,15 +276,15 @@ function botMeet(d, you) {
   for (const u of BOTS.list) {
     const b = u.bot, D = Math.hypot(u.x - S.x, u.z - S.z); if (!u.on || b.me || b.down) { b.nearT = 0; continue; }
     if (D < 120 && VOICE.idx) { const V = botVoice(u); if (V && !VOICE.want[V.k] && !VOICE.busy) { VOICE.busy = true; voiceLoad(V.k).finally(() => { VOICE.busy = false; }); } }          // (their voice, fetched before they need it)
-    if (!free || S.surface !== 'road' || D > 40 || Math.abs(up - b.y) > 3 || b.cop || b.pull && !b.hang || b.noMe > 0 || b.joinNo > simTime) { b.nearT = 0; continue; } b.nearT = (b.nearT || 0) + d;
+    if (!free || S.surface !== 'road' || D > 65 || Math.abs(up - b.y) > 3 || b.cop || b.pull && !b.hang || b.noMe > 0 || b.joinNo > simTime) { b.nearT = 0; continue; } b.nearT = (b.nearT || 0) + d;
     const hi = () => { if (b.hiT > simTime) return 0; for (const f of botMeetPack(u)) f.bot.hiT = simTime + 60; return botSay(u, 'hi'); };
-    const same = Math.hypot(Math.sin(u.yaw) * u.v - Math.sin(S.psi) * S.v, Math.cos(u.yaw) * u.v - Math.cos(S.psi) * S.v) < 24; if (!same) { if (D < 20 && b.nearT > 0.2) hi(); continue; }          // (going the other way: a shout in passing)
-    if (b.nearT < 0.6) continue; if (!botJoins(u)) { hi(); continue; }
+    const same = Math.hypot(Math.sin(u.yaw) * u.v - Math.sin(S.psi) * S.v, Math.cos(u.yaw) * u.v - Math.cos(S.psi) * S.v) < 24; if (!same || !botAlong(u)) { if (D < 20 && b.nearT > 0.2) hi(); continue; }          // (going the other way: a shout in passing)
+    if (b.nearT < 0.4) continue; if (!botJoins(u)) { hi(); continue; }
     if (BOTS.joinGap > simTime) continue; b.hiT = 0; BOTS.meet = { u, at: simTime + hi() + 0.35 }; return;
   }
 }
 function botJoin(u) {
-  const pack = botMeetPack(u), come = botWho(pack); BOTS.joinGap = simTime + 45; for (const f of pack) if (!come.includes(f)) f.bot.joinNo = simTime + 120;
+  const pack = botMeetPack(u), come = botWho(pack.filter((f) => f === u || Math.hypot(f.x - S.x, f.z - S.z) < 110 && botAlong(f))); BOTS.joinGap = simTime + 12; for (const f of pack) if (!come.includes(f)) f.bot.joinNo = simTime + 50;
   for (const f of come) { f.bot.me = 1; f.bot.lead = null; } if (come.length) { botSay(come.includes(u) ? u : come[0], 'yes'); popup(`Riding with ${come.length} rider${come.length > 1 ? 's' : ''}`, 'good'); }
 }
 // one of theirs, off their bike: what happens to them is between you (life.js asks before anyone calls the police)
@@ -301,7 +312,7 @@ function botCrew(d) {
   const you = !FOOT.on && !S.riding && !(FOOT.store); BOTS.offT = you ? 0 : BOTS.offT + d; const mine = []; let bye = false; BOTS.cheerT -= d; { const r = you && RAMPS.length ? rampFind(S.x, S.z) : null; if (r) { BOTS.yours = r; BOTS.yoursT = simTime; } }          // (the ramp you've just taken: they'll want it too)
   for (const u of BOTS.list) {
     const b = u.bot; if (!u.on) { b.me = 0; continue; } const D = Math.hypot(u.x - S.x, u.z - S.z); if (b.noMe > 0) b.noMe -= d;
-    if (b.me && (D > 240 || BOTS.offT > 15)) { if (D < 40 && !b.down && !bye) { bye = true; botSay(u, 'later'); } b.me = 0; b.noMe = 60; } if (b.me && !b.down) mine.push(u);
+    if (b.me && (D > 300 || BOTS.offT > 15)) { if (D < 40 && !b.down && !bye) { bye = true; botSay(u, 'later'); } b.me = 0; b.noMe = 15; } if (b.me && !b.down) mine.push(u);
   }
   botMeet(d, you);
   if (mine.length && BOTS.cheerT < 0 && you && !S.crashed && (W.active && S.theta > 0.5 || S.vb && S.vb.air && S.vb.airT > 0.7)) { BOTS.cheerT = 9 + Math.random() * 10; const u = mine.reduce((p, q) => (Math.hypot(p.x - S.x, p.z - S.z) < Math.hypot(q.x - S.x, q.z - S.z) ? p : q)); botSay(u, 'cheer'); }
@@ -334,7 +345,7 @@ function botFall(u, vx = 0, vz = 0) {
 // ---- Who rides with you and who has something else on. Whether a pack is the sort that joins you is settled once (botJoins);
 // if so some come along, the rest ride on as a pack of their own (botWho). Nobody stays for ever: after a few minutes one
 // turns off where you don't. And on their own they pull over now and then, stand about for a bit, and go on (botOwnTime)
-const BOT_OWN = { pack: 0.7, alone: 0.4, most: 4, toldT: -99 }, _own = {};
+const BOT_OWN = { pack: 0.9, alone: 0.7, most: 7, toldT: -99 }, _own = {};
 const botOwnTop = (u) => { let q = u; for (let i = 0; i < 8 && q.bot.lead; i++) q = q.bot.lead; return q; };
 const botOwnPack = (u) => { const top = botOwnTop(u); return BOTS.list.filter((f) => f.on && !f.bot.me && !f.bot.down && botOwnTop(f) === top); };
 const botOwnMine = () => BOTS.list.filter((f) => f.on && f.bot.me);
@@ -346,12 +357,12 @@ function botJoins(u) {
 // (pack: whoever you met first in it. Gives back who comes; the others are left riding on, behind a new leader if need be)
 function botWho(pack) {
   const R = Math.random, all = (Array.isArray(pack) ? pack : [pack]).filter((f, i) => f && f.on && (!i || !f.bot.down && !f.bot.me && !f.bot.cop)), u = all[0]; if (!u) return [];
-  const n = all.length, r = R(), out = n < 2 ? 0 : n === 2 ? (r < 0.35 ? 1 : 0) : r < 0.14 ? 0 : r < 0.6 ? 1 : 2, rest = all.slice(1).sort(() => R() - 0.5);
+  const n = all.length, r = R(), out = n < 2 ? 0 : n === 2 ? (r < 0.15 ? 1 : 0) : r < 0.5 ? 0 : r < 0.88 ? 1 : 2, rest = all.slice(1).sort(() => R() - 0.5);
   const come = [u, ...rest].slice(0, Math.max(1, Math.min(n - out, BOT_OWN.most - botOwnMine().length))), old = botOwnTop(u);
   const stay = BOTS.list.filter((f) => f.on && !f.bot.me && !come.includes(f) && (all.includes(f) || f === old || f.bot.lead && (come.includes(f.bot.lead) || f.bot.lead === old)));
   for (const f of come) { const b = f.bot; if (b.hang) { b.hang = null; b.pull = 0; } b.stay = null; b.away = 0; }
   // (whoever is furthest up the road leads the rest)
-  const fx = Math.sin(u.yaw), fz = Math.cos(u.yaw), up = stay.filter((f) => !f.bot.down).sort((p, q) => (q.x - p.x) * fx + (q.z - p.z) * fz), no = 120 + R() * 80;
+  const fx = Math.sin(u.yaw), fz = Math.cos(u.yaw), up = stay.filter((f) => !f.bot.down).sort((p, q) => (q.x - p.x) * fx + (q.z - p.z) * fz), no = 50 + R() * 40;
   for (const f of stay) { f.bot.lead = null; f.bot.noMe = no; }
   up.forEach((f, i) => { f.bot.lead = i ? up[0] : null; f.bot.pk = i; f.bot.away = i ? 0 : 60; });
   return come;
@@ -365,11 +376,11 @@ function botOwnWay(u) {
 function botOwnGo(u, way) { u.next = way; for (const f of BOTS.list) if (f.on && f.bot.lead === u && f.e === u.e && f.dir === u.dir && botOwnRoom(f) > 1) f.next = null; }          // (those behind look again which way it went)
 // had enough of riding with you: off at the next junction, now and then with a friend
 function botOwnLeave(u, d) {
-  const b = u.bot, R = Math.random; if (b.stay == null) b.stay = 120 + R() * 240; if ((b.stay -= d) > 0 || b.fly || b.ramp || u.hitT > 0) return;
+  const b = u.bot, R = Math.random; if (b.stay == null) b.stay = 200 + R() * 300; if ((b.stay -= d) > 0 || b.fly || b.ramp || u.hitT > 0) return;
   const way = botOwnWay(u); if (!way && b.stay > -40) return;          // (nowhere to turn off for this long: goes anyway)
-  const mine = botOwnMine().filter((f) => f !== u && !f.bot.down), pal = mine.length > 1 && R() < 0.35 && mine.find((f) => f.e === u.e && f.dir === u.dir && f.s < u.s + 3 && u.s - f.s < 30 && !f.bot.fly && !f.bot.ramp), no = 130 + R() * 50;
+  const mine = botOwnMine().filter((f) => f !== u && !f.bot.down), pal = mine.length > 1 && R() < 0.35 && mine.find((f) => f.e === u.e && f.dir === u.dir && f.s < u.s + 3 && u.s - f.s < 30 && !f.bot.fly && !f.bot.ramp), no = 66 + R() * 30;
   for (const f of pal ? [u, pal] : [u]) Object.assign(f.bot, { me: 0, noMe: no, stay: null, lead: f === u ? null : u, pk: f === u ? 0 : 1 });
-  for (const f of mine) if (f !== pal) f.bot.stay = Math.max(f.bot.stay ?? 120 + R() * 240, 25 + R() * 45); if (way) botOwnGo(u, way);
+  for (const f of mine) if (f !== pal) f.bot.stay = Math.max(f.bot.stay ?? 200 + R() * 300, 25 + R() * 45); if (way) botOwnGo(u, way);
   botSay(u, 'later'); if (simTime - BOT_OWN.toldT > 60) { BOT_OWN.toldT = simTime; popup(pal ? 'Two riders headed off' : 'One rider headed off'); }
 }
 // somewhere to pull over: a stretch of curb with nothing parked on it, long enough for all of them to get in and out of
@@ -394,6 +405,7 @@ function botOwnTime(d) {
   for (const u of BOTS.list) {
     const b = u.bot; if (!u.on || !b.vis) continue; if (b.lead && (b.me || b.lead.bot.me)) b.lead = null;          // (following you is only for those who joined)
     if (b.down) { b.hang = null; continue; } if (b.me) { if (b.hang) { b.hang = null; b.pull = 0; } botOwnLeave(u, d); continue; } b.stay = null;
+    if (b.age > 15 && !b.cop && !b.fly && Math.hypot(u.x - S.x, u.z - S.z) > (b.p.rig.root.visible ? 230 : 170)) { deactivate(u); continue; }          // (long gone: out again somewhere nearer)
     if (b.away > 0) { b.away -= d; const way = !b.lead && botOwnWay(u); if (way) { b.away = 0; botOwnGo(u, way); } }
     if (b.hang) botOwnHang(u, d); else if (!b.lead && (b.hangT -= d) < 0) { b.hangT = 0.5; botOwnSpot(u); }
   }
@@ -401,7 +413,7 @@ function botOwnTime(d) {
 
 // Ramps: the ones built in the curb lane of a street (physics.js) are there for them too, from either end. Seen ahead, some
 // go for it: lined up, up to speed, up and over, and back into their lane while they're in the air
-const rampEdge = (r) => { if (r.e === undefined) { r.e = r.L < 8 ? roadQuery(r.x + r.fx * 7, r.z + r.fz * 7, 20, drivable).e : -1; r.sky = [1, -1].map((k) => { for (let f = -4; f < 48; f += 3) { const q = k > 0 ? f : r.L * 2 + RAMP_TOP - f; if (deckAt(r.x + r.fx * q, r.z + r.fz * q) > 0) return true; } return false; }); } return r.e; };          // (sky: something overhead on the way)
+const rampEdge = (r) => { if (r.e === undefined) { const q = r.L < 8 ? roadQuery(r.x + r.fx * 7, r.z + r.fz * 7, 20, drivable) : null; r.e = q ? q.e : -1; r.room = q && q.e >= 0 ? Math.min(q.s, MAP.eLen[q.e] - q.s) - 7 : 0; r.sky = [1, -1].map((k) => { for (let f = -4; f < 48; f += 3) { const q = k > 0 ? f : r.L * 2 + RAMP_TOP - f; if (deckAt(r.x + r.fx * q, r.z + r.fz * q) > 0) return true; } return false; }); } return r.e; };          // (sky: something overhead on the way; room: how much street there is past either end)
 function botStraight(u) {
   const m = MAP, node = u.dir > 0 ? m.eB[u.e] : m.eA[u.e], back = u.dir > 0 ? u.e * 2 + 1 : u.e * 2, [bx, bz] = dirFromNode(node, back); let best = null;
   for (let k = m.adjS[node]; k < m.adjS[node + 1]; k++) { const ent = m.adj[k], e = ent >> 1, dir = ent & 1 ? -1 : 1; if (ent === back || !RC[m.eCls[e]].drive || (m.eFlag[e] & F_ONEWAY) && dir < 0) continue; const [dx, dz] = dirFromNode(node, ent), turn = Math.acos(clamp(-bx * dx - bz * dz, -1, 1)); if (turn < 0.3 && (!best || turn < best.turn)) best = { e, dir, turn, w: 1, side: dz * -bx + dx * bz }; }
@@ -409,32 +421,64 @@ function botStraight(u) {
 }
 // where they are to a ramp taken from this end: how far to its foot, how far to the right of its middle
 function rampAt(r, k, x, z) { const hx = r.fx * k, hz = r.fz * k, TL = r.L * 2 + RAMP_TOP, x0 = k > 0 ? r.x : r.x + r.fx * TL, z0 = k > 0 ? r.z : r.z + r.fz * TL, dx = x - x0, dz = z - z0; return [-(dx * hx + dz * hz), dz * hx - dx * hz]; }
+// the ramp you're lined up for, or have just been over: those with you will want it too
+function botYours(d) {
+  // (stopped near one: sooner or later those waiting about with you start having goes at it)
+  if (S.riding || S.crashed || S.v > 3) BOTS.lapT = 2 + Math.random() * 3; else if (RAMPS.length && (BOTS.lapT -= d) < 0) { BOTS.lapT = 2; for (const r of RAMPS) if (Math.hypot(r.x + r.fx * 7 - S.x, r.z + r.fz * 7 - S.z) < 65) for (const u of BOTS.list) if (u.on && u.bot.me && u.e === rampEdge(r)) { botLapOn(u, r, r.fx * Math.sin(u.yaw) + r.fz * Math.cos(u.yaw) > 0 ? 1 : -1); break; } }
+  if (FOOT.on || S.riding || S.crashed || S.v < 4) return;
+  for (const r of RAMPS) if (Math.abs(r.x - S.x) + Math.abs(r.z - S.z) < 110 && rampEdge(r) >= 0) { const cs = r.fx * Math.sin(S.psi) + r.fz * Math.cos(S.psi); if (Math.abs(cs) < 0.9) continue; const [a, l] = rampAt(r, cs > 0 ? 1 : -1, S.x, S.z); if (a > -14 && a < 65 && Math.abs(l) < 2.2) { BOTS.yours = r; BOTS.yoursT = simTime; return; } }
+}
+// A ramp with room at both ends is worth more than one go: past it they pull up, wait for the last of them, turn round and
+// take it from the other end, a few times over. Returns how fast (all of them share b.lap: which way they're taking it, how
+// many more times); true: they've just turned round
+const botLapHere = (r) => { const x = r.x + r.fx * 7 - S.x, z = r.z + r.fz * 7 - S.z, D = Math.hypot(x, z); return D < (S.v < 5 ? 80 : x * Math.sin(S.psi) + z * Math.cos(S.psi) > D * 0.8 ? 120 : 40); };          // (those with you: only while you're about, or on your way there)
+function botLapOn(u, r, k) {
+  const b = u.bot; if (b.lap || b.me && !botLapHere(r) || b.lapNo > simTime || !(r.room > 34) || r.sky[0] || r.sky[1]) return; const pack = (b.me ? botOwnMine() : botOwnPack(u)).filter((f) => f.e === u.e && (b.me || f.dir === u.dir) && !f.bot.down && !f.bot.lap && !f.bot.hang && !f.bot.cop); for (const f of pack) f.bot.lapNo = simTime + 25; if (Math.random() > (!b.me ? 0.75 : S.v < 4 ? 1 : 0.5)) return;
+  const lap = { r, k, n: 3 + Math.floor(Math.random() * 4), at: 0 }; for (const f of pack) { f.bot.lap = lap; f.bot.mind = null; f.bot.rampT = 0; }
+}
+function botLap(u, b) {
+  const L = b.lap, r = L.r, TL = r.L * 2 + RAMP_TOP, over = () => { b.lap = null; b.lapNo = simTime + (b.me ? 15 : 60); return 1e9; }; if (u.e !== r.e || !RAMPS.includes(r) || b.me && !botLapHere(r) || b.cop || b.pull || b.hang || u.hitT > 0 || !L.n) return over();
+  b.hangT = Math.max(b.hangT, 5); b.away = 0; const k = r.fx * Math.sin(u.yaw) + r.fz * Math.cos(u.yaw) > 0 ? 1 : -1, [a] = rampAt(r, k, u.x, u.z), past = (f) => rampAt(r, L.k, f.x, f.z)[0] < -TL - 9 && !f.bot.fly;
+  if (k === L.k) {
+    if (a > -TL - 9 || b.fly) return 1e9; if (!L.at) L.at = simTime + 9; b.stuck = 0;
+    if (u.v < 7 && (simTime > L.at || BOTS.list.every((f) => f.bot.lap !== L || !f.on || f.bot.down || past(f)))) { L.at = 0; L.k = -k; if (--L.n <= 0 && u.dir < 0 && MAP.eFlag[u.e] & F_ONEWAY) L.n = 1; }          // (never left going the wrong way up a one-way street)
+    return Math.max(0, (a + TL + Math.min(36, r.room - 14) - (b.pk % 4) * 2) * 0.8);
+  }
+  if (b.fly || b.onR || a < 12 && a > -TL - 5) return 1e9; if (u.v > 8 || units.some((o) => o.on && !o.bot && o.v > 2 && Math.hypot(o.x - u.x, o.z - u.z) < 11)) return 5;
+  const p = (u.off ?? laneOffset(u.e, u.lane)) + b.dodge; u.dir = -u.dir; u.s = MAP.eLen[u.e] - u.s; u.next = u.prev = null; u.off = undefined; unitPlace(u); b.dodge = clamp(-p - laneOffset(u.e, u.lane), -14, 3); b.dv = 0; u.v *= 0.4; b.th = b.wt = 0; b.offO = null; b.offOn = 0; b.rampNo = null; b.rampT = 0; return true;
+}
 function botRamp(u, b, d) {
   const TL = 6.6 * 2 + RAMP_TOP, rem = MAP.eLen[u.e] - u.s;
   if (!b.ramp) {
     if ((b.rampT -= d) > 0 || b.fly || b.pull || b.cop || u.hitT > 0 || !RAMPS.length) return null; b.rampT = 0.25; if (b.rampNo && b.rampNo.e !== u.e) b.rampNo = null;
     for (const r of RAMPS) {
       if (rampEdge(r) !== u.e || Math.abs(r.x - u.x) + Math.abs(r.z - u.z) > 130) continue; const cs = r.fx * Math.sin(u.yaw) + r.fz * Math.cos(u.yaw), k = cs > 0 ? 1 : -1; if (Math.abs(cs) < 0.985 || r.sky[k > 0 ? 0 : 1]) continue;
-      const [a, l] = rampAt(r, k, u.x, u.z); if (a < 5 + u.v * 0.6 + Math.abs(l) * 1.4 || a > 80) continue;
-      const yours = b.me && BOTS.yours === r && simTime - BOTS.yoursT < 7, L = b.lead; if (b.rampNo === r && !yours) continue; b.rampNo = r;
-      if (Math.random() > (b.me ? (yours ? 0.4 : 0.2) + 0.5 * (b.mind ? b.mind.dare : 0.5) : L ? (L.bot.rampNo === r && L.bot.rampYes ? 0.8 : 0.15) : 0.75)) { b.rampYes = false; continue; }
+      const [a, l] = rampAt(r, k, u.x, u.z); if (a < 4 + u.v * 0.4 + Math.abs(l) * 1.2 || a > 90) continue;
+      // (asked once a ramp, and once more if you go for it: nobody likes to be left out)
+      const yours = b.me && BOTS.yours === r && simTime - BOTS.yoursT < 14, L = b.lead, ask = yours ? 2 : 1; if (b.rampNo === r && b.rampAsk >= ask) continue; b.rampNo = r; b.rampAsk = ask;
+      if (!b.lap && Math.random() > (b.me ? (yours ? 0.85 : 0.6) + (yours ? 0.15 : 0.35) * (b.mind ? b.mind.dare : 0.5) : L ? (L.bot.rampNo === r && L.bot.rampYes ? 0.93 : 0.55) : 0.88)) { b.rampYes = false; continue; }
       // room to come down: straight on over the junction, or slower
       const left = rem - a - TL; let v = Math.min(12 + Math.random() * 4, BIKES[b.p.meta.bike].vmax * 0.9); if (left < v * 2.4) { const n = botStraight(u); if (n) u.next = n; else v = left / 2.4; } if (v < 8) { b.rampYes = false; continue; }
-      b.ramp = r; b.rampK = k; b.rampV = v; b.rampYes = true; break;
+      b.ramp = r; b.rampK = k; b.rampV = v; b.rampYes = true; botLapOn(u, r, k); break;
     }
     if (!b.ramp) return null;
   }
-  const r = b.ramp, k = b.rampK, [a, l] = rampAt(r, k, u.x, u.z), side = b.dodge - l, no = () => { b.ramp = null; b.rampT = 1.5; return null; };
-  if (a < -TL * 0.8 || a > 95 || !RAMPS.includes(r) || u.e !== r.e || b.pull || u.hitT > 0 || b.stuck > 2.5) return no();
+  const r = b.ramp, k = b.rampK, [a, l] = rampAt(r, k, u.x, u.z), side = b.dodge - l, no = (t = 0.8) => { b.ramp = null; b.rampT = t; b.rampNo = null; return null; };          // (may still get another chance at it)
+  if (a < -TL * 0.8 || a > 105 || !RAMPS.includes(r) || u.e !== r.e || b.pull || u.hitT > 0 || b.stuck > 2.5) return no();
   if (a > 0) {
     if (a < 5 && Math.abs(l) > 0.85) return no();          // (not lined up in time: past it)
-    const hx = r.fx * k, hz = r.fz * k; for (const o of units) if (o !== u && o.on && !o.bot) { const [q, w] = rampAt(r, k, o.x, o.z), ov = (Math.sin(o.yaw) * hx + Math.cos(o.yaw) * hz) * (o.v || 0); if (Math.abs(w) < 2.2 && q < a - 1 && q > -TL - 2 && (ov < 5 || a - q < 9)) return no(); }
+    const hx = r.fx * k, hz = r.fz * k; for (const o of units) if (o !== u && o.on && !o.bot) { const [q, w] = rampAt(r, k, o.x, o.z), ov = (Math.sin(o.yaw) * hx + Math.cos(o.yaw) * hz) * (o.v || 0); if (Math.abs(w) < 2.2 && q < a - 1 && q > -TL - 2 && (ov < 5 || a - q < 9)) return no(2); }
   }
-  let tv = b.rampV; for (const o of BOTS.list) if (o !== u && o.on) { const [q, w] = rampAt(r, k, o.x, o.z); if (Math.abs(w) < 1.6 && q < a - 0.5 && a - q < 26 && !o.bot.fly) { if (o.bot.down) return no(); tv = Math.min(tv, Math.max(a > 4 ? 0 : 6, o.v + (a - q - 8) * 0.7)); } }          // (one after another)
-  // (you're going for it too: whoever is in front of you gets out of your way, whoever is behind leaves you room)
+  let tv = b.rampV; for (const o of BOTS.list) if (o !== u && o.on) { const [q, w] = rampAt(r, k, o.x, o.z); if (a > 4 && o.bot.ramp === r && o.bot.rampK !== k && q < a && q > -TL - 25) return no();          // (somebody coming over from the other end)
+    if (a > 6 && o.v < 2 && Math.abs(w) < 1.3 && q < -2 && q > -TL - 18 && !(b.lap && o.bot.lap === b.lap)) return no(2);          // (somebody standing where they'd come down)
+    if (Math.abs(w) < 1.6 && q < a - 0.5 && a - q < 26 && !o.bot.fly) { if (o.bot.down) return no(); tv = Math.min(tv, a > 8 && a < 30 && u.v < 4 && q > -4 && a - q < 16 ? 0 : Math.max(a > 4 ? 0 : 9, o.v + (a - q - 8) * 0.7)); } }          // (one after another; and from a standstill, only once there's room for a run at it)
+  if (Math.abs(l) > 0.8 && a > 0) tv = Math.min(tv, Math.max(8, a / (Math.abs(l) / 4 + 0.4)));          // (not too fast to get across to it)
+  if (a > 4 && !FOOT.on && !S.riding && S.v <= 4) { const [q, w] = rampAt(r, k, S.x, S.z); if (Math.abs(w) < 1.9 && q < a - 1 && q > -TL - 14) return no(2); }          // (nor onto you)
+  if (a > 4 && !FOOT.on && !S.riding && S.v > 3 && Math.cos(S.psi - Math.atan2(r.fx * k, r.fz * k)) < -0.8) { const [q, w] = rampAt(r, k, S.x, S.z); if (Math.abs(w) < 2.2 && q < a && q > -TL - 40) return no(); }          // (you're coming over from the other end)
+  // (you're going for it too: whoever is well in front goes first, whoever you'd catch gets out of your way, whoever is behind leaves you room)
   if (!FOOT.on && !S.riding && !S.crashed && S.v > 4 && Math.cos(S.psi - Math.atan2(r.fx * k, r.fz * k)) > 0.8) {
     const [q, w] = rampAt(r, k, S.x, S.z);
-    if (Math.abs(w) < 2.2 && q > -TL) { if (q >= a) { if (q - a < 30) { if (a > 7) return no(); tv = Math.max(tv, S.v + 2); } } else if (a - q < 26) tv = Math.min(tv, Math.max(a > 4 ? 0 : 6, S.v + (a - q - 10) * 0.7)); }
+    if (Math.abs(w) < 2.2 && q > -TL) { if (q >= a) { if (q - a < 30) { if (a > 7 && q - a < 6 + Math.max(0, S.v - Math.max(u.v, 10)) * (a / 12 + 1.5)) return no(); tv = Math.max(tv, S.v + 2); } } else if (a - q < 26) tv = Math.min(tv, Math.max(a > 4 ? 0 : 6, S.v + (a - q - 10) * 0.7)); }
   }
   return { side, tv, a };
 }
@@ -443,7 +487,7 @@ function botRamp(u, b, d) {
 // them back; further off they make up the ground, or ease off, in their own time. Returns how fast, and where across the road
 function botMind(u, b, d, a, D, cs, v, off) {
   const R = Math.random, span = (p, q) => p + R() * (q - p); let M = b.mind;
-  if (!M || !(simTime - M.seen < 1)) M = b.mind = { own: span(11, 18), f: span(1, 1.18), react: span(1.5, 4), tau: span(4, 6), up: span(2.2, 4), dn: span(3, 5), dare: R(), wf: span(0.9, 1.9), spot: BOT_MIND_SPOTS[b.i % 7] + span(-2, 2), note: v, pace: v, go: u.v, heed: 0, far: 0, away: 0, still: 0, moodT: 0, mood: BOT_MIND_MOODS[0], line: b.dodge, lapT: span(7, 22), lap: 0, back: false, idle: false, near: false };
+  if (!M || !(simTime - M.seen < 1)) M = b.mind = { own: span(11, 18), f: span(1, 1.18), react: span(1.5, 4), tau: span(4, 6), up: span(2.2, 4), dn: span(3, 5), dare: R(), wf: span(0.9, 1.9), spot: BOT_MIND_SPOTS[b.i % BOT_MIND_SPOTS.length] + span(-2, 2), note: v, pace: v, go: u.v, heed: 0, far: 0, away: 0, still: 0, moodT: 0, mood: BOT_MIND_MOODS[0], line: b.dodge, lapT: span(7, 22), lap: 0, back: false, idle: false, near: false };
   M.seen = simTime; if (!(M.go >= 0 && M.pace >= 0 && M.note >= 0)) M.go = M.pace = M.note = 0;
   // you've sped up or slowed down: it takes them a moment to see it, and longer to do something about it
   M.note += (v - M.note) * (1 - Math.exp(-d / 9)); if (Math.abs(v - M.note) > 1.5 + M.note * 0.1) { if ((M.heed += d) > M.react) { M.note = v; M.heed = 0; } } else M.heed = Math.max(0, M.heed - d);
@@ -460,12 +504,12 @@ function botMind(u, b, d, a, D, cs, v, off) {
   M.still = M.note < 1.5 && v < 2.5 ? M.still + d : 0; M.idle = M.back = false;
   if (M.still > 0 && cs > 0.4) {
     const gap = a + M.spot; line = b.i % 3 ? 1.6 : Math.min(-0.6, 0.8 - off);
-    if ((M.lapT -= d) < 0) { M.lapT = span(10, 26); M.lap = 6; M.spot = BOT_MIND_SPOTS[Math.floor(R() * 7)] + span(-2, 2); b.rest = 0; } if (M.lap > 0) M.lap -= d;
+    if ((M.lapT -= d) < 0) { M.lapT = span(10, 26); M.lap = 6; M.spot = pick(R, BOT_MIND_SPOTS) + span(-2, 2); b.rest = 0; } if (M.lap > 0) M.lap -= d;
     M.back = (gap < -38 || M.lap > 0 && gap < -8 && a < -9) && !(MAP.eFlag[u.e] & F_ONEWAY);
     go = M.back ? 7 : gap > 0 ? Math.min(Math.max(6, M.pace), gap * 0.5) : 0; if (go < 1.2 && a > -45 && Math.min(rem, u.s) < 9) go = 3.5; M.idle = go < 1.2;          // (not in the middle of a junction)
   } else if (cs <= 0.4) go = Math.max(go, Math.min(8 + D * 0.12, M.pace + 11));          // (on another street: gets a move on)
   // gone past you, or you've turned off: once they've seen it they slow down to turn round
-  M.away = cs <= 0.4 && a < -12 ? M.away + d : 0; if (M.away > M.react * 0.5) go = Math.min(go, 7);
+  M.away = cs <= 0.4 && a < -12 ? M.away + d : 0; if (M.away > M.react * 0.5 && !(MAP.eFlag[u.e] & F_ONEWAY)) go = Math.min(go, 7);          // (one-way: no turning round, so on to the next corner)
   M.go = Math.min(M.go, u.v + 6); M.go += clamp(go - M.go, -M.dn * d, (a > 60 ? 5 : M.mood[0] > 1.2 ? 4.5 : M.up) * d); return { tv: M.go, line };
 }
 function botStep(u, d, dist) {
@@ -488,7 +532,8 @@ function botStep(u, d, dist) {
   tv = u.hitT > 0 ? 0 : b.pull ? Math.max(0, u.v - 5) : Math.min(tv * (b.cop ? 1.12 : 1), B.vmax * (b.me ? (dist > 80 ? 1.35 : 1.05) : 0.92)); let side = b.lead ? (b.pk % 2 ? 0.8 : -0.8) : 0, tight = false, most = 1e9;
   const stopping = tv < 1.5, off = u.off ?? laneOffset(u.e, u.lane), hw = MAP.eHW[u.e];
   if (wild) {
-    if (b.me) {
+    if (b.lap) tv = Math.min(tv, 13);
+    if (b.me && !b.lap) {
       const cs = Math.cos(S.psi - u.yaw), a = (S.x - u.x) * fx + (S.z - u.z) * fz, l = (S.x - u.x) * rx + (S.z - u.z) * rz, v = S.crashed ? 0 : S.v, by = Math.abs(l), you = b.dodge + l, m = botMind(u, b, d, a, dist, cs, v, off), street = tv;
       tv = Math.min(tv, m.tv); side = m.line; b.mind.near = by < 1.1 && a > 0 && a < 4 && v < 2;          // (never noses through you)
       if (cs > 0.4 && by < 9) {
@@ -500,12 +545,14 @@ function botStep(u, d, dist) {
       }
       else if (cs < -0.4 && by < 3 && Math.abs(a) < 4.5 + (u.v + v) * 0.9) side = l > 0 ? Math.min(side, you - 1.7) : Math.max(side, you + 1.7);          // (coming the other way)
       // gone past you, or you've turned round: so do they
-      b.uT = (b.uT || 0) - d; if ((a < -14 && cs < 0.3 || b.mind.back && u.v > 3) && b.uT < 0 && !(MAP.eFlag[u.e] & F_ONEWAY) && !b.fly && u.v < 9 && !units.some((o) => o.on && !o.bot && o.v > 2 && Math.hypot(o.x - u.x, o.z - u.z) < 13)) { b.uT = 4; const p = off + b.dodge; u.dir = -u.dir; u.s = MAP.eLen[u.e] - u.s; u.next = u.prev = null; u.off = undefined; unitPlace(u); b.dodge = clamp(-p - laneOffset(u.e, u.lane), -8, 3); b.dv = 0; u.v *= 0.4; b.th = 0; return; }
+      b.uT = (b.uT || 0) - d; if ((a < -14 && cs < 0.3 || b.mind.back && u.v > 3) && b.uT < 0 && !(MAP.eFlag[u.e] & F_ONEWAY && u.dir > 0) && !b.fly && u.v < 9 && !units.some((o) => o.on && !o.bot && o.v > 2 && Math.hypot(o.x - u.x, o.z - u.z) < 13)) { b.uT = 4; const p = off + b.dodge; u.dir = -u.dir; u.s = MAP.eLen[u.e] - u.s; u.next = u.prev = null; u.off = undefined; unitPlace(u); b.dodge = clamp(-p - laneOffset(u.e, u.lane), -8, 3); b.dv = 0; u.v *= 0.4; b.th = 0; return; }
     } else if (b.lead) side = b.lead.bot.dodge + (b.pk % 2 ? 1 : -1) * 0.95;
     else if ((b.wrongT -= d) < 0) { b.wrong = !b.wrong; b.wrongT = b.wrong ? 3 + Math.random() * 6 : 3 + Math.random() * 7; }
     // the middle of the road, or right over in the lane that's coming at them
     const lw = MAP.eLW[u.e] || 3.2; if (b.hang) side = b.hang.side; else if (b.pull) side = 1.6; else if (b.wrong && !b.lead && !b.me) side = -off - (b.i % 2 ? 0 : lw * 0.6);
-    const jump = b.offIs && !b.ramp ? null : botRamp(u, b, d), O = jump || b.hang ? null : botOff(u, b, d, side, off, hw), q = jump ? botLine(u, b, jump.side, Math.min(jump.side, b.dodge) - 0.2, Math.max(jump.side, b.dodge) + 0.2) : b.hang ? botLine(u, b, side, Math.min(side, b.dodge) - 0.2, Math.max(side, b.dodge) + 0.2) : botLine(u, b, O.side, O.lo, O.hi, 0.42, O); if (O) botOffAfter(u, b, O, q, tv, d); else b.offShut = b.offSq = b.offIs = false; if (jump) { if (jump.a < 14) q.side = jump.side; tv = jump.tv; b.wt = 0; b.rest = Math.max(b.rest, 0.5); } side = q.side; most = q.tv; tv = Math.min(tv, most); tight = true;
+    const lap = b.lap ? botLap(u, b) : 1e9; if (lap === true) return; if (lap < 1e8) side = 1.4 - (b.pk % 2) * 1.2;
+    if (b.offIs && !b.ramp && (b.rampT -= d) < 0) { b.rampT = 0.25; if (RAMPS.some((r) => rampEdge(r) === u.e && Math.abs(r.x - u.x) + Math.abs(r.z - u.z) < 90 && (r.x + r.fx * 7 - u.x) * fx + (r.z + r.fz * 7 - u.z) * fz > 24)) { b.offOn = 0; b.offT = Math.max(b.offT, 4); } }          // (a ramp coming up: back down onto the road for it)
+    const jump = b.offIs && !b.ramp ? null : botRamp(u, b, d), O = jump || b.hang ? null : botOff(u, b, d, side, off, hw), q = jump ? botLine(u, b, jump.side, Math.min(jump.side, b.dodge) - 0.2, Math.max(jump.side, b.dodge) + 0.2) : b.hang ? botLine(u, b, side, Math.min(side, b.dodge) - 0.2, Math.max(side, b.dodge) + 0.2) : botLine(u, b, O.side, O.lo, O.hi, 0.42, O); if (O) botOffAfter(u, b, O, q, tv, d); else b.offShut = b.offSq = b.offIs = false; if (jump) { if (jump.a < 14) q.side = jump.side; tv = jump.tv; b.wt = 0; b.rest = Math.max(b.rest, 0.5); } side = q.side; most = Math.min(q.tv, lap); if (jump && jump.a < 6) most = Math.max(most, 9); tv = Math.min(tv, most); tight = true;          // (on the ramp there's no braking: over it)
   } else for (const o of units) {
     if (o === u || !o.on) continue; const ox = o.x - u.x, oz = o.z - u.z, a = ox * fx + oz * fz - longer(o), l = ox * rx + oz * rz; if (a < -3 || a > 26 || Math.abs(l) > 3) continue;
     if (o.bot) { if (a > 0 && Math.abs(l) < 0.7 && !o.bot.down) tv = Math.min(tv, o.v + (a - 5) * 0.6); else if (a > 0 && Math.abs(l) < 1) side = l > 0 ? -1.4 : 1.4; continue; }
@@ -565,7 +612,7 @@ function botStep(u, d, dist) {
     if (b.air === 'flip') { b.flip = Math.min(1, b.flip + d / (b.airT * 0.82)); if (b.flip >= 1) { b.flip = 0; b.air = null; } } }
    b.pv += ((Math.atan2(o.vy, Math.max(4, u.v)) * 0.7 - b.pitch) * 5 - b.pv * 2.4) * d; b.pitch += b.pv * d; b.th = clamp(b.pitch - b.gp, 0, 1.2); }
  
-  else if (flew) { b.air = b.trick = null; b.flip = 0; } if (!b.fly) b.whip *= Math.exp(-d * 9); if (!b.fly && flew && ev && ev.t > 0.15) { b.th = clamp(b.pitch - b.gp, 0, 0.5); b.om = -1.2; if (dist < 60) sfx.thump(Math.min(0.6, ev.impact / 12)); }
+  else if (flew) { b.air = b.trick = null; b.flip = 0; } if (!b.fly) b.whip *= Math.exp(-d * 9); if (!b.fly && flew && ev && ev.t > 0.15) { b.th = clamp(b.pitch - b.gp, 0, 0.5); b.om = -1.2; if (dist < 60) sfx.thump(clamp(ev.impact / 12, 0.02, 0.6)); }
   // (up the curb and down it again, the same way you do)
   b.cy += (botOffY(u, b, gp) - b.cy) * Math.min(1, d * 18); b.y = b.cy + o.Y - gh; gp.y = b.y; u.y = b.y;
   const w = d > 0 ? wrapPi(yaw - b.ly) / d : 0; b.ly = yaw; b.roll += (clamp(-Math.atan2(w * u.v, 9.8) * 1.1 - b.dv * -0.1, -0.7, 0.7) - b.roll) * Math.min(1, d * 6);
@@ -596,7 +643,7 @@ function botsFrame(dt) {
     }
   }
   if (playing && !room && (BOTS.outT -= dt) < 0) { BOTS.outT = BOTS.first < 3 ? 1 : 2.5; botOut(); }
-  if (playing) { botCrew(dt); botCops(dt); }
+  if (playing) { botYours(dt); botCrew(dt); botCops(dt); }
   for (const u of BOTS.list) {
     const b = u.bot, r = b.p.rig; if (!r) continue; if (!u.on || room || !b.vis) { r.root.visible = false; continue; }
     const g = u.g.position, D = Math.hypot(camera.position.x - g.x, camera.position.z - g.z); _botSphere.center.set(g.x, b.y + 0.9 + GH(g.x, g.z), g.z);
