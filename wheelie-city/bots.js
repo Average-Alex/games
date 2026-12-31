@@ -1,21 +1,21 @@
 // Wheelie City — other riders: people out on Sur-Rons and motorbikes, mostly in packs, pulling wheelies and tricks.
 // Most of them ride like you do: through the reds, too fast, on the wrong side, in between whatever is coming, and
-// sometimes they get it wrong. On your bike you're one of theirs: some ask you along when you meet, and knocking one off is an
+// sometimes they get it wrong. On your bike you're one of theirs: some fall in with you when you meet, and knocking one off is an
 // accident between friends (no police), after which they get up and get back on.
 //   botPool()        makes their places in the traffic (vehicles.js calls it when a city is set up)
 //   botStep(u, d)    how one rides: the streets, the wheelie, the lights (play.js, with the rest of the traffic)
 //   botsFrame(dt)    once a frame: gets their bikes ready, sends them out, and draws them
 //   botLine(u, ...)  the way through the traffic: which line to take, and what's in it
-//   botMeet(d)       meeting you: hello, and do you want to ride
+//   botMeet(d)       meeting you: hello, and some fall in with you (botJoin)
 //   botCrew(d)       riding with you: who's joined, what they shout; botMind() is what each makes of it
-//   botWho(pack)     you said yes: who comes along, and who carries on; botOwnTime(d) is what they do on their own
+//   botWho(pack)     who comes along, and who carries on; botOwnTime(d) is what they do on their own
 //   botCops(d)       now and then a patrol car goes after one of them; botChase() is how it drives
 //   botOff(u, ...)   off the road: up the curb, over the grass, round the corner the short way; botOffRows feels out the ground
 //   botFall(u, ...)  knocked off: the bike goes down and the rider with it
 // They are drawn and posed exactly like you and your friends online (netAs, placeRig), so the suspension, the tricks and
 // the way the rider moves are the real ones. S is theirs while that happens, and is put back straight after.
 'use strict';
-const BOTS = { list: [], outT: 2, buildT: 1, first: 0, serial: 0, hits: 0, offT: 0, cheerT: 0, copT: 20, yours: null, yoursT: -99, meet: null, askGap: 0, yesT: -1e9 };
+const BOTS = { list: [], outT: 2, buildT: 1, first: 0, serial: 0, hits: 0, offT: 0, cheerT: 0, copT: 20, yours: null, yoursT: -99, meet: null, joinGap: 0 };
 const BOT_WILD = 0.88, BOT_ALONE = 0.15;          // (how many ride recklessly; how often one goes out alone)
 // those riding with you have a mind of their own (botMind): where each likes to wait when you stop (how far ahead of you),
 // and what they're in the mood for: [how fast next to their usual, seconds at least, seconds at most, how often, weaving]
@@ -24,9 +24,9 @@ const BOT_MIND_MOODS = [[1, 6, 15, 0.32, 0.2], [1.13, 5, 12, 0.18, 0.2], [0.87, 
 // what they say, each voice in its own words: all of it is recorded (voice.js), except under _ (that's for before the voices are in)
 const BOT_SAY = {
   dude: { hi: ['What\'s up?', 'Duuude. That bike is sick.'], yes: ['For sure, for sure.'], later: ['No rush, no rush.'], oops: ['Gnarly!', 'Whoa, easy, man!'], up: ['Not cool, wheelie guy!', 'What\'s the hurry, man?'], cheer: ['Whoa, did that just happen?', 'Gnarly!'] },
-  bro: { hi: ['Uh, what\'s up, bro?', 'That thing pulls wheelies? Send it!'], ask: ['Let\'s go, bro! Right now!'], yes: ['Let\'s gooo!', 'Let\'s go!'], later: ['No shot!'], oops: ['Sheesh! Close one!', 'Bro! What the heck!'], up: ['Let\'s go!'], cheer: ['Ohhh! Did you see that?!', 'Let\'s gooo!'] },
+  bro: { hi: ['Uh, what\'s up, bro?', 'That thing pulls wheelies? Send it!'], yes: ['Let\'s go, bro! Right now!', 'Let\'s gooo!', 'Let\'s go!'], later: ['No shot!'], oops: ['Sheesh! Close one!', 'Bro! What the heck!'], up: ['Let\'s go!'], cheer: ['Ohhh! Did you see that?!', 'Let\'s gooo!'] },
   tough: { hi: ['Hey, how ya doin\'?', 'Nice bike. Be a shame if I had one too.'], yes: ['Oh, now we\'re talkin\'!'], later: ['Get outta here.', 'I ain\'t mad. This is just my face.'], oops: ['Ay! Watch where you\'re going!', 'You almost clipped me, pal!'], up: ['I ain\'t mad. This is just my face.'], cheer: ['Did you see that?', 'What are you, in the circus?'] },
-  nerves: { hi: ['Oh. You\'re very near. Hello.'], ask: ['Should we go? I feel like we should go.'], yes: ['Okay, wow. Okay.'], later: ['Okay. Okay. It\'s fine. Everything\'s fine.'], oops: ['I knew this would happen!', 'Oh god, oh god, oh god!'], up: ['Okay. Okay. It\'s fine. Everything\'s fine.'], cheer: ['Are you allowed to do that?!', 'Oh no, he\'s doing a wheelie.'] },
+  nerves: { hi: ['Oh. You\'re very near. Hello.'], yes: ['Should we go? I feel like we should go.', 'Okay, wow. Okay.'], later: ['Okay. Okay. It\'s fine. Everything\'s fine.'], oops: ['I knew this would happen!', 'Oh god, oh god, oh god!'], up: ['Okay. Okay. It\'s fine. Everything\'s fine.'], cheer: ['Are you allowed to do that?!', 'Oh no, he\'s doing a wheelie.'] },
   sunny: { hi: ['Hi! I love your bike!', 'Hi there!', 'Hello, hello!'], yes: ['Oh, that\'s wonderful!'], later: ['Drink some water today, okay?'], oops: ['Whoops! Close one!', 'Goodness!'], up: ['You\'ve got this.'], cheer: ['Okay, impressive, but no!', 'Goodness!'] },
   gossip: { hi: ['Hey you!'], yes: ['I am obsessed with this.'], later: ['Honey, nobody\'s impressed!'], oops: ['Excuse me! Rude!', 'Did you see what he just did?!'], up: ['Oh, he did not just do that!'], cheer: ['Oh my gosh, did you see that?!'] },
   dry: { hi: ['Wow. Another motorbike. Alert the press.'], yes: ['Oh, this\'ll be fun.'], later: ['Love this for me.'], oops: ['Charming.', 'Do you mind?'], up: ['Living the dream. Somebody else\'s.'], cheer: ['I give the landing a four.', 'Nice wheelie. My cat\'s not impressed either.'] },
@@ -52,7 +52,7 @@ function botPool() {
 }
 function botFresh(u) {
   const b = u.bot; Object.assign(b, { vis: freshVis(), th: 0, om: 0, nose: 0, nv: 0, roll: 0, dodge: (Math.random() - 0.5) * 0.8, dv: 0, thr: 0, lean: 0, pop: 0, vb: null, pitch: 0, pv: 0, y: 0, gp: 0, wt: 0, rest: 0.5 + Math.random() * 3, want: 0.7, t: Math.random() * 50, trick: null, trickT: 0, down: 0, lead: null, path: [], skip: 0, ly: u.yaw, lv: u.v, stopT: 0, fly: false, ramp: null, rampK: 1, rampV: 12, rampT: 0, rampNo: null, rampYes: false, onR: null, offR: 0, kick: false, big: false, air: null, airD: 1, airT: 1, airV: 0, flip: 0, whip: 0, hopT: 5 + Math.random() * 15, friendly: Math.random() < 0.95, me: 0, noMe: 0, cop: null, pull: 0, rider: null, age: 0, wild: Math.random() < BOT_WILD, wrongT: 2 + Math.random() * 6, pk: 0, sway: Math.random() < 0.6 ? 0.45 : 0 });
-  Object.assign(b, { asks: null, stay: null, away: 0, hang: null, hangT: 30 + Math.random() * 110 });          // (whose company they keep: botAsks, botOwnTime)
+  Object.assign(b, { joins: null, stay: null, away: 0, hang: null, hangT: 30 + Math.random() * 110 });          // (whose company they keep: botJoins, botOwnTime)
   Object.assign(b, { offT: 3 + Math.random() * 8, offOn: 0, offSide: 1, offAt: 1.4, offHeld: 0, offFol: Math.random() < 0.7, offNx: null, offShut: false, offGo: 0, offTry: 0, offBk: 0, offSq: false, offIs: false, offO: null, cy: roadY(RC[MAP.eCls[u.e]].rank) });
   u.vb = null; u.push = null; u.drv = 1.1 + Math.random() * 0.35; u.g.position.set(u.x, 0, u.z); u.g.rotation.set(0, u.yaw, 0); u.parked = false; if (b.p.rig) { b.p.rig.sus = null; b.p.rig.rider.visible = true; }
 }
@@ -249,38 +249,32 @@ function botVoice(u) {
   const k = pick(Math.random, u.bot.p.meta.lk.sex === 'female' ? ['sunny', 'gossip', 'dry'] : ['dude', 'bro', 'bro', 'tough', 'nerves']); return W[k] ? (u.voice = { k, rate: W[k].rate * (0.97 + Math.random() * 0.06), said: [] }) : voiceOf(u);
 }
 function botSay(u, k) {
-  const V = botVoice(u), cut = V && VOICE.idx.who[V.k].cut, L = ((V && BOT_SAY[V.k] || BOT_SAY._)[k] || []).filter((t) => !cut || cut[t]), T = L.length ? L : k === 'ask' ? [] : BOT_SAY._[k] || []; if (!T.length) return 0;
+  const V = botVoice(u), cut = V && VOICE.idx.who[V.k].cut, L = ((V && BOT_SAY[V.k] || BOT_SAY._)[k] || []).filter((t) => !cut || cut[t]), T = L.length ? L : BOT_SAY._[k] || []; if (!T.length) return 0;
   const t = pick(Math.random, T); say(u, t, false); return cut && cut[t] ? cut[t][1] / V.rate : 0.8;
 }
 // Meeting: riders you come across aren't looking for you. When you're near each other a moment, going much the same way,
-// one says hello, and some then ask if you want to ride (Y, or left on the D-pad). Say nothing and they ride on
-const botAskEl = document.createElement('div'); botAskEl.id = 'askPrompt'; botAskEl.hidden = true; botAskEl.setAttribute('role', 'status'); (document.querySelector('#hud') || document.body).append(botAskEl);
+// one says hello, and some then just fall in and ride with you
 function botMeetPack(u) { const top = u.bot.lead || u; return [u, ...BOTS.list.filter((f) => f !== u && f.on && !f.bot.down && !f.bot.me && !f.bot.cop && (f === top || f.bot.lead === top))]; }
-function botMeetEnd(wait) { const m = BOTS.meet; if (!m) return; BOTS.meet = null; botAskEl.hidden = true; BOTS.askGap = simTime + 45; for (const f of m.pack) { f.bot.askT = 0; f.bot.askNo = simTime + wait; } }
 function botMeet(d, you) {
-  const m = BOTS.meet, now = performance.now(), free = you && !S.crashed && !WALK.on && stars() < 1, up = S.y || 0;
+  const m = BOTS.meet, free = you && !S.crashed && !WALK.on && stars() < 1, up = S.y || 0;
   if (m) {
-    const u = m.u, b = u.bot, q = NET.asks[NET.asks.length - 1];
-    if (!free || !BOTS.list.includes(u) || !u.on || b.down || b.cop || b.pull && !b.hang || b.me || Math.hypot(u.x - S.x, u.z - S.z) > 110 || q && now - q.t > 700) { botMeetEnd(60); return; }          // (a friend's request goes before theirs)
-    if (!m.ask) { if (simTime < m.at) return; m.ask = true; m.end = simTime + 11; m.pack = botMeetPack(u); for (const f of m.pack) f.bot.askT = m.end; botSay(u, 'ask'); m.text = m.pack.length > 1 ? pick(Math.random, ['Riders: wanna ride with us?', 'Riders: we\'re riding, you coming?']) : 'Rider: wanna ride?'; }
-    if (simTime > m.end) { botSay(u, 'later'); botMeetEnd(120 + Math.random() * 60); return; }
-    const h = `${m.text} ${PAD.on ? padG('D-pad left') : '<kbd>Y</kbd>'} yes`; if (m.html !== h) botAskEl.innerHTML = m.html = h; botAskEl.hidden = false; return;
+    const u = m.u, b = u.bot;
+    if (!free || !BOTS.list.includes(u) || !u.on || b.down || b.cop || b.pull && !b.hang || b.me || Math.hypot(u.x - S.x, u.z - S.z) > 110) { BOTS.meet = null; BOTS.joinGap = simTime + 10; b.joinNo = simTime + 20; return; }
+    if (simTime >= m.at) { BOTS.meet = null; botJoin(u); } return;
   }
   for (const u of BOTS.list) {
     const b = u.bot, D = Math.hypot(u.x - S.x, u.z - S.z); if (!u.on || b.me || b.down) { b.nearT = 0; continue; }
     if (D < 120 && VOICE.idx) { const V = botVoice(u); if (V && !VOICE.want[V.k] && !VOICE.busy) { VOICE.busy = true; voiceLoad(V.k).finally(() => { VOICE.busy = false; }); } }          // (their voice, fetched before they need it)
-    if (!free || S.surface !== 'road' || D > 40 || Math.abs(up - b.y) > 3 || b.cop || b.pull && !b.hang || b.noMe > 0 || b.askNo > simTime) { b.nearT = 0; continue; } b.nearT = (b.nearT || 0) + d;
+    if (!free || S.surface !== 'road' || D > 40 || Math.abs(up - b.y) > 3 || b.cop || b.pull && !b.hang || b.noMe > 0 || b.joinNo > simTime) { b.nearT = 0; continue; } b.nearT = (b.nearT || 0) + d;
     const hi = () => { if (b.hiT > simTime) return 0; for (const f of botMeetPack(u)) f.bot.hiT = simTime + 60; return botSay(u, 'hi'); };
     const same = Math.hypot(Math.sin(u.yaw) * u.v - Math.sin(S.psi) * S.v, Math.cos(u.yaw) * u.v - Math.cos(S.psi) * S.v) < 24; if (!same) { if (D < 20 && b.nearT > 0.2) hi(); continue; }          // (going the other way: a shout in passing)
-    if (b.nearT < 0.6) continue; if (!(typeof botAsks === 'function' ? botAsks(u) : true)) { hi(); continue; }
-    if (BOTS.askGap > simTime || NET.asks.length) continue; b.hiT = 0; BOTS.meet = { u, pack: botMeetPack(u), at: simTime + hi() + 0.35, ask: false }; return;
+    if (b.nearT < 0.6) continue; if (!botJoins(u)) { hi(); continue; }
+    if (BOTS.joinGap > simTime) continue; b.hiT = 0; BOTS.meet = { u, at: simTime + hi() + 0.35 }; return;
   }
 }
-// Y, or left on the D-pad (online.js, pad.js): true if it was meant for them. A second press straight after counts as the same one
-function botMeetYes() {
-  const now = performance.now(), m = BOTS.meet; if (now - BOTS.yesT < 700) return true; if (!m || !m.ask || state !== 'play') return false; const q = NET.asks[NET.asks.length - 1]; if (q && now - q.t > 700) return false;
-  const u = m.u, pack = botMeetPack(u); BOTS.yesT = now; botMeetEnd(0); const come = typeof botWho === 'function' ? botWho(pack) : pack; for (const f of pack) if (!come.includes(f)) f.bot.askNo = simTime + 120;
-  for (const f of come) { f.bot.me = 1; f.bot.lead = null; } if (come.length) { botSay(come.includes(u) ? u : come[0], 'yes'); popup(`Riding with ${come.length} rider${come.length > 1 ? 's' : ''}`, 'good'); } return true;
+function botJoin(u) {
+  const pack = botMeetPack(u), come = botWho(pack); BOTS.joinGap = simTime + 45; for (const f of pack) if (!come.includes(f)) f.bot.joinNo = simTime + 120;
+  for (const f of come) { f.bot.me = 1; f.bot.lead = null; } if (come.length) { botSay(come.includes(u) ? u : come[0], 'yes'); popup(`Riding with ${come.length} rider${come.length > 1 ? 's' : ''}`, 'good'); }
 }
 // one of theirs, off their bike: what happens to them is between you (life.js asks before anyone calls the police)
 const isCrew = (p) => !!(p && p.crew && p.crew.bot.rider === p);
@@ -298,10 +292,10 @@ function crewStep(p, d) {
   if (p.model) { personPlay(p.model, 'Jog_Fwd_Loop', 0.2, 0.9); p.model.mixer.update(d); }
 }
 function botUp(u) {
-  const b = u.bot, me = b.me, w = b.wild, own = { noMe: b.noMe, asks: b.asks, stay: b.stay }, x = u.x, z = u.z, yaw = u.yaw; if (!snapToGraph(u)) { b.rider = null; b.down = simTime; return; }
+  const b = u.bot, me = b.me, w = b.wild, own = { noMe: b.noMe, joins: b.joins, stay: b.stay }, x = u.x, z = u.z, yaw = u.yaw; if (!snapToGraph(u)) { b.rider = null; b.down = simTime; return; }
   unitPlace(u); u.v = 0; const lx = x - u.x, lz = z - u.z; botFresh(u); b.wild = w; b.me = me; Object.assign(b, own); b.dodge = clamp(lx * -Math.cos(u.yaw) + lz * Math.sin(u.yaw), -14, 14); b.wait = 0; u.g.position.set(x, b.y, z); u.g.rotation.y = yaw; botSay(u, 'up');
 }
-// Riding with you: those who asked, and you said yes to (botMeet). They ride as they like (botMind), and stay
+// Riding with you: those who fell in when you met (botMeet). They ride as they like (botMind), and stay
 // till they've had enough, you've been off the bike a while or they've lost you
 function botCrew(d) {
   const you = !FOOT.on && !S.riding && !(FOOT.store); BOTS.offT = you ? 0 : BOTS.offT + d; const mine = []; let bye = false; BOTS.cheerT -= d; { const r = you && RAMPS.length ? rampFind(S.x, S.z) : null; if (r) { BOTS.yours = r; BOTS.yoursT = simTime; } }          // (the ramp you've just taken: they'll want it too)
@@ -337,19 +331,19 @@ function botFall(u, vx = 0, vz = 0) {
   p.knock = { vx: vx * 0.7 + ax * 3.4, vz: vz * 0.7 + az * 3.4, vy: 1.6 + s * 0.16, y: 0.5, rot: 0, spin: -(3 + s * 0.4), down: 0 }; p.hitCd = 4; p.hp -= s * 4; p.crew = u; b.rider = p; b.walkT = 0; if (near < 50) botSay(u, 'oops');
 }
 
-// ---- Who rides with you and who has something else on. Whether a pack is the sort that asks is settled once (botAsks); say
-// yes and some come along, the rest ride on as a pack of their own (botWho). Nobody stays for ever: after a few minutes one
+// ---- Who rides with you and who has something else on. Whether a pack is the sort that joins you is settled once (botJoins);
+// if so some come along, the rest ride on as a pack of their own (botWho). Nobody stays for ever: after a few minutes one
 // turns off where you don't. And on their own they pull over now and then, stand about for a bit, and go on (botOwnTime)
 const BOT_OWN = { pack: 0.7, alone: 0.4, most: 4, toldT: -99 }, _own = {};
 const botOwnTop = (u) => { let q = u; for (let i = 0; i < 8 && q.bot.lead; i++) q = q.bot.lead; return q; };
 const botOwnPack = (u) => { const top = botOwnTop(u); return BOTS.list.filter((f) => f.on && !f.bot.me && !f.bot.down && botOwnTop(f) === top); };
 const botOwnMine = () => BOTS.list.filter((f) => f.on && f.bot.me);
-function botAsks(u) {
+function botJoins(u) {
   const b = u.bot, top = botOwnTop(u).bot; if (!u.on || b.me || b.down) return false;
-  if (top.asks == null) top.asks = Math.random() < (botOwnPack(u).length > 1 ? BOT_OWN.pack : BOT_OWN.alone); b.asks = top.asks;
-  return b.asks && !b.cop && !(b.noMe > 0) && !(top.noMe > 0) && botOwnMine().length < BOT_OWN.most;
+  if (top.joins == null) top.joins = Math.random() < (botOwnPack(u).length > 1 ? BOT_OWN.pack : BOT_OWN.alone); b.joins = top.joins;
+  return b.joins && !b.cop && !(b.noMe > 0) && !(top.noMe > 0) && botOwnMine().length < BOT_OWN.most;
 }
-// (pack: whoever asked first in it. Gives back who comes; the others are left riding on, behind a new leader if need be)
+// (pack: whoever you met first in it. Gives back who comes; the others are left riding on, behind a new leader if need be)
 function botWho(pack) {
   const R = Math.random, all = (Array.isArray(pack) ? pack : [pack]).filter((f, i) => f && f.on && (!i || !f.bot.down && !f.bot.me && !f.bot.cop)), u = all[0]; if (!u) return [];
   const n = all.length, r = R(), out = n < 2 ? 0 : n === 2 ? (r < 0.35 ? 1 : 0) : r < 0.14 ? 0 : r < 0.6 ? 1 : 2, rest = all.slice(1).sort(() => R() - 0.5);
@@ -522,7 +516,6 @@ function botStep(u, d, dist) {
   // (whoever leads rides at the pace of the slowest, and eases off for anyone who has dropped back)
   if (!b.lead && !b.me && !b.cop && !b.ramp) for (const f of BOTS.list) if (f.on && f.bot.lead === u && !f.bot.down) { const gap = Math.hypot(f.x - u.x, f.z - u.z); tv = Math.min(tv, BIKES[f.bot.p.meta.bike].vmax * 0.84); if (gap > 28) tv = Math.min(tv, Math.max(5, f.v * (gap > 55 ? 0.5 : 0.8))); }
   if (b.hang) tv = Math.min(tv, b.hang.tv); else if (b.lead && !b.ramp) { const L = b.lead, gap = Math.hypot(L.x - u.x, L.z - u.z); tv = Math.min(tv * 1.25, Math.max(0, L.v + (gap - (wild ? 3 + b.pk * 2.6 : 8)) * 0.6)); }
-  if (b.askT > simTime && !b.me && !b.hang && !b.ramp && !b.cop) { const a = (S.x - u.x) * fx + (S.z - u.z) * fz; if (a < 6) tv = Math.min(tv, Math.max(3, S.v * 0.6, S.v + (a + 4) * 0.3)); }          // (botMeet: waiting for your answer, they ease off)
   tv = Math.min(tv, most);          // (keeping up never means riding into the back of a car)
   // ---- the wheelie: up on a clear straight, down before a corner or a stop
   const rem = MAP.eLen[u.e] - u.s, corner = u.next && u.next.turn > 0.45 && rem < 14 + u.v * 1.3 || u.prev && u.prev.turn > 0.45, clear = !air && !corner && !stopping && tv > 4.5 && u.v > 4.5 && !(u.hitT > 0);
@@ -538,7 +531,7 @@ function botStep(u, d, dist) {
   { const go = b.stopT === 1 && u.v > 1.6 && b.nose < 0.55; b.nv += ((go ? 3.6 : b.nose > 0 ? -4.5 : 0) - b.nv * 2.2) * d; b.nose += b.nv * d; if (b.nose <= 0) { b.nose = 0; b.nv = Math.max(0, b.nv); } if (b.stopT === 1 && u.v < 1.6) b.stopT = -1; }
   // ---- along the street, and across it: weaving, passing, making room
   if (!u.next && rem < 55) u.next = botTurn(u, dist);
-  if (!u.next && rem < 14 && !(MAP.eFlag[u.e] & F_ONEWAY) && !b.fly && !b.hang) {          // (the end of the road: slows, and turns round)
+  if (!u.next && rem < 14 && (dist < 250 || !(MAP.eFlag[u.e] & F_ONEWAY)) && !b.fly && !b.hang) {          // (the end of the road: slows, and turns round; one-way or not, if you're there to see it)
     tv = Math.min(tv, 5); if (rem < 5) { const p = (u.off ?? laneOffset(u.e, u.lane)) + b.dodge; u.dir = -u.dir; u.s = MAP.eLen[u.e] - u.s; u.next = u.prev = null; u.off = undefined; unitPlace(u); b.dodge = clamp(-p - laneOffset(u.e, u.lane), -8, 3); b.dv = 0; u.v = Math.min(u.v, 4); b.th = 0; b.offO = null; b.offOn = 0; return; }
   }
   if (b.fly && b.big) tv = u.v;          // (nothing to push against or brake on up there)

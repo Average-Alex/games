@@ -21,7 +21,7 @@ body #wheelie .w-tag { font-weight: 500; font-stretch: 100%; font-size: 13px; le
 body .pop { font-size: 17px; font-weight: 500; font-style: normal; font-stretch: 100%; letter-spacing: 0; text-transform: none; text-shadow: 0 1px 3px rgba(0, 0, 0, .85); animation-name: popIn; }
 body .pop.bad { font-size: 19px; color: #f0a59b; } body .pop.good { color: var(--ink); } body .pop.bank { font-size: 21px; font-weight: 600; } body .pop.cop { font-size: 19px; color: #b9d0ee; } body .pop.place { font-size: 20px; font-stretch: 100%; }
 @keyframes popIn { 0% { opacity: 0; } 10% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
-body #hint, body #prompt, body #askPrompt, body #footHud .fh-prompt { font: 500 14px/1.4 var(--display); background: var(--glass); border: 0; border-radius: 3px; padding: 8px 14px; color: var(--ink); }
+body #hint, body #prompt, body #footHud .fh-prompt { font: 500 14px/1.4 var(--display); background: var(--glass); border: 0; border-radius: 3px; padding: 8px 14px; color: var(--ink); }
 body #prompt b { color: #fff; font-weight: 700; }
 body #nav { background: var(--glass); border: 0; border-radius: 3px; } body #nav svg { color: var(--pink); width: 30px; height: 30px; }
 body .nav-next { font-weight: 600; font-size: 15px; font-stretch: 100%; } body .nav-next b { color: var(--pink); } body .nav-rest { font-weight: 400; letter-spacing: 0; text-transform: none; }
