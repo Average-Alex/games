@@ -2,25 +2,25 @@
 // Wheelie City — your home base: one in each city, yours from the start. A garage in a real building near where you first
 // come into town (basePlace picks it from the map, always the same one).
 //   Cars: drive one up to the shutter and press E, and it's kept inside (BASE_MAX in each city, saved on your machine).
-//   Stolen ones too, once you've lost the police. Inside you walk round them: drive one out, repair it, respray it, sell it.
+//   Stolen ones too, once you've lost the police. Inside you walk round them: drive one out, repair it, sell it, or do it up on the lift (tune.js).
 //   One you've taken out is still yours: it's back inside the next time you play, unless you wreck it.
 //   Home: the Home base app on your phone takes you there from anywhere in town, with the car you're in, unless somebody's
 //   after you (baseWhyNot).
 const BASE_MAX = 8, BASE = { key: '', at: null, g: null, shut: null, open: 0, show: [], cars: store.get('wc-base', {}), hp: 100, hitT: 0, t: 0 };
-const BASE_RESPRAY = 400, BASE_COLS = [...PAINTS, ['Hot pink', '#ff3d9a'], ['Gold', '#b98a2e'], ['Purple', '#5b2fd0'], ['Teal', '#1a8a8a']];
+const BASE_COLS = [...PAINTS, ['Hot pink', '#ff3d9a'], ['Gold', '#b98a2e'], ['Purple', '#5b2fd0'], ['Teal', '#1a8a8a']];
 // (what's saved is checked: it comes from a file anyone can edit, and cars change between versions)
 if (!BASE.cars || typeof BASE.cars !== 'object' || Array.isArray(BASE.cars)) BASE.cars = {};
 for (const k of Object.keys(BASE.cars)) {
   const L = BASE.cars[k]; if (!CITIES[k] || !Array.isArray(L)) { delete BASE.cars[k]; continue; }
   const num = (v, a, b, d) => (Number.isFinite(v) ? clamp(v, a, b) : d), four = (v, d) => (Array.isArray(v) && v.length === 4 ? v.map((q) => num(q, 0, 1, 0)) : d);
-  BASE.cars[k] = L.filter((c) => c && CAR_MODELS[c.model]).slice(0, BASE_MAX).map((c) => ({ model: c.model, seed: num(c.seed, 0, 1, 0.3), a: four(c.a, [0.3, 0.3, 0.3, 0.1]), dmg: four(c.dmg, [0, 0, 0, 0]), hp: num(c.hp, 0, 100, 100) }));
+  BASE.cars[k] = L.filter((c) => c && CAR_MODELS[c.model]).slice(0, BASE_MAX).map((c) => ({ model: c.model, seed: num(c.seed, 0, 1, 0.3), a: four(c.a, [0.3, 0.3, 0.3, 0.1]), dmg: four(c.dmg, [0, 0, 0, 0]), hp: num(c.hp, 0, 100, 100), tune: tuneClean(c.tune), parts: tuneParts(c.parts) }));
 }
 const baseCars = () => BASE.cars[cityKey] || (BASE.cars[cityKey] = []), baseSave = () => store.set('wc-base', BASE.cars);
 const baseOut = (c) => units.find((u) => u.on && u.stored === c);
 const BASE_CLASS = { hatch: 'hatchback', sedan: 'sedan', suv: 'SUV', pickup: 'pickup', van: 'van', muscle: 'muscle car', truck: 'truck', bus: 'bus', lux: 'luxury saloon', coupe: 'sports car', super: 'supercar' };
 const baseName = (c) => ({ police: 'Police car', policesuv: 'Police SUV', taxi: 'Taxi', ambulance: 'Ambulance', postvan: 'Post van', towtruck: 'Tow truck', service: 'Service truck' }[c.model] || `${c.model[0].toUpperCase()}${c.model.slice(1)} ${BASE_CLASS[CAR_MODELS[c.model]]}`);
-const baseCol = (c) => '#' + new THREE.Color(c.a[0], c.a[1], c.a[2]).convertLinearToSRGB().getHex().toString(16).padStart(6, '0');          // (paint is kept darker than the colour you pick: carLook)
-const baseValue = (c) => Math.round((CHOP_PRICE[CAR_MODELS[c.model]] || 1500) * clamp(c.hp / 100, 0.2, 1) / 10) * 10;
+const baseCol = (c) => tuneHex(c.a);
+const baseValue = (c) => Math.round((CHOP_PRICE[CAR_MODELS[c.model]] || 1500) * clamp(c.hp / 100, 0.2, 1) / 10) * 10 + Math.round(tuneWorth(c) * 0.35 / 10) * 10;
 
 // ---------------------------------------------------------------- where it is
 // a low building with no shop in it, one long wall along a street you can drive down, and nothing in between
@@ -85,7 +85,7 @@ function baseKey() {
   if (!baseAtCurb()) return false; const u = FOOT.car, no = baseCarNo(u); if (no) { if (u.needsWire) return false; popup(no, 'bad'); return true; }
   const c = u.g.userData.car, hp = Math.round(DRIVE.hp); DRIVE.v = 0; leaveCar(); if (FOOT.car) return true;
   if (u.stored) { Object.assign(u.stored, { hp, a: c.a.slice(), dmg: c.dmg.slice() }); popup('Back in the garage', 'good'); } else if (u.owned) popup(`Your ${u.owned.name} is put away: My stuff brings it back`, 'good');
-  else { const n = { model: c.model, seed: c.seed, a: c.a.slice(), dmg: c.dmg.slice(), hp }; baseCars().push(n); popup(`${baseName(n)} stored · ${baseCars().length} of ${BASE_MAX}`, 'good'); }
+  else { const n = { model: c.model, seed: c.seed, a: c.a.slice(), dmg: c.dmg.slice(), hp, tune: {}, parts: [] }; baseCars().push(n); popup(`${baseName(n)} stored · ${baseCars().length} of ${BASE_MAX}`, 'good'); }
   baseSave(); baseGone(u); sfx.thump && sfx.thump(0.5); baseIn(); return true;
 }
 // a car off the street: one of its own goes for good, one from the traffic goes back to it
@@ -97,8 +97,8 @@ function baseDriveOut(c) {
   let x = B.cx, z = B.cz; const fx = Math.sin(B.cyaw), fz = Math.cos(B.cyaw); for (const o of [0, 6, -6, 12, -12, 18]) { const px = B.cx + fx * o, pz = B.cz + fz * o; if (hitAt(px, pz, 1.2) || units.some((u) => u.on && Math.hypot(u.x - px, u.z - pz) < 5.2)) continue; x = px; z = pz; break; }
   const type = CAR_MODELS[c.model], mdl = buildCarModel(type, ownPaint(baseCol(c)), { model: c.model, colour: baseCol(c), seed: c.seed }), k = mdl.g.userData.car; if (k) { k.a = c.a.slice(); k.dmg = c.dmg.slice(); }
   mdl.g.userData.tilt = true; scene.add(mdl.g); mdl.g.position.set(x, roadY(RC[MAP.eCls[B.e]].rank), z); mdl.g.rotation.set(0, B.cyaw, 0);
-  const u = { g: mdl.g, body: mdl.body, T: mdl.T, kind: 'car', on: true, parked: true, own: true, stored: c, perf: /^police/.test(c.model) ? { top: 50, acc: 7 } : null, x, z, yaw: B.cyaw, v: 0, mode: 'free', e: -1, honkCd: 0, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0, carHp: c.hp };
-  units.push(u); OWN_CARS.push(u); takeCar(u); popup(`${baseName(c)} · bring it back here to put it away`, 'good');
+  const u = { g: mdl.g, body: mdl.body, T: mdl.T, kind: 'car', on: true, parked: true, own: true, stored: c, perf: tunePerf(c.model, type, c.tune), x, z, yaw: B.cyaw, v: 0, mode: 'free', e: -1, honkCd: 0, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0, carHp: c.hp };
+  units.push(u); OWN_CARS.push(u); tuneUnit(u, c.tune); takeCar(u); popup(`${baseName(c)} · bring it back here to put it away`, 'good');
 }
 
 // ---------------------------------------------------------------- inside
@@ -129,27 +129,31 @@ function baseRoom() {
   addSpot(6.6, B.z1 - 1.5, 'Workbench: your bikes, mods and paint', garageApp);
   // a desk with the laptop
   ixBox(1.5, 0.75, 0.75, '#4a3524', 5.4, 0.375, 11.6); laptopAt(5.4, 0.755, 11.6, Math.PI); shellChair(5.4, 12.4, Math.PI, '#1a1b1d'); addSpot(5.4, 12.6, 'Laptop: jobs, bank, homes, cars', openPhone);
+  // the lift, where you do them up (tune.js)
+  const pad = TUNE_AT, ring = rmParts(rmGlow('#2affd0', composer ? 2 : 1), false); roomAdd(new THREE.CylinderGeometry(3.05, 3.12, 0.06, 64), roomMat('#25282d', 0.3, { rough: 0.45, metal: 0.5 }), pad.x, 0.03, pad.z); ring(new THREE.TorusGeometry(3.08, 0.016, 6, 96).rotateX(Math.PI / 2).toNonIndexed(), pad.x, 0.062, pad.z); ring.done(); for (const s of [-1, 1]) RP('steel').box(0.42, 0.035, 4.1, pad.x + s * 0.74, 0.07, pad.z, 0, 0.01);
+  for (const [x, z] of [[-1.7, 7.9], [1.7, 7.9], [-1.7, 11.5], [1.7, 11.5]]) rmLamp(x, 3.6, z, '#f4f7ff', 7, true); addSpot(pad.x, pad.z, 'Car lift: customize your cars', tunePick);
   ixSign(['HOME BASE', C.name.toUpperCase()], 4.6, 1.15, '#101216', '#ffd9ec', 0, 3.4, B.z1 - 0.06, Math.PI);
   baseShow();
 }
 // the cars, each in its bay
 function baseShow() {
+  for (const g of BASE.parts || []) { ROOM.g.remove(g.g); for (const m of g.mats) m.dispose(); } BASE.parts = []; const put = (c, model, a, seed, t, x, y, z, yaw) => {
+    const look = carLook(model, '#888888', { seed }); look.a = a; look.dmg = c.dmg || [0, 0, 0, 0]; tuneLook(look, t); BASE.show.push({ look, m: new THREE.Matrix4().makeRotationY(yaw).setPosition(x, STORE_Y + y, z) });
+    const D = tuneDress(model, t, a), g = new THREE.Group(); g.add(D.body, D.road); g.position.set(x, y, z); g.rotation.y = yaw; tuneGlow(D.glow, 0.5); ROOM.g.add(g); BASE.parts.push({ g, mats: D.mats }); };
   BASE.show = []; ROOM.solids = ROOM.solids.filter((s) => !s.car); ROOM.spots = ROOM.spots.filter((s) => !s.car); const L = baseCars();
   L.forEach((c, i) => {
-    const q = baseSlot(i), inside = !baseOut(c); if (!inside) return; const H = CARS.ok && CARS.H.models[c.model];
-    if (H) { const look = carLook(c.model, baseCol(c), { seed: c.seed }); look.a = c.a; look.dmg = c.dmg; BASE.show.push({ look, m: new THREE.Matrix4().makeRotationY(q.yaw).setPosition(q.x, STORE_Y + 0.004, q.z) }); }
+    const q = baseSlot(i), inside = !baseOut(c) && TUNE.c !== c; if (!inside) return; const H = CARS.ok && CARS.H.models[c.model];
+    if (H) put(c, c.model, c.a, c.seed, c.tune, q.x, 0.004, q.z, q.yaw);
     const l = (H ? H.L : 4.4) / 2, w = (H ? H.W : 1.9) / 2; ROOM.solids.push({ x0: q.x - l, x1: q.x + l, z0: q.z - w, z1: q.z + w, car: 1 });
-    addSpot(q.x - Math.sign(q.x) * (l + 0.55), q.z, `${baseName(c)}: drive, repair, respray, sell`, () => baseMenu(c)); ROOM.spots[ROOM.spots.length - 1].car = 1;
+    addSpot(q.x - Math.sign(q.x) * (l + 0.55), q.z, `${baseName(c)}: drive, customize, repair, sell`, () => baseMenu(c)); ROOM.spots[ROOM.spots.length - 1].car = 1;
   });
+  if (TUNE.on && CARS.ok) { const c = TUNE.c, m = tuneModel(c), o = TUNE.over; put(c, m, o && o.k === 'paint' ? [...tunePaint(o.v), 0.02] : tuneA(c), tuneBought(c) ? 0.3 : c.seed, tuneNow(), TUNE_AT.x, 0.088, TUNE_AT.z, Math.PI); }
 }
 function baseMenu(c) {
   phoneScreen(baseName(c), `Condition ${Math.round(c.hp)}% · worth about ${money(baseValue(c))}`, false); const fix = Math.round((100 - c.hp) * 12 + c.dmg.reduce((a, b) => a + b, 0) * 350 + 40), bent = c.hp < 99.5 || c.dmg.some((d) => d > 0);
   phoneBtn('Drive it out', '', { fn: () => baseDriveOut(c), dis: c.hp <= 0 });
+  phoneBtn('Customize it', '', { sub: 'On the lift: engine, paint, wheels, glow and more', fn: () => tuneOpen(c) });
   phoneBtn('Repair and wash it', bent || c.a[3] > 0.15 ? money(fix) : 'good as new', { dis: !(bent || c.a[3] > 0.15) || cash + bank < fix, fn: () => { if (!payFor(fix)) return; c.hp = 100; c.dmg.fill(0); c.a[3] = 0.02; baseSave(); popup('Good as new', 'good'); baseMenu(c); } });
-  if (!/^(police|ambulance|taxi)/.test(c.model)) {
-    storeMenu.insertAdjacentHTML('beforeend', `<p style="margin-top:8px"><b>Respray</b> · ${money(BASE_RESPRAY)}</p>`); const pills = document.createElement('div'); pills.className = 'ph-pills'; storeMenu.appendChild(pills);
-    for (const [nm, col] of BASE_COLS) { const b = document.createElement('button'); b.type = 'button'; b.title = nm; b.setAttribute('aria-label', nm); b.innerHTML = `<span class="ph-swatch" style="background:${col}"></span>`; b.disabled = cash + bank < BASE_RESPRAY; b.onclick = () => { if (!payFor(BASE_RESPRAY)) return; const n = CARS.ok ? carLook(c.model, col, { seed: c.seed }).a : [...new THREE.Color(col).convertSRGBToLinear().toArray(), 0]; for (let i = 0; i < 3; i++) c.a[i] = n[i]; c.a[3] = 0.02; baseSave(); sfx.spray && sfx.spray(); popup(`Resprayed: ${nm.toLowerCase()}`, 'good'); baseMenu(c); }; pills.appendChild(b); }
-  }
   phoneBtn('Sell it to Rico', money(baseValue(c)), { cls: 'rob', fn: () => { const L = baseCars(), v = baseValue(c), i = L.indexOf(c); if (i < 0) return; L.splice(i, 1); baseSave(); addCash(v); sfx.cash && sfx.cash(); popup(`Sold · +${money(v)}`, 'good'); closeStoreMenu(); baseShow(); } });
   phoneBtn('Close', PAD.on ? 'B' : 'E', { fn: closeStoreMenu });
 }

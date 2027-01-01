@@ -284,6 +284,7 @@ function homeSleep() {
 function garageMenu() {
   phoneScreen('Your cars', OWNED.cars.length ? 'Pick one: it\'s waiting out front when you leave' : 'No cars yet: buy one in the Autos app (T)', false);
   for (const c of OWNED.cars) phoneBtn(`<span class="ph-swatch" style="background:${c.color}"></span> ${c.name}`, FOOT.pendingCar === c ? 'chosen' : '', { fn: () => { FOOT.pendingCar = c; popup(`Your ${c.name} is out front`, 'good'); closeStoreMenu(); } });
+  if (OWNED.cars.length) storeMenu.insertAdjacentHTML('beforeend', '<p>To customize a car, use the lift at your home base</p>');
   phoneBtn('Close', PAD.on ? 'B' : 'E', { fn: closeStoreMenu });
 }
 // out of your home with a car chosen: it's at the curb
@@ -319,8 +320,8 @@ function spawnOwnedCar(c, x, z, here) {
   const mdl = buildCarModel(c.type, ownPaint(c.color), { colour: c.color, model: (TYPE_MODELS[c.type] || ['kiri'])[0], dust: 0.04, seed: 0.3 }); mdl.g.userData.tilt = true; scene.add(mdl.g);
   const ry = roadY(RC[MAP.eCls[q.e]].rank);
   mdl.g.position.set(best.x, ry, best.z); mdl.g.rotation.set(0, best.yaw, 0);
-  const u = { g: mdl.g, body: mdl.body, T: mdl.T, kind: 'car', on: true, parked: true, own: true, owned: c, perf: CAR_PERF[c.type], x: best.x, z: best.z, yaw: best.yaw, v: 0, mode: 'free', e: -1, honkCd: 0, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0, carHp: 100 };
-  units.push(u); OWN_CARS.push(u);
+  const u = { g: mdl.g, body: mdl.body, T: mdl.T, kind: 'car', on: true, parked: true, own: true, owned: c, perf: tunePerf('', c.type, c.tune), x: best.x, z: best.z, yaw: best.yaw, v: 0, mode: 'free', e: -1, honkCd: 0, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0, carHp: 100 };
+  units.push(u); OWN_CARS.push(u); tuneUnit(u, c.tune, c.paint === 'Custom' ? tuneHex(tunePaint(c.color)) : null);
   return u;
 }
 function autosApp(sel) {
@@ -339,7 +340,7 @@ function autosPick(d, ci = 0) {
 }
 function buyCar(d, paint) {
   if (!payFor(d.price)) return;
-  const c = { id: Date.now().toString(36), key: d.key, name: d.name, type: d.type, color: paint[1], paint: paint[0] };
+  const c = { id: Date.now().toString(36), key: d.key, name: d.name, type: d.type, color: paint[1], paint: paint[0], tune: {}, parts: [] };
   OWNED.cars.push(c); saveOwned();
   closeStoreMenu();
   popup(`Bought a ${paint[0].toLowerCase()} ${d.name}!`, 'good');

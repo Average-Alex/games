@@ -61,7 +61,7 @@ function takeCar(u) {
   u.player = true; u.parked = false; u.chasing = false; u.mode = 'free'; u.next = null;
   F.car = u; F.aiming = false;
   u.push = null; u.vb = null; DRIVE.sp = null;
-  Object.assign(DRIVE, { v: 0, steer: 0, yaw: u.yaw, hp: u.carHp ?? 100, rpm: u.needsWire ? 0 : 850, gear: 1, thr: 0 });
+  Object.assign(DRIVE, { v: 0, steer: 0, yaw: u.yaw, hp: u.carHp ?? 100, rpm: u.needsWire ? 0 : 850, gear: 1, thr: 0 }); u.hpSeen = DRIVE.hp;
   personPlay(F.fig, 'Driving_Loop', 0.2);
   if (u.needsWire) sfx.thump(0.4); else sfx.carStart ? sfx.carStart() : sfx.thump(0.3);
   speedo.hidden = false;
@@ -99,7 +99,7 @@ function driveStep(d) {
   // engine, brakes, reverse
   let a = 0;
   if (!wrecked && gas) a = (D.v < 0 ? 12 : P.acc * (1 - D.v / top)) * gasA;
-  if (brake) a = (D.v > 0.5 ? -12 : wrecked ? 0 : -4.5 * (1 + D.v / 8)) * brakeA;
+  if (brake) a = (D.v > 0.5 ? -12 * (u.tune ? tuneHas(u.tune, 'stop') : 1) : wrecked ? 0 : -4.5 * (1 + D.v / 8)) * brakeA;
   if (hb) a -= Math.sign(D.v) * 7;
   a -= D.v * Math.abs(D.v) * 0.0025 + Math.sign(D.v) * 0.4;
   // the hill: it rolls away if you let it (Space, the handbrake, holds it). In the air the engine and brakes do nothing
@@ -117,11 +117,11 @@ function driveStep(d) {
   D.rpm = (D.rpm || 850) + (wantRpm - (D.rpm || 850)) * Math.min(1, d * 8);
   D.thr += ((brake && D.v <= 0.5 ? brakeA : gasA) - D.thr) * Math.min(1, d * 10);
   // steering: tighter at low speed; the handbrake swings the tail
-  const maxS = 0.6 / (1 + Math.abs(D.v) / 14);
+  const grip = u.tune ? tuneHas(u.tune, 'grip') : 1, maxS = 0.6 / (1 + Math.abs(D.v) / (14 * grip));
   D.steer += (steerIn * maxS - D.steer) * Math.min(1, d * 5);
   let yawRate = D.v * Math.tan(D.steer) / (T.wb || 2.7);
   if (inAir) yawRate *= 0.12;
-  if (hb && !inAir && Math.abs(D.v) > 6) { yawRate *= 1.6; S.skid = 0.35; } else S.skid = !inAir && Math.abs(yawRate * D.v) > 12 ? 0.25 : 0; D.slip = S.skid;          // (foot.js clears S.skid)
+  if (hb && !inAir && Math.abs(D.v) > 6) { yawRate *= 1.6; S.skid = 0.35; } else S.skid = !inAir && Math.abs(yawRate * D.v) > 12 * grip ? 0.25 : 0; D.slip = S.skid;          // (foot.js clears S.skid)
   let nyaw = D.yaw - yawRate * d;
   let nx = u.x + Math.sin(nyaw) * D.v * d, nz = u.z + Math.cos(nyaw) * D.v * d;
   // up on the railway: its parapets keep you on it (tracks.js)
@@ -160,6 +160,7 @@ function driveStep(d) {
       reportCrime(p.x, p.z, 1.0, true, { outside: true });
     }
   }
+  tuneArmour(u, D);
   // a wreck smokes, and won't drive
   if (D.hp <= 0) {
     if (!u.wreckedShown) { popup('Car wrecked', 'bad'); u.wreckedShown = true; }

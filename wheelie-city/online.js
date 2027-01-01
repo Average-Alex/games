@@ -113,7 +113,7 @@ function netTell(id, d) { const L = netLinks().reverse().find((l) => l.ids.has(i
 // what you look like, and what you're in
 function netMeta() {
   const car = FOOT.car && FOOT.car.g.userData.car, a = FOOT.air;
-  return { n: NET.me.name, bike: bikeKey, rl: { ...riderLook, fit: cleanFit(bikeKey, modsOf(bikeKey)) }, lk: { ...LOOK }, car: car ? { m: car.model, c: '#' + new THREE.Color(car.a[0], car.a[1], car.a[2]).convertLinearToSRGB().getHexString() } : null, air: a ? { k: a.fighter ? 'fighter' : a.jet ? 'jet' : a.kind } : null, in: FOOT.pass ? FOOT.pass.id : '', seat: FOOT.pass ? FOOT.pass.seat : 0, fp: NET.fp || '', fight: NET.fight };
+  return { n: NET.me.name, bike: bikeKey, rl: { ...riderLook, fit: cleanFit(bikeKey, modsOf(bikeKey)) }, lk: { ...LOOK }, car: car ? { m: car.model, c: tuneHex(car.a), t: FOOT.car.tune || {} } : null, air: a ? { k: a.fighter ? 'fighter' : a.jet ? 'jet' : a.kind } : null, in: FOOT.pass ? FOOT.pass.id : '', seat: FOOT.pass ? FOOT.pass.seat : 0, fp: NET.fp || '', fight: NET.fight };
 }
 const _netCol = (v, d) => (typeof v === 'string' && (/^#[0-9a-f]{6}$/i.test(v) || v === 'bike' || v === 'stock') ? v : d);
 function netClean(d) {
@@ -122,7 +122,7 @@ function netClean(d) {
   for (const k of ['hairCol', 'topCol', 'legsCol', 'shoes']) { lk[k] = _netCol(b[k], LOOK_DEFAULT[k]); if (lk[k][0] !== '#') lk[k] = LOOK_DEFAULT[k]; }
   lk.sex = b.sex === 'female' ? 'female' : 'male'; lk.tone = clamp(b.tone | 0, 0, SKIN_SWATCH.length - 1); lk.beard = !!b.beard; lk.hair = Object.hasOwn(HAIR_NAMES, b.hair) ? b.hair : 'none'; lk.top = b.top === 'tee' ? 'tee' : 'long'; lk.legs = b.legs === 'shorts' ? 'shorts' : 'trousers';
   const bike = typeof d.bike === 'string' && Object.hasOwn(BIKES, d.bike) && d.bike !== 'police' ? d.bike : Object.keys(BIKES)[0]; rl.fit = cleanFit(bike, a.fit);          // (always there, or their bike would be drawn with your parts on)
-  const cars = CARS.ok ? CARS.H.models : null, car = d.car && typeof d.car.m === 'string' && (!cars || Object.hasOwn(cars, d.car.m)) ? { m: d.car.m, c: _netCol(d.car.c, '#8a8f96') } : null, air = d.air && ['fighter', 'jet', 'plane', 'heli'].includes(d.air.k) ? { k: d.air.k } : null;
+  const cars = CARS.ok ? CARS.H.models : null, car = d.car && typeof d.car.m === 'string' && (!cars || Object.hasOwn(cars, d.car.m)) ? { m: d.car.m, c: _netCol(d.car.c, '#8a8f96'), t: tuneClean(d.car.t) } : null, air = d.air && ['fighter', 'jet', 'plane', 'heli'].includes(d.air.k) ? { k: d.air.k } : null;
   return { n: netName(d.n), bike, rl, lk, car, air, in: typeof d.in === 'string' && d.in.length < 40 ? d.in : '', seat: clamp(d.seat | 0, 0, 2), fp: typeof d.fp === 'string' && d.fp.length === 24 ? d.fp : '', fight: d.fight === 'party' || d.fight === 'off' ? d.fight : 'all' };
 }
 function netWho(id, d, where) {
@@ -205,7 +205,7 @@ function netWalk(p, a, dt, clip) {
 }
 function netCar(p, a) {
   if (p.car && !units.includes(p.car)) { scene.remove(p.car.g); p.car = null; }
-  if (!p.car) { const m = p.meta.car || {}, b = buildCarModel('sedan', carPaint[0], CARS.ok && m.m ? { model: m.m, colour: m.c } : {}); scene.add(b.g); p.car = { g: b.g, body: b.body, T: b.T, kind: 'car', on: true, remote: true, keep: true, own: true, x: 0, z: 0, yaw: 0, v: 0, mode: 'free', e: -1, honkCd: 9, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0, who: p.id }; units.push(p.car); const cs = b.g.userData.car; if (cs) { const c = new THREE.Color(p.meta.lk.topCol).convertSRGBToLinear(); cs.shirt = [c.r, c.g, c.b, (cs.shirt || [])[3] || 0]; } }
+  if (!p.car) { const m = p.meta.car || {}, b = buildCarModel('sedan', carPaint[0], CARS.ok && m.m ? { model: m.m, colour: m.c } : {}); scene.add(b.g); p.car = { g: b.g, body: b.body, T: b.T, kind: 'car', on: true, remote: true, keep: true, own: true, x: 0, z: 0, yaw: 0, v: 0, mode: 'free', e: -1, honkCd: 9, nearCd: 0, blockT: 0, chasing: false, bustT: 0, hitT: 0, rock: 0, who: p.id }; tuneUnit(p.car, m.t || {}, m.c); units.push(p.car); const cs = b.g.userData.car; if (cs) { const c = new THREE.Color(p.meta.lk.topCol).convertSRGBToLinear(); cs.shirt = [c.r, c.g, c.b, (cs.shirt || [])[3] || 0]; } }
   const u = p.car; u.on = true; u.x = a[2]; u.z = a[3]; u.yaw = a[5]; u.v = a[6]; u.hitT = 0; u.honkCd = 9; u.g.userData.tilt = a[4] < 0.2; u.g.position.set(a[2], 0.05 + a[4], a[3]); u.g.rotation.set(0, a[5], 0); u.g.visible = true;
 }
 function netFly(p, a, dt) {
@@ -337,7 +337,7 @@ function netFrame(dt) {
   netDraw(dt); coopFrame(dt);
 }
 function netSend() {
-  const L = netLinks(); if (!L.length || !L.some((l) => l.ids.size)) return; const w = JSON.stringify([bikeKey, riderLook, BIKE_MODS[bikeKey], LOOK, NET.me.name, FOOT.car && FOOT.car.g.userData.car && FOOT.car.g.userData.car.model, FOOT.air && FOOT.air.x && (FOOT.air.jet || FOOT.air.fighter || FOOT.air.kind), FOOT.pass && [FOOT.pass.id, FOOT.pass.seat], NET.fight, NET.fp]);
+  const L = netLinks(); if (!L.length || !L.some((l) => l.ids.size)) return; const w = JSON.stringify([bikeKey, riderLook, BIKE_MODS[bikeKey], LOOK, NET.me.name, FOOT.car && FOOT.car.g.userData.car && [FOOT.car.g.userData.car.model, FOOT.car.g.userData.car.a[0], FOOT.car.tune], FOOT.air && FOOT.air.x && (FOOT.air.jet || FOOT.air.fighter || FOOT.air.kind), FOOT.pass && [FOOT.pass.id, FOOT.pass.seat], NET.fight, NET.fp]);
   if (w !== _netWho) { _netWho = w; const m = netMeta(); for (const l of L) if (l.ids.size) l.meta.send(m, { target: [...l.ids] }).catch(() => {}); }
   const a = netPack(); for (const l of L) if (l.ids.size) l.st.send(a, { target: [...l.ids] }).catch(() => {});
 }

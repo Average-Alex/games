@@ -64,7 +64,7 @@ function carGeometry3(D) {
 // (half length in cm + a number of its own) · iD: dents at the front, back, left and right
 const CAR_VERT = `
 attribute vec4 aPart, iA, iB, iC, iD;
-varying vec4 vA, vK, vQ, vE, vWn; varying vec3 vLC, vO; varying vec2 vDS;
+varying vec4 vA, vK, vQ, vE, vWn; varying vec3 vLC, vO; varying vec4 vDS;
 mat3 transpose3( mat3 m ) { return mat3( m[0].x, m[1].x, m[2].x, m[0].y, m[1].y, m[2].y, m[0].z, m[1].z, m[2].z ); }
 float cn( vec3 p ) { return sin( p.x * 5.0 + p.y * 2.0 ) * sin( p.y * 7.0 - p.z * 2.0 + 0.7 ) * sin( p.z * 4.6 + p.x * 3.0 ); }
 void carDent( inout vec3 p, float seed ) {
@@ -76,25 +76,33 @@ void carDent( inout vec3 p, float seed ) {
 }`;
 const CAR_VERT2 = `
 { float seed = fract( iC.w ), pt = floor( aPart.x + 0.5 ); vO = transformed; vWn = vec4( aPart.y * 0.05 - 6.4, aPart.z * 0.015, aPart.w * 0.015, pt == 15.0 ? 1.0 : 0.0 ); if ( pt == 15.0 ) pt = 10.0;
-  vE = vec4( transpose3( mat3( instanceMatrix ) ) * ( cameraPosition - instanceMatrix[3].xyz ), iC.x < -0.5 ? 1.0 : 0.0 ); vDS = vec2( seed, 0.0 );
+  vE = vec4( transpose3( mat3( instanceMatrix ) ) * ( cameraPosition - instanceMatrix[3].xyz ), iC.x < -1.5 ? 2.0 : iC.x < -0.5 ? 1.0 : 0.0 );
+  // (a car you've done up: dust + 2 x a number that says finish, tint and stripes; tune.js)
+  float cd = floor( iA.a * 0.5 + 0.0005 ); vDS = vec4( seed, 0.0, mod( cd, 6.0 ) + 8.0 * floor( cd / 24.0 + 0.001 ), mod( floor( cd / 6.0 + 0.001 ), 4.0 ) );
   if ( iD.x + iD.y + iD.z + iD.w > 0.01 && pt != 13.0 ) carDent( transformed, seed );
   float lit = pt == 2.0 ? iB.x : pt == 3.0 ? iB.y : pt == 4.0 ? iB.z : pt == 5.0 ? iB.w : pt == 6.0 ? max( iC.x, 0.0 ) : pt == 7.0 ? iC.y : pt == 8.0 ? iC.z : pt == 9.0 ? iB.x * 0.6 : 0.0;
   vLC = pt == 3.0 || pt == 7.0 ? vec3( 1.0, 0.035, 0.02 ) : pt == 4.0 || pt == 5.0 ? vec3( 1.0, 0.36, 0.03 ) : pt == 8.0 ? vec3( 0.06, 0.2, 1.0 ) : vec3( 1.0, 0.93, 0.8 );
-  vA = iA; vK = vec4( pt == 0.0 ? 1.0 : 0.0, pt == 0.0 || pt == 10.0 || pt == 11.0 ? 1.0 : pt >= 2.0 && pt < 10.0 ? 0.5 : 0.0, lit, pt == 10.0 ? 1.0 : 0.0 );
+  vA = vec4( iA.rgb, iA.a - 2.0 * cd ); vK = vec4( pt == 0.0 ? 1.0 : 0.0, pt == 0.0 || pt == 10.0 || pt == 11.0 ? 1.0 : pt >= 2.0 && pt < 10.0 ? 0.5 : 0.0, lit, pt == 10.0 ? 1.0 : 0.0 );
   vQ = vec4( pt == 11.0 ? 1.0 : 0.0, pt == 12.0 ? 1.0 : 0.0, pt == 13.0 ? 1.0 : 0.0, pt == 14.0 ? 1.0 : 0.0 ); }`;
 const CAR_FRAG = `
 uniform sampler2D cM, cN; uniform float srWet, cHi, cTruck;
-varying vec4 vA, vK, vQ; varying vec3 vLC, vO; varying vec2 vDS;
+varying vec4 vA, vK, vQ; varying vec3 vLC, vO; varying vec4 vDS;
 vec3 cTx; vec2 cU; float cCoat, cAO, cMk;` + CABIN_FRAG;
 const CAR_MAP = `
 { vec4 tx = mapTexelToLinear( texture2D( map, vUv ) ); cTx = tx.rgb; float lum = max( tx.r, max( tx.g, tx.b ) );
   // (the police cars' pictures are black where the city's own colour goes)
   vec3 livery = mix( vA.rgb, tx.rgb * 0.7, smoothstep( 0.004, 0.05, lum ) );
   vec3 col = mix( mix( tx.rgb * ( 1.0 - 0.24 * cTruck ), vA.rgb, vK.x ), livery, vQ.x ); col = mix( col, vec3( 0.012, 0.015, 0.017 ), vK.w );
+  // (one of the cars has red painted round its windows in its picture: that takes the car's colour too)
+  float own = cTruck < 0.5 && vE.w < 0.5 && abs( vO.z ) < 1.5 && vO.y > 0.6 && ( vQ.w > 0.5 || vK.y + vQ.y + vQ.z < 0.1 ) && vK.w < 0.5 ? smoothstep( 0.12, 0.3, tx.r - 2.0 * max( tx.g, tx.b ) ) : 0.0; col = mix( col, vA.rgb, own );
+  float tk = floor( vDS.z + 0.5 ), fin = mod( tk, 8.0 ), stp = floor( tk / 8.0 + 0.01 );
+  if ( stp > 0.5 && vE.w < 0.5 ) { float sx = abs( vO.x ), fw = fwidth( vO.x ) + 0.002; col = mix( col, stp < 1.5 ? vec3( 0.68 ) : stp < 2.5 ? vec3( 0.012 ) : vec3( 0.5, 0.3, 0.06 ), vK.x * smoothstep( 0.05 - fw, 0.05 + fw, sx ) * ( 1.0 - smoothstep( 0.27 - fw, 0.27 + fw, sx ) ) ); }
+  if ( fin > 3.5 && fin < 4.5 ) col = mix( col, mix( vec3( 1.0 ), col / max( 0.05, max( col.r, max( col.g, col.b ) ) ), 0.38 ), vK.x );
   // wheels: brake dust in every rim, and some rims are black
-  if ( vE.w > 0.5 ) { float rim = smoothstep( 0.03, 0.16, lum ); col *= mix( 1.0, vDS.x > 0.62 ? 0.13 : 0.74, rim ); }
+  if ( vE.w > 1.5 ) col = mix( col, vA.rgb * clamp( lum * 2.4, 0.3, 1.35 ), smoothstep( 0.03, 0.16, lum ) );
+  else if ( vE.w > 0.5 ) { float rim = smoothstep( 0.03, 0.16, lum ); col *= mix( 1.0, vDS.x > 0.62 ? 0.13 : 0.74, rim ); }
   // metallic paint is brightest looked at straight on and goes deep at a glancing angle
-  else { float nv = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ); col *= mix( 1.0, mix( 0.62, 1.16, smoothstep( 0.1, 0.95, nv ) ), max( vK.x, vQ.x ) ); }
+  else { float nv = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ); col *= mix( 1.0, mix( 0.62, 1.16, smoothstep( 0.1, 0.95, nv ) ), max( vK.x, vQ.x ) ); if ( fin > 4.5 ) col = mix( col, col.brg * 1.25 + 0.03, vK.x * pow( 1.0 - nv, 1.3 ) ); }
   diffuseColor.rgb = col; diffuseColor.a = max( tx.a, max( vK.x, max( vQ.x, vK.w ) ) ); }`;
 // dust that settles low down and on the flat tops, road grime behind the wheels, scratches, rust on the oldest, rain
 const CAR_BODY = `
@@ -105,6 +113,7 @@ const CAR_BODY = `
   roughnessFactor = mix( max( mr.g, 0.12 ), mix( 0.3, 0.42, fract( seed * 5.7 ) ), paint ); metalnessFactor = mix( mr.b, mix( 0.2, 0.55, step( 0.35, fract( seed * 5.7 ) ) ), paint * ( 1.0 - 0.7 * cTruck ) ); cCoat = vK.y; cAO = mix( mr.r, 1.0, paint );
   // (the bodywork of the service vehicles is painted in its picture)
   cCoat = max( cCoat, cTruck * ( 1.0 - vQ.z ) * 0.55 * ( 1.0 - smoothstep( 0.25, 0.6, mr.g ) ) );
+  { float fin = mod( floor( vDS.z + 0.5 ), 8.0 ), on = vK.x * step( 0.5, fin ); vec3 f = fin < 1.5 ? vec3( 0.86, 0.0, 0.0 ) : fin < 2.5 ? vec3( 0.5, 0.35, 0.12 ) : fin < 3.5 ? vec3( 0.27, 0.85, 1.0 ) : fin < 4.5 ? vec3( 0.06, 1.0, 0.0 ) : vec3( 0.28, 0.5, 1.0 ); roughnessFactor = mix( roughnessFactor, f.x, on ); metalnessFactor = mix( metalnessFactor, f.y, on ); cCoat = mix( cCoat, f.z, on ); }
   roughnessFactor = mix( roughnessFactor, 0.05, vK.w ); metalnessFactor *= 1.0 - vK.w;
   roughnessFactor = mix( roughnessFactor, 0.93, vQ.y ); metalnessFactor *= 1.0 - vQ.y; cAO *= 1.0 - 0.45 * vQ.y;
   // (Low has no street to mirror: there the paint is plain, or it would be black)
@@ -148,6 +157,7 @@ function carMaterial(sheet, glass) {
       // lamp covers: clear, or red and amber. A broken one goes white with cracks
       f = f.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
         float win = vQ.w, tint = win > 0.5 ? 0.3 + 0.34 * vDS.x * step( 0.45, vDS.x ) + ( vO.z < -0.25 ? 0.16 : 0.0 ) : mix( 0.2, 0.62, smoothstep( 0.3, 0.8, ( max( cTx.r, cTx.g ) - cTx.b ) * 4.0 ) );
+        if ( win > 0.5 && vDS.w > 0.5 ) tint = vDS.w < 1.5 ? 0.1 : vDS.w < 2.5 ? 0.78 : 0.97;
         vec3 sp = ( reflectedLight.directSpecular + reflectedLight.indirectSpecular ) * ( win > 0.5 ? 1.5 : 1.0 ); float s = clamp( max( sp.r, max( sp.g, sp.b ) ), 0.0, 1.0 );
         vec3 body = win > 0.5 ? vec3( 0.012, 0.017, 0.016 ) : reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
         float cr = smoothstep( 0.35, 0.6, vDS.y ) * smoothstep( 0.52, 0.6, texture2D( cN, vO.xy * 2.7 + vO.z ).g );
@@ -156,7 +166,7 @@ function carMaterial(sheet, glass) {
     }
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => `cars5${glass ? 'g' : 's'}${low ? 'l' : ''}`;
+  m.customProgramCacheKey = () => `cars6${glass ? 'g' : 's'}${low ? 'l' : ''}`;
   return shiny(m);
 }
 // the people behind the wheel: seated, hands up, each in their own shirt
@@ -271,18 +281,19 @@ function carsFrame() {
   camera.updateMatrixWorld(); _cm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert()); CARS.frustum.setFromProjectionMatrix(_cm);
   const cp = camera.position, zoom = Math.tan(camera.fov * Math.PI / 360) / 0.6, near = (q === 'ultra' ? 17 : q === 'high' ? 13 : q === 'med' ? 8 : 0), mid = q === 'ultra' ? 62 : q === 'high' ? 50 : q === 'med' ? 34 : 20, far = q === 'low' ? 190 : 420; let drawn = 0;
   const draw = (c, g, body, driver, up = 0) => {
+    const n = c.tn; let A = c.a; if (n) { A = _tnA; A[0] = c.a[0]; A[1] = c.a[1]; A[2] = c.a[2]; A[3] = Math.min(0.98, c.a[3]) + 2 * n.code; if (n.lift) { const q = _tnB.copy(body).elements; q[12] += q[4] * n.lift; q[13] += q[5] * n.lift; q[14] += q[6] * n.lift; body = _tnB; } }          // (done up: tune.js)
     const e = g.elements, M = c.M, dx = e[12] - cp.x, dy = e[13] - cp.y, dz = e[14] - cp.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) * zoom, R = M.L * 0.62;
     if (d > far) return; CARS.sphere.center.set(e[12], e[13] + 0.7, e[14]); CARS.sphere.radius = R;
     // (just out of the picture, one still throws its shadow into it)
     if (d > 26 + R && !CARS.frustum.intersectsSphere(CARS.sphere)) return;
-    const lod = d < near + M.L * 0.4 ? 0 : d < mid ? 1 : 2, sheet = M.sheet, v = [c.a, c.b, c.c, c.dmg], hit = c.dmg[0] + c.dmg[1] + c.dmg[2] + c.dmg[3] > 0; drawn++;
+    const lod = d < near + M.L * 0.4 ? 0 : d < mid ? 1 : 2, sheet = M.sheet, v = [A, c.b, c.c, c.dmg], hit = c.dmg[0] + c.dmg[1] + c.dmg[2] + c.dmg[3] > 0; drawn++;
     putCar(carBatch(`${c.model}|s${lod}`, M.solid[lod], mats[sheet], true), body, v);
     if (d < 130 && up < 0.6) { _cq.makeScale(M.W * 1.16, 1, M.L * 1.07); _cq.elements[13] = 0.05 - up; putCar(underBatch(), _cw.multiplyMatrices(g, _cq), v); }
     if (lod === 2) return;
     if (M.glass) putCar(carBatch(`${c.model}|g${lod}`, M.glass[lod], mats.glass, false, true), body, v);
-    const wb = carBatch(`${c.model}|w${lod}`, M.wheel[lod], mats[sheet], true), wv = [c.a, _zero4, [-1, 0, 0, c.c[3]], _zero4];
+    const wb = carBatch(`${c.model}|w${lod}`, M.wheel[lod], mats[sheet], true), wv = n && n.rim ? [n.rim, _zero4, [-2, 0, 0, c.c[3]], _zero4] : [c.a, _zero4, [-1, 0, 0, c.c[3]], _zero4];
     for (let i = 0; i < M.wheels.length; i++) {
-      const [x, y, z, k, w] = M.wheels[i], st = z > 0.3 ? c.steer : 0, a = (x < 0 ? -c.spin : c.spin) + i, cs = Math.cos(st + (x < 0 ? Math.PI : 0)), sn = Math.sin(st + (x < 0 ? Math.PI : 0)), ca = Math.cos(a), sa = Math.sin(a);
+      let [x, y, z, k, w] = M.wheels[i]; if (n) { k *= n.k; w *= n.w; x += Math.sign(x) * n.out; y += n.up; } const st = z > 0.3 ? c.steer : 0, a = (x < 0 ? -c.spin : c.spin) + i, cs = Math.cos(st + (x < 0 ? Math.PI : 0)), sn = Math.sin(st + (x < 0 ? Math.PI : 0)), ca = Math.cos(a), sa = Math.sin(a);
       // turn to face out and steer, roll, size
       _cq.set(cs * w, sn * sa * k, sn * ca * k, x, 0, ca * k, -sa * k, y, -sn * w, cs * sa * k, cs * ca * k, z, 0, 0, 0, 1);
       putCar(wb, _cw.multiplyMatrices(g, _cq), wv);

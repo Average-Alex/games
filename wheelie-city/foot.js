@@ -842,6 +842,7 @@ function roomCrime() {
 
 // ---------------------------------------------------------------- camera on foot
 function footCamera(dt) {
+  if (TUNE.on) { tuneCamera(dt); return; }          // (at the car lift: tune.js)
   if (FOOT.car) { driveCamera(dt); return; }
   if (FOOT.air) { airCamera(dt); return; }
   if (FOOT.pass && passCamera(dt)) return;
@@ -894,7 +895,7 @@ function setKeyBubble(key, label, pos) {
 function footFrame(dt = 1 / 60) {
   updateRideables(dt); updateFacadeDoors(dt); outStep(dt); winStep(dt);
   if (typeof fightFrame === 'function') fightFrame(dt);
-  if (typeof jobsFrame === 'function') jobsFrame(dt); baseFrame(dt);
+  if (typeof jobsFrame === 'function') jobsFrame(dt); baseFrame(dt); tuneFrame();
   if (typeof missionsFrame === 'function') missionsFrame(dt);
   bleedStep(peds, dt, (p) => p.g.position.y || 0);
   if (FOOT.store) bleedStep(ROOM.people, dt, () => STORE_Y);
