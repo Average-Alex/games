@@ -104,7 +104,7 @@ function baseDriveOut(c) {
 // ---------------------------------------------------------------- inside
 const baseSlot = (i) => ({ x: i % 2 ? 6.6 : -6.6, z: -2.9 + Math.floor(i / 2) * 3.35, yaw: i % 2 ? -Math.PI / 2 : Math.PI / 2 });
 function baseRoom() {
-  ROOM.kind = 'base'; const B = ROOM.box = { x0: -10, x1: 10, z0: -5, z1: 17 }, bi = BASE.at ? BASE.at.bi : 1, H = 4.6;
+  ROOM.kind = 'base'; const B = ROOM.box = { x0: -10, x1: 10, z0: -5, z1: 17 + BIKE_ROW.deep }, K = BIKE_ROW.deep, bi = BASE.at ? BASE.at.bi : 1, H = 4.6;
   roomShell(bi, '#a5a49f', '#b4b9be', { H, power: 1.55, floor: 'concrete', front: 'wall', door: 'steel', ceil: 'open', ceiling: '#34373b', lights: '#fff3e0', fit: 'pendant', trim: '#2a2d31' });
   ROOM.counter = { x: 0, z: 8 };
   // the shutter you drive in through, seen from inside
@@ -113,27 +113,27 @@ function baseRoom() {
   const line = rmParts(roomMat('#d9b23a', 0.25, { rough: 0.8 }), false); for (const s of [-1, 1]) for (let i = 0; i <= 4; i++) line.box(5.4, 0.006, 0.07, s * 6.75, 0.004, -4.57 + i * 3.35, 0, 0); line.done();
   for (let i = 0; i < BASE_MAX; i++) { const q = baseSlot(i), n = ixSign([String(i + 1)], 0.42, 0.42, '#1d2024', '#d9b23a', i % 2 ? B.x1 - 0.02 : B.x0 + 0.02, 2.5, q.z, i % 2 ? -Math.PI / 2 : Math.PI / 2); n.material.color.setScalar(0.8); }
   // steel beams, and light in a colour along the walls
-  for (const z of [-0.2, 5.2, 10.6]) { RP('dark').box(20, 0.24, 0.14, 0, H - 0.14, z); RP('dark').box(20, 0.03, 0.26, 0, H - 0.27, z); }
-  const neon = rmParts(rmGlow('#2affd0', composer ? 2.2 : 1), false), pink = rmParts(rmGlow('#ff3d9a', composer ? 2.2 : 1), false); for (const s of [-1, 1]) { neon.box(0.03, 0.03, 13.6, s * 9.96, 3.15, 1.9, 0, 0); pink.box(0.03, 0.03, 5.6, s * 9.96, 3.15, 13.9, 0, 0); } neon.done(); pink.done();
-  for (const s of [-1, 1]) { rmLamp(s * 9, 3, 2, '#2affd0', 6, true); rmLamp(s * 9, 3, 14, '#ff3d9a', 6, true); }
+  for (const z of [-0.2, 5.2, 10.6, 16, 21]) { RP('dark').box(20, 0.24, 0.14, 0, H - 0.14, z); RP('dark').box(20, 0.03, 0.26, 0, H - 0.27, z); }
+  const neon = rmParts(rmGlow('#2affd0', composer ? 2.2 : 1), false), pink = rmParts(rmGlow('#ff3d9a', composer ? 2.2 : 1), false); for (const s of [-1, 1]) { neon.box(0.03, 0.03, 13.6, s * 9.96, 3.15, 1.9, 0, 0); pink.box(0.03, 0.03, 5.6 + K, s * 9.96, 3.15, 13.9 + K / 2, 0, 0); } neon.done(); pink.done();
+  for (const s of [-1, 1]) { rmLamp(s * 9, 3, 2, '#2affd0', 6, true); rmLamp(s * 9, 3, 14 + K, '#ff3d9a', 6, true); }
   // the workshop side
-  hmRug(3.6, 2.8, '#3a3f4a', -4.4, 13.6); hmSofa(-4.4, 15.6, Math.PI, 2.9, '#3c4048'); prop('modern_coffee_table_01', -4.4, 0, 13.6, Math.PI / 2, { solid: [0.62, 0.32] }); prop('gamepad', -4.3, 0.4, 13.6, 0.4, { s: 0.42 });
-  prop('modern_wooden_cabinet', -4.4, 0, 11.5, 0, { w: 1.9, solid: [0.95, 0.25] }); prop('television_02', -4.4, 0.54, 11.5, 0, { w: 0.66 }); prop('boombox', -8.9, 0, 12.2, 1.2); prop('dartboard', -1.5, 1.75, B.z1 - 0.04, Math.PI);
+  hmRug(3.6, 2.8, '#3a3f4a', -4.4, 13.6 + K); hmSofa(-4.4, 15.6 + K, Math.PI, 2.9, '#3c4048'); prop('modern_coffee_table_01', -4.4, 0, 13.6 + K, Math.PI / 2, { solid: [0.62, 0.32] }); prop('gamepad', -4.3, 0.4, 13.6 + K, 0.4, { s: 0.42 });
+  prop('modern_wooden_cabinet', -4.4, 0, 11.5 + K, 0, { w: 1.9, solid: [0.95, 0.25] }); prop('television_02', -4.4, 0.54, 11.5 + K, 0, { w: 0.66 }); prop('boombox', -8.9, 0, 12.2 + K, 1.2); prop('dartboard', -1.5, 1.75, B.z1 - 0.04, Math.PI);
   hmBed(-8.4, B.z1 - 1.25, Math.PI, 1.6, '#2f5d7a', '#4a3524'); hmLamp(-7.1, B.z1 - 0.4, '#ffe0b0');
-  addSpot(-7.2, 14.6, 'Bed: sleep (heal, lie low)', homeSleep); prop('worn_metal_rack', -9.6, 0, 13, Math.PI / 2, { h: 2 }); addSpot(-8.7, 12.9, 'Rack: change clothes', () => openWardrobe({ fromGame: true }));
+  addSpot(-7.2, 14.6 + K, 'Bed: sleep (heal, lie low)', homeSleep); prop('worn_metal_rack', -9.6, 0, 13 + K, Math.PI / 2, { h: 2 }); addSpot(-8.7, 12.9 + K, 'Rack: change clothes', () => openWardrobe({ fromGame: true }));
   // the bench along the right: tools, tyres, your bike's garage
   const bx = 7.4, bz = B.z1 - 0.5; RP('steel').box(4.2, 0.05, 0.85, bx, 0.93, bz, 0, 0.01); for (const o of [-2, 0, 2]) RP('dark').box(0.08, 0.92, 0.78, bx + o, 0.46, bz); RP('dark').box(4, 0.03, 0.7, bx, 0.25, bz); ROOM.solids.push({ x0: bx - 2.1, x1: bx + 2.1, z0: bz - 0.45, z1: B.z1 });
   RP('#7d5a34').box(4.2, 1.2, 0.03, bx, 1.95, B.z1 - 0.03); for (const [k, o, y] of [['hatchet', -1.7, 2.1], ['handsaw_wood', -1.1, 2.1], ['crowbar_01', -0.5, 2.1], ['bolt_cutters_01', 0.2, 2.1], ['combination_wrench', 0.8, 2.1], ['cross_pein_hammer', 1.3, 2.1]]) prop(k, bx + o, 0.96, bz + 0.15, o * 2);
-  prop('metal_toolbox', bx - 0.9, 0.96, bz + 0.1, 0.2); prop('Drill_01', bx - 0.2, 0.96, bz - 0.12, 0.8); prop('spray_paint_bottles', bx + 1.6, 0.96, bz, 0); prop('metal_tool_chest', 4.4, 0, B.z1 - 0.5, Math.PI, { solid: [0.4, 0.35] }); prop('tool_cart', 9.2, 0, 12.6, -1.2, { solid: [0.4, 0.4] }); prop('plastic_jerrycan', 9.5, 0, 11.6, 0.3); for (let i = 0; i < 3; i++) prop('old_tyre', 9.4, i * 0.2, 10.6, i);
+  prop('metal_toolbox', bx - 0.9, 0.96, bz + 0.1, 0.2); prop('Drill_01', bx - 0.2, 0.96, bz - 0.12, 0.8); prop('spray_paint_bottles', bx + 1.6, 0.96, bz, 0); prop('metal_tool_chest', 4.4, 0, B.z1 - 0.5, Math.PI, { solid: [0.4, 0.35] }); prop('tool_cart', 9.2, 0, 12.6 + K, -1.2, { solid: [0.4, 0.4] }); prop('plastic_jerrycan', 9.5, 0, 11.6 + K, 0.3); for (let i = 0; i < 3; i++) prop('old_tyre', 9.4, i * 0.2, 10.6 + K, i);
   prop('korean_fire_extinguisher_01', 2.2, 0, B.z0 + 0.25, 0); prop('steel_frame_shelves_01', 1.6, 0, B.z1 - 0.35, Math.PI, { w: 1.1, solid: [0.6, 0.3] });
   addSpot(6.6, B.z1 - 1.5, 'Workbench: your bikes, mods and paint', garageApp);
   // a desk with the laptop
-  ixBox(1.5, 0.75, 0.75, '#4a3524', 5.4, 0.375, 11.6); laptopAt(5.4, 0.755, 11.6, Math.PI); shellChair(5.4, 12.4, Math.PI, '#1a1b1d'); addSpot(5.4, 12.6, 'Laptop: jobs, bank, homes, cars', openPhone);
+  ixBox(1.5, 0.75, 0.75, '#4a3524', 5.4, 0.375, 11.6 + K); laptopAt(5.4, 0.755, 11.6 + K, Math.PI); shellChair(5.4, 12.4 + K, Math.PI, '#1a1b1d'); addSpot(5.4, 12.6 + K, 'Laptop: jobs, bank, homes, cars', openPhone);
   // the lift, where you do them up (tune.js)
   const pad = TUNE_AT, ring = rmParts(rmGlow('#2affd0', composer ? 2 : 1), false); roomAdd(new THREE.CylinderGeometry(3.05, 3.12, 0.06, 64), roomMat('#25282d', 0.3, { rough: 0.45, metal: 0.5 }), pad.x, 0.03, pad.z); ring(new THREE.TorusGeometry(3.08, 0.016, 6, 96).rotateX(Math.PI / 2).toNonIndexed(), pad.x, 0.062, pad.z); ring.done(); for (const s of [-1, 1]) RP('steel').box(0.42, 0.035, 4.1, pad.x + s * 0.74, 0.07, pad.z, 0, 0.01);
   for (const [x, z] of [[-1.7, 7.9], [1.7, 7.9], [-1.7, 11.5], [1.7, 11.5]]) rmLamp(x, 3.6, z, '#f4f7ff', 7, true); addSpot(pad.x, pad.z, 'Car lift: customize your cars', tunePick);
   ixSign(['HOME BASE', C.name.toUpperCase()], 4.6, 1.15, '#101216', '#ffd9ec', 0, 3.4, B.z1 - 0.06, Math.PI);
-  baseShow();
+  bikeRow(); baseShow();
 }
 // the cars, each in its bay
 function baseShow() {
@@ -192,7 +192,7 @@ function baseApp() {
 
 // ---------------------------------------------------------------- once a frame
 function baseFrame(dt) {
-  if (!MAP || state !== 'play') return; const B = basePlace(); if (!B) return;
+  bikeRowFrame(); if (!MAP || state !== 'play') return; const B = basePlace(); if (!B) return;
   // (hurt just now: you're under attack)
   if (FOOT.hp < BASE.hp - 0.4) BASE.hitT = 8; BASE.hp = FOOT.hp; BASE.hitT = Math.max(0, BASE.hitT - dt);
   const d = baseFar(S.x, S.z); if (d < 320 && !BASE.g) baseFront(); if (BASE.g) { BASE.g.visible = d < 340 && !FOOT.store; const want = !FOOT.store && stars() < 1 && (baseAtCurb() || baseAtDoor()) ? 1 : 0; BASE.open += clamp(want - BASE.open, -dt * 0.7, dt * 1.1); BASE.shut.scale.y = Math.max(0.06, 1 - 0.94 * BASE.open * BASE.open * (3 - 2 * BASE.open)); }

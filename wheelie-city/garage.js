@@ -90,6 +90,13 @@ function garageScrap(r) {
   r.dashTex.dispose(); for (const m of ms) m.dispose();
 }
 
+// (the stand a bike's back wheel rests on, for a wheel of 33 cm)
+function garStand() {
+  const gs = [], bar = (a, b, r) => { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r, r, d.length(), 10); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), d.normalize()))); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); gs.push(g); };
+    for (const x of [-1, 1]) { bar(V3(x * 0.155, 0.33, 0), V3(x * 0.2, 0.015, 0.09), 0.013); bar(V3(x * 0.155, 0.33, 0), V3(x * 0.2, 0.03, -0.36), 0.013); bar(V3(x * 0.2, 0.015, 0.09), V3(x * 0.2, 0.03, -0.36), 0.013); } bar(V3(-0.2, 0.03, -0.36), V3(0.2, 0.03, -0.36), 0.015);
+  const g = merge(gs); for (const o of gs) o.dispose(); return g;
+}
+
 // ---------------------------------------------------------------- the room
 function garCanvas(w, h, draw) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t; }
 function garageRoom() {
@@ -167,9 +174,7 @@ function garageRoom() {
   const T = GAR.turn = new THREE.Group(); s.add(T); put(new THREE.CylinderGeometry(1.22, 1.25, 0.07, 72), mat('#24262a', 0.55, 0.35), 0, 0.037, 0, T); put(new THREE.TorusGeometry(1.255, 0.009, 6, 96).rotateX(Math.PI / 2), lit('#e2a65a', 1.1), 0, 0.03, 0, T);
   shine('#e2a65a', 0.12, 3.9, 3.9, 0, 0.014, 0, true); GAR.halo = shine('#ff3d7f', 0.85, 2.5, 1.9, 0, 0.082, 0, true, T); GAR.halo.rotation.z = Math.PI / 2; GAR.halo.visible = false;
   const shade = put(new THREE.PlaneGeometry(0.85, 2.3), new THREE.MeshBasicMaterial({ color: '#000', map: soft, transparent: true, opacity: 0.85, depthWrite: false }), 0, 0.078, 0, T); shade.rotation.x = -Math.PI / 2; shade.renderOrder = 1;
-  { const gs = [], bar = (a, b, r) => { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r, r, d.length(), 10); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), d.normalize()))); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); gs.push(g); };
-    for (const x of [-1, 1]) { bar(V3(x * 0.155, 0.33, 0), V3(x * 0.2, 0.015, 0.09), 0.013); bar(V3(x * 0.155, 0.33, 0), V3(x * 0.2, 0.03, -0.36), 0.013); bar(V3(x * 0.2, 0.015, 0.09), V3(x * 0.2, 0.03, -0.36), 0.013); } bar(V3(-0.2, 0.03, -0.36), V3(0.2, 0.03, -0.36), 0.015);
-    GAR.stand = put(merge(gs), M.red, 0, 0.075, 0, T); GAR.stand.castShadow = !low; for (const g of gs) g.dispose(); }
+  GAR.stand = put(garStand(), M.red, 0, 0.075, 0, T); GAR.stand.castShadow = !low;
   // light: the strips from above (with a shadow), the bench lamp, and the neon from behind
   s.add(new THREE.HemisphereLight('#cfd8e6', '#3a3530', low ? 1.05 : 0.6)); const sun = new THREE.DirectionalLight('#f2f6ff', low ? 1.2 : 2.1); sun.position.set(0.9, 4.2, 1.9); s.add(sun, sun.target);
   if (!low) { sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const c = sun.shadow.camera; c.left = c.bottom = -2.6; c.right = c.top = 2.6; c.near = 1; c.far = 1 + SUNSH.range; c.updateProjectionMatrix(); sun.shadow.radius = 0.5 / 2.6; sun.shadow.bias = -0.000006; sun.shadow.normalBias = 0.012; }
